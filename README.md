@@ -56,7 +56,7 @@ that generates itself from the configuration instead of drifting away from it.
 | Base | Arch Linux, x86_64 |
 | Compositor | Hyprland |
 | Bar | Waybar |
-| Launcher | Walker — bare `Super` tap |
+| Launcher | Walker — `Super + Space` |
 | Editor | [MonARCH Code](https://github.com/Johnnycarriere215/MonARCH-Code) — Tauri + Monaco |
 | Terminal | Alacritty |
 | Notifications | Mako |
@@ -150,10 +150,10 @@ whichever one failed.
 
 | Key | Does |
 |---|---|
-| `Super` (tap) | Launcher — type three letters, Enter |
+| `Super + Space` | Launcher — type three letters, Enter |
 | `Super + /` | Every keyboard shortcut, generated from the keymap |
 | `Super + Return` | Terminal |
-| `Super + Q` | Close window |
+| `Super + W` | Close window |
 | `Super + C` | Editor |
 | `` Super + ` `` | Dropdown terminal |
 

@@ -116,7 +116,7 @@ MONARCH.md     this file
 | AI | Claude Desktop (AUR `claude-desktop`), needs `CLAUDE_USE_WAYLAND=1` and `/dev/kvm` |
 | Workspaces | 5 default; `Super+6` creates a 6th on demand, destroyed when empty |
 | `GDK_SCALE` | **1** (1080p panel) |
-| Launcher key | Bare `Super` tap → Walker, via `bindr = SUPER, SUPER_L` |
+| Launcher key | `Super + Space` → Walker. Changed from the bare-Super tap at the human's request; Super is now a pure modifier |
 | Dropdown terminal | Native special workspace, not pyprland |
 | Desktop icons | **Cut.** Do not implement |
 | Password | One master password: LUKS + user changed together, LUKS first |

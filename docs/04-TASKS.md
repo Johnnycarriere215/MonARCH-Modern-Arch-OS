@@ -198,7 +198,9 @@ keybinds.toml is the source of truth; bindings.conf is generated.
    app launches (terminal, browser, files, editor), system (lock, logout,
    screenshot, volume, brightness), clipboard, and the dropdown terminal.
 
-   Required: `bindr = SUPER, SUPER_L` → walker (bare Super tap).
+   Launcher: `SUPER, Space` → walker. (Originally the bare Super tap,
+   `bindr = SUPER, SUPER_L`; changed at the human's request.)
+   Close window: `SUPER, W` → killactive.
 
 2. bin/monarch-keys-apply — reads ~/.config/monarch/keybinds.toml (falls
    back to schema), writes config/hypr/bindings.conf with a

@@ -86,7 +86,7 @@ of those fails it says which. Everything is logged to
    Super+grave    dropdown terminal
    Super+Shift+W  next wallpaper (says so and does nothing if you have none)
    ```
-   `monarch keys check` should report 65 bindings and no conflicts.
+   `monarch keys check` should report 67 bindings and no conflicts.
 
 7. **The theme engine** (T3, and the parts it cannot verify itself):
    ```bash

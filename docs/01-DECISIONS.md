@@ -41,7 +41,7 @@ Section 0 lists decisions that were previously *inherited constraints* from Omar
 | 19 | Browser: **Chromium** ships, Chrome one-click | Chrome's binary is not redistributable |
 | 20 | `GDK_SCALE=1` | Target panel is 1920×1080, not retina |
 | 21 | **5 workspaces**, `Super+6` adds a 6th on demand | Hyprland creates dynamically, destroys when empty |
-| 22 | Bare `Super` tap opens the launcher | `bindr = SUPER, SUPER_L`. Matches Windows muscle memory |
+| 22 | `Super + Space` opens the launcher | Was the bare `Super` tap (`bindr = SUPER, SUPER_L`); replaced at the human's request because a release binding cannot be edited safely in the GUI. Super stays a pure modifier |
 | 23 | Dropdown terminal: **native** special workspace | pyprland would add a persistent Python daemon for something Hyprland does natively |
 | 24 | **One master password** (LUKS + user in sync) | `monarch password change` does LUKS first, verifies, then user |
 | 25 | **LUKS recovery key mandatory** when encryption is on | One password with no recovery key means total unrecoverable data loss |

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="MonARCH">
+  <!-- MonARCH icon. Drawn here, not traced, so it carries MonARCH's MIT
+       licence with no third-party claim on it. No text, no font: a mark that
+       depends on a font is a mark that breaks wherever the font is missing.
+
+       The colour is the accent from /etc/os-release's ANSI_COLOR, so the icon
+       and the terminal prompt agree. A theme does not recolour this file —
+       it is a static asset, one of three, not a generated one. -->
+  <title>MonARCH</title>
+
+  <!-- Background tile. Rounded square, the shape every launcher expects. -->
+  <rect x="8" y="8" width="240" height="240" rx="52" ry="52" fill="#0d0f14"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" ry="52" fill="none" stroke="#7c6df2" stroke-width="4" opacity="0.55"/>
+
+  <!-- The crown: three peaks over a base bar. Geometry only, so it stays
+       legible from 16px in a bar to 512px on a launcher grid. -->
+  <path
+     d="M 56 176 L 68 96 L 104 132 L 128 84 L 152 132 L 188 96 L 200 176 Z"
+     fill="#7c6df2" />
+  <rect x="54" y="184" width="148" height="16" rx="6" fill="#7c6df2" opacity="0.85"/>
+
+  <!-- One accent_alt pip per peak, so the mark reads as a crown rather than a
+       zigzag at small sizes. -->
+  <circle cx="68" cy="96" r="9" fill="#a99bff"/>
+  <circle cx="128" cy="84" r="11" fill="#a99bff"/>
+  <circle cx="188" cy="96" r="9" fill="#a99bff"/>
+</svg>

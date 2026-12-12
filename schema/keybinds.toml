@@ -49,22 +49,22 @@ editor  = "monarch-code"
 
 # ══════════════════════════════════════════════════════════════════ launcher ══
 #
-# Locked decision: a bare Super tap opens Walker.
+# SUPER + Space opens Walker. `Space` is Hyprland's spelling of the space key,
+# and the key is emitted verbatim, so the case matters.
 #
-# `r` is what makes this work. It fires on RELEASE, so Super can still be held
-# as a modifier for everything below, and only a press-and-release with nothing
-# in between reaches the launcher. Not editable: unbind it and the launcher
-# becomes unreachable, which is a locked decision away from being a bug.
+# This replaced the earlier bare-Super tap (`bindr = SUPER, SUPER_L`). The tap
+# needed a release binding to tell "held as a modifier" from "pressed alone",
+# and a release binding cannot be expressed in the GUI's editor without leaving
+# the launcher unreachable if someone rebinds it. An explicit combination has
+# none of that: Super stays a pure modifier, and the binding is an ordinary one.
 
 [[bind]]
 id = "launcher"
-keys = "SUPER, SUPER_L"
+keys = "SUPER, Space"
 dispatcher = "exec"
 action = "walker"
 group = "Launcher"
 label = "Open the launcher"
-editable = false
-flags = "r"
 
 # ═════════════════════════════════════════════════════════════════════ launch ══
 
@@ -123,11 +123,16 @@ label = "Dropdown terminal"
 
 [[bind]]
 id = "close-window"
-keys = "SUPER, Q"
+keys = "SUPER, W"
 dispatcher = "hyprctl"
 action = "killactive"
 group = "Windows"
 label = "Close window"
+# SUPER+W, not SUPER+Q as in the first cut. W is where the hand already is on a
+# QWERTY board after the SUPER+E/C cluster, and Q now does nothing, so there is
+# no second way to close a window that can drift out of step with this one.
+# SUPER+SHIFT+W (next wallpaper) and SUPER+CTRL+W (pick wallpaper) are distinct
+# combinations and do not conflict.
 
 [[bind]]
 id = "toggle-floating"
