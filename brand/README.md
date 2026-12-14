@@ -41,7 +41,7 @@ answer to "is it all branded" — if a row says no, it is not.
 | Surface | What you see | Set in | Status |
 |---|---|---|---|
 | Installer banner | the wordmark, then the install summary | `install/50-finish.sh` | done |
-| Login screen (greetd + tuigreet) | `MonARCH — Arch Linux, made yours.` above the login box | `install/40-services.sh` `stage_40_greetd` | done, one line by necessity |
+| Login screen (greetd + tuigreet) | `MonARCH — A Hyprland rice that looks great and doesn't fight you.` above the login box | `install/40-services.sh` `stage_40_greetd` | done, one line by necessity |
 | Login screen, full art | the whole wordmark | **no** — tuigreet clips multi-line greetings. Art lives on the TTYs instead | by design |
 | TTY / console login | full wordmark above `login:` | `install/45-branding.sh` `stage_45_issue` | done |
 | TTY when greetd has failed | same as above | same | done — the surface that appears when things are broken |

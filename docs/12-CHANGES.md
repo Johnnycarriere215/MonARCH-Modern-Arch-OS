@@ -73,6 +73,11 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | **Opening the lid showed a black screen for a while; battery drained while closed** | logind waits only 5 s for the lock screen before sleeping, and the lock could take longer, so the laptop slept unlocked. USB, Thunderbolt and the network card could wake it in a bag | `monarch-sleep-setup` (installer stage 47, migration `1797204900`): 10 s wait for the lock, deep sleep, only the lid and power button wake it. `monarch-sleep-log` shows battery used per sleep and what woke it. Undo: delete `/etc/systemd/logind.conf.d/monarch-lid.conf` and `/etc/udev/rules.d/90-monarch-wakeup.rules` |
 | **The screen never locked by itself** (lid, 10-minute idle lock) | `monarch-lock` checked for a lock screen already running with `pgrep \| while`; under `pipefail`, finding none failed the pipe and read as "already running", so it quit | a plain loop; the lid now locks in ~1 s, then sleeps. Each step is logged to `~/.local/state/monarch/lock.log` |
 | Lid slept unlocked after the idle manager was restarted | `setsid hypridle` from the menu, toggle or a migration ran outside the login session, so "lock this session" locked nothing | hypridle is started through Hyprland (`hl.dsp.exec_cmd`) |
+| Boot menu snapshots were just a number and a date; snapshots were named after raw commands ("pacman -S --needed --noconfirm steam", or a list of packages) | snap-pac's defaults | `monarch-snapshot-setup` (stage 47, migration `1797205900`): a pacman hook renames them "Before: Install steam" / "After: Install steam" / "Before: System update", and the Limine menu shows date │ name |
+| Nautilus file search never worked | greetd does not set `XDG_SESSION_CLASS`; the indexer (localsearch) only starts when it is `user` | `config/hypr/hyprland.lua` sets it |
+| Bar / OSD restarted from the menu lived inside the launcher's service | `setsid` keeps the caller's cgroup | `monarch-spawn` gives each its own scope |
+| Audio had no realtime priority | `rtkit` was not installed | added to `packages/base.packages` |
+| `monarch-doctor` said 3 monitors and printed a log line as the Waybar version | counted every "name" key; took the first output line | `jq length`; the version line |
 | No menu entry for the window style | Tiling / windows / performance were only on Super+Shift+D or `monarch mode set` | MonARCH menu → Setup → **Window style** |
 | Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
 
@@ -106,6 +111,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
+| `1797205900` | 15: bug sweep, plain snapshot names (asks for your password) |
 | `1797204900` | 14: lid and sleep (asks for your password), night light removed, Window style menu |
 | `1797203900` | 13b: wallpaper picker follows theme switches |
 | `1797202900` | 13: faster launcher, screen zoom, performance mode, bar widgets, game mute (the monarch-ash theme needs no migration) |

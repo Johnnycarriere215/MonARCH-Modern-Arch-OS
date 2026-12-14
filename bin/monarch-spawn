@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#DESC: Start a long-running program on its own (bar, OSD), not inside the caller
+#
+#   monarch-spawn <command> [args...]
+#
+# Programs restarted from the MonARCH menu ran inside the launcher's service
+# (elephant), so restarting it took them along or left them stranded in its
+# cgroup. This gives each one its own systemd scope, like an app you start
+# from the launcher. Falls back to setsid outside a systemd user session.
+[[ $# -gt 0 ]] || { echo "usage: monarch-spawn <command> [args...]" >&2; exit 2; }
+name=$(basename "$1" | tr -c 'A-Za-z0-9_.\n-' '_')
+if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
+  systemd-run --user --scope --quiet --collect --unit="app-monarch-$name-$$" -- "$@" >/dev/null 2>&1 < /dev/null &
+else
+  setsid "$@" >/dev/null 2>&1 < /dev/null &
+fi
+disown 2>/dev/null || true

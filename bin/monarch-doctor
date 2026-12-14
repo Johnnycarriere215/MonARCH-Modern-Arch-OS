@@ -94,9 +94,11 @@ report() {
   field "session" "${XDG_SESSION_TYPE:-n/a}"
   field "compositor" "$(probe sh -c "hyprctl version 2>/dev/null | head -1 | sed 's/^ *//'")"
   field "hyprland pid" "$(probe pgrep -x Hyprland)"
-  field "waybar" "$(probe sh -c 'waybar --version 2>/dev/null | head -1')"
+  # waybar --version prints a log line first on some builds; take the version line.
+  field "waybar" "$(probe sh -c 'waybar --version 2>&1 | grep -m1 -iE "^waybar v?[0-9]"')"
   field "GDK_SCALE" "${GDK_SCALE:-unset}"
-  field "monitors" "$(probe sh -c "hyprctl monitors -j 2>/dev/null | grep -c '\"name\"'")"
+  # Count monitors, not every "name" key (workspaces have names too).
+  field "monitors" "$(probe sh -c "hyprctl monitors -j 2>/dev/null | jq length")"
 
   section "── Packages ──"
   # Guard on pacman itself: piping into wc succeeds even when pacman is missing,

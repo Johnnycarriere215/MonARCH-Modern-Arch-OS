@@ -212,8 +212,8 @@ menu_style() {
       local b; b=$(pick "Bar" "Rise (Quickshell)" "Waybar") || return
       case "$b" in Rise*) b=rise ;; Waybar) b=waybar ;; *) return ;; esac
       sed -i "s/^bar *=.*/bar = \"$b\"/" "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml"
-      pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; setsid monarch-bar-start >/dev/null 2>&1 & notify "Bar" "$b" ;;
-    "Reload bar"*) pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; setsid monarch-bar-start >/dev/null 2>&1 & ;;
+      pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; monarch-spawn monarch-bar-start; notify "Bar" "$b" ;;
+    "Reload bar"*) pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; monarch-spawn monarch-bar-start; ;;
     Theme*)
       # The featured themes, by display name. `monarch theme list` has
       # the rest; MONARCH_MENU_THEMES="a b c" overrides this list.

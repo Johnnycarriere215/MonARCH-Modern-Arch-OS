@@ -1,6 +1,6 @@
 #!monarch-template
 #!target: swayosd/style.css
-#!reload: pkill -x swayosd-server; setsid swayosd-server >/dev/null 2>&1 &
+#!reload: pkill -x swayosd-server; monarch-spawn swayosd-server
 #!
 #! Volume / brightness pop-ups (swayosd). A small rounded pill with the
 #! theme's colours; the server reads this at start, hence the restart.

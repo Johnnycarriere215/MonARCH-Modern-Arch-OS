@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+#DESC: Plain snapshot names in the boot menu ("2026-12-14 14:27 │ Before: Install steam")
+#
+#   monarch-snapshot-setup          install it (asks for your password)
+#   monarch-snapshot-setup --check  show what is in effect
+#
+# Writes (an existing, different file is backed up to .monarch-*.bak):
+#   /usr/local/lib/monarch/monarch-snap-name           root-owned copy of bin/monarch-snap-name
+#   /etc/pacman.d/hooks/06-monarch-snap-name-pre.hook  right after snap-pac's pre snapshot
+#   /etc/pacman.d/hooks/zzz-monarch-snap-name-post.hook right after snap-pac's post snapshot
+#   /etc/limine-snapper-sync.conf: SNAPSHOT_FORMAT_CHOICE=8 (date │ description)
+# and renames the pacman snapshots already there.
+set -euo pipefail
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+
+lib=/usr/local/lib/monarch/monarch-snap-name
+pre=/etc/pacman.d/hooks/06-monarch-snap-name-pre.hook
+post=/etc/pacman.d/hooks/zzz-monarch-snap-name-post.hook
+lss=/etc/limine-snapper-sync.conf
+
+if [[ ${1:-} == --check ]]; then
+  for f in "$lib" "$pre" "$post"; do [[ -f $f ]] && echo "ok   $f" || echo "--   $f (missing)"; done
+  echo "boot menu format: $(grep -E '^SNAPSHOT_FORMAT_CHOICE=' "$lss" 2>/dev/null || echo 'default (0: ID + date)')"
+  exit 0
+fi
+command -v snapper >/dev/null || { echo "snapper is not installed; nothing to name."; exit 0; }
+
+put() {   # put <dest> <mode>  (content on stdin)
+  local dest=$1 mode=$2 tmp; tmp=$(mktemp); cat > "$tmp"
+  if [[ -f $dest ]] && cmp -s "$tmp" "$dest"; then rm -f "$tmp"; echo "  $dest already correct"; return; fi
+  [[ -f $dest ]] && sudo cp -a "$dest" "$dest.monarch-$(date +%Y%m%d%H%M%S).bak"
+  sudo install -D -m "$mode" -o root -g root "$tmp" "$dest"; rm -f "$tmp"; echo "  wrote $dest"
+}
+
+put "$lib" 0755 < "$MONARCH_HOME/bin/monarch-snap-name"
+
+hook() {   # hook <when> <arg>
+  cat <<EOF
+# MonARCH (monarch-snapshot-setup): plain names for snap-pac's snapshots.
+[Trigger]
+Operation = Upgrade
+Operation = Install
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Naming the $2 snapshot for the boot menu...
+When = $1
+Exec = $lib $2
+EOF
+}
+hook PreTransaction pre | put "$pre" 0644
+hook PostTransaction post | put "$post" 0644
+
+if [[ -f $lss ]]; then
+  if grep -qE '^SNAPSHOT_FORMAT_CHOICE=8$' "$lss"; then echo "  $lss already shows names"
+  else
+    sudo cp -a "$lss" "$lss.monarch-$(date +%Y%m%d%H%M%S).bak"
+    if grep -qE '^#?SNAPSHOT_FORMAT_CHOICE=' "$lss"; then
+      sudo sed -i -E 's/^#?SNAPSHOT_FORMAT_CHOICE=.*/SNAPSHOT_FORMAT_CHOICE=8/' "$lss"
+    else echo 'SNAPSHOT_FORMAT_CHOICE=8' | sudo tee -a "$lss" >/dev/null; fi
+    echo "  $lss: boot menu shows date │ name"
+  fi
+fi
+
+echo "  renaming existing pacman snapshots..."
+sudo "$lib" all
+command -v limine-snapper-sync >/dev/null && { sudo limine-snapper-sync >/dev/null 2>&1 && echo "  boot menu refreshed" || echo "  (boot menu refresh reported a problem; it updates on the next snapshot)"; }
+echo "Done."

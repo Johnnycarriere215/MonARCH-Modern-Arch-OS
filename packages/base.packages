@@ -70,6 +70,7 @@ reflector                     # mirror ranking
 pipewire
 pipewire-alsa
 pipewire-pulse
+rtkit                         # realtime priority for PipeWire (fewer audio crackles)
 pipewire-jack
 wireplumber
 

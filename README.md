@@ -13,7 +13,7 @@
 
 # MonARCH
 
-**Arch Linux, made yours.**
+**A Hyprland rice that looks great and doesn't fight you.**
 
 A fast, keyboard-first Linux desktop that doesn't require a terminal to
 configure. Built on Arch Linux and Hyprland. Tiling by default, with a real

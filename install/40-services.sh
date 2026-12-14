@@ -25,15 +25,15 @@ stage_40_greetd() {
 vt = 1
 
 [default_session]
-# SINGLE quotes around the greeting, inside the double-quoted TOML value.
-# greetd tokenises this command shell-style, so single quotes group the phrase
-# without terminating the TOML string. Double quotes here produce invalid TOML
-# and a machine that boots to no login screen at all.
+# ESCAPED double quotes (\\" here, \" in the file) around the greeting:
+# greetd tokenises this command shell-style, and the tagline has an apostrophe
+# ("doesn't"), so single quotes cannot group it. A bare " would end the TOML
+# string: invalid TOML and a machine that boots to no login screen at all.
 #
 # One line only: tuigreet renders the greeting above the login box and clips
 # multi-line art rather than wrapping it. The full wordmark goes to /etc/issue
 # instead, which is what the TTYs show — see install/45-branding.sh.
-command = "tuigreet --greeting 'MonARCH — Arch Linux, made yours.' --time --remember --remember-user-session --asterisks --cmd ${session_cmd}"
+command = "tuigreet --greeting \\"MonARCH — A Hyprland rice that looks great and doesn't fight you.\\" --time --remember --remember-user-session --asterisks --cmd ${session_cmd}"
 user = "greeter"
 EOF
 

@@ -10,7 +10,7 @@ A Linux distribution built **directly on Arch Linux**, using Hyprland as the com
 
 **It is not a fork of Omarchy.** It is an independent project inspired by Omarchy, borrowing a small number of MIT-licensed pieces where they were already the right answer. There is no upstream remote and nothing to merge. Every file in this repo can be changed without negotiating with anyone else's roadmap.
 
-MonARCH's own tagline: *Arch Linux, made yours.*
+MonARCH's own tagline: *A Hyprland rice that looks great and doesn't fight you.*
 
 ---
 

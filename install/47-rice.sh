@@ -81,6 +81,12 @@ EOF
 }
 
 # Lid = lock, then deep sleep; only the lid and power button wake it.
+# Plain snapshot names in the boot menu ("Before: Install steam").
+stage_47_snapshot_names() {
+  info "Snapshot names"
+  "$MONARCH_HOME/bin/monarch-snapshot-setup" || warn "snapshot names not set up; run monarch-snapshot-setup later"
+}
+
 stage_47_sleep() {
   info "Lid and sleep"
   "$MONARCH_HOME/bin/monarch-sleep-setup" || warn "sleep settings not applied; run monarch-sleep-setup later"
@@ -94,6 +100,7 @@ stage_47_rice() {
   stage_47_keyring
   stage_47_silence
   stage_47_sleep
+  stage_47_snapshot_names
 }
 
 stage_47_rice

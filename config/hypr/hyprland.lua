@@ -23,6 +23,9 @@ for var, sub in pairs({ XDG_CONFIG_HOME = "/.config", XDG_DATA_HOME = "/.local/s
                         XDG_STATE_HOME = "/.local/state", XDG_CACHE_HOME = "/.cache" }) do
   if (os.getenv(var) or "") == "" then hl.env(var, home .. sub) end
 end
+-- greetd does not set XDG_SESSION_CLASS either. Nautilus' file indexer
+-- (localsearch) only starts when it is "user", so file search never worked.
+if (os.getenv("XDG_SESSION_CLASS") or "") == "" then hl.env("XDG_SESSION_CLASS", "user") end
 local compat = dofile(dir .. "monarch-compat.lua")
 compat.load(dir .. "hyprland.conf")
 

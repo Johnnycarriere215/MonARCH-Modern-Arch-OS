@@ -14,7 +14,7 @@ export XCURSOR_THEME="@CURSOR@" XCURSOR_SIZE=32
 qml=$MONARCH_GREETER_ASSETS/shell.qml
 
 fallback() {
-  exec tuigreet --greeting 'MonARCH — Arch Linux, made yours.' --time --remember \
+  exec tuigreet --greeting 'MonARCH — A Hyprland rice that looks great and doesn'\''t fight you.' --time --remember \
     --remember-user-session --asterisks --cmd "$MONARCH_GREETER_CMD"
 }
 [[ -f /etc/monarch/greeter/disabled ]] && fallback

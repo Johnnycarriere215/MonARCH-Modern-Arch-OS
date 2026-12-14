@@ -192,7 +192,7 @@ restart_waybar() {
   pkill -x waybar || true
   # Hyprland's exec-once has already run, so relaunch it directly. Disowned so
   # it does not die with this shell.
-  setsid waybar >/dev/null 2>&1 &
+  monarch-spawn waybar
   disown 2>/dev/null || true
   step "restarted waybar"
 }

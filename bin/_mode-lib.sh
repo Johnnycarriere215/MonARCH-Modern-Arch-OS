@@ -278,7 +278,7 @@ mode_reload() {
   # at start-up. Same reason as monarch-bar-modules.
   if have waybar && pgrep -x waybar >/dev/null 2>&1; then
     pkill -x waybar || true
-    setsid waybar >/dev/null 2>&1 &
+    monarch-spawn waybar
     disown 2>/dev/null || true
     step "restarted waybar"
   fi
