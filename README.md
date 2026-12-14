@@ -29,7 +29,7 @@ looks like right now, and a fresh install gets the same thing.
 
 It is still young: it has been installed on one machine. Test it in a VM
 ([`docs/07-VM-TESTING.md`](docs/07-VM-TESTING.md)) before you trust a laptop to
-it. There is no ISO yet and no tagged release.
+it. The USB installer (ISO) is brand new and untested on real hardware.
 
 ---
 
@@ -147,6 +147,14 @@ MonARCH menu (Super+Alt+Space, arrow keys, Left goes back), the lock screen
 and screensavers, a password keyring for apps like GitHub Desktop, and no
 system beeps. Super+K lists every key.
 
+**Or from the MonARCH USB installer (ISO).** Download `monarch-*.iso` from
+[Releases](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases),
+write it to a USB stick (balenaEtcher, Ventoy, or `dd`), boot it and type
+`monarch-install`. It walks you through the Arch installer (pick **btrfs**,
+**Limine**, a **sudo** user), and after the restart MonARCH installs itself at
+your first login. The ISO is new and has not been tested on real hardware yet.
+Build it yourself with `sudo bash iso/build.sh`.
+
 Plain Arch works too: a fresh install with a **Btrfs root**, UEFI and a user
 with sudo, then the same command. Without Limine the boot splash and boot menu
 are skipped and everything else still installs.
@@ -222,7 +230,7 @@ without changing the default.
 | 2 | Themes, keys, bar, modes, updates, installers | **done**; the "break an update, roll it back" drill is still to do |
 | 2b | The look: boot, login, lock, screensavers, Rise bar, keyboard menu | **done** (rounds 4-11, see [`docs/12-CHANGES.md`](docs/12-CHANGES.md)) |
 | 3 | Settings GUI, first-run wizard | not started |
-| 4 | The ISO | not started |
+| 4 | The ISO | first build: live installer (`iso/`), untested on hardware |
 
 `PROGRESS.md` is the real answer — updated every session, with per-task notes
 on every decision and why it was made.
