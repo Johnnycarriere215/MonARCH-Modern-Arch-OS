@@ -52,13 +52,23 @@ case "${1:-}" in
 esac
 
 # Already locked? Nothing to do. (Ask Hyprland; a --preview window must not count.)
-[[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // false' 2>/dev/null) == true ]] && exit 0
-pgrep -f "qs -p $qml" | while read -r p; do
-  tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx MONARCH_LOCK_PREVIEW=1 || exit 1
-done || exit 0
-pidof hyprlock >/dev/null && exit 0
+# One line per step to ~/.local/state/monarch/lock.log (last 200 kept): when
+# the lid did not lock, this shows which step stopped.
+lglog=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/lock.log; mkdir -p "${lglog%/*}"
+lg() { echo "$(date '+%F %T.%3N') [$$] $*" >> "$lglog"; }
+[[ -f $lglog && $(wc -l < "$lglog") -gt 400 ]] && { tail -n 200 "$lglog" > "$lglog.tmp" && mv "$lglog.tmp" "$lglog"; }
+lg "lock requested"
+[[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // false' 2>/dev/null) == true ]] && { lg "already locked"; exit 0; }
+# A real (not --preview) lock screen already up: nothing to do. A plain loop,
+# not `pgrep | while`: with pipefail, pgrep finding nothing failed the pipe and
+# read as "already running", so the lock never started.
+for p in $(pgrep -f "qs -p $qml"); do
+  tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx MONARCH_LOCK_PREVIEW=1 && continue
+  lg "a lock screen is already running (pid $p)"; exit 0
+done
+pidof hyprlock >/dev/null && { lg "hyprlock already running"; exit 0; }
 
-fallback() { exec hyprlock "$@"; }
+fallback() { lg "fallback: hyprlock"; exec hyprlock "$@"; }
 command -v qs >/dev/null && [[ -f $qml ]] || fallback
 [[ -f $assets/body.png ]] || build >/dev/null 2>&1 || true
 
@@ -71,7 +81,8 @@ for out in $(hyprctl monitors -j 2>/dev/null | jq -r '.[].name'); do
   grim -o "$out" "$run/monarch-lock-$out.png" 2>/dev/null && shots+="$out "
 done
 
-MONARCH_LOCK_SHOTS="$shots" qs -p "$qml" >/dev/null 2>&1 &
+lg "starting lock screen (shots: ${shots:-none})"
+MONARCH_LOCK_SHOTS="$shots" qs -p "$qml" > "${lglog%/*}/lock-qs.log" 2>&1 &
 qpid=$!
 # Did it take the lock? Hyprland reports it.
 locked=0
@@ -81,6 +92,7 @@ for _ in $(seq 1 25); do
   [[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // empty' 2>/dev/null) == true ]] && { locked=1; break; }
   [[ $(hyprctl locked 2>/dev/null) == *true* ]] && { locked=1; break; }
 done
+lg "lock screen up: $locked"
 if (( ! locked )) && kill -0 "$qpid" 2>/dev/null; then
   # Running but no lock after 5 s: give up on it.
   kill "$qpid" 2>/dev/null
@@ -90,6 +102,7 @@ for out in $shots; do rm -f "$run/monarch-lock-$out.png"; done
 # rc 0 = unlocked with the right password. Anything else (crash, kill, never
 # locked), or the compositor still saying "locked": hand over to hyprlock,
 # which re-takes the lock if it is still held.
+lg "lock screen ended, rc=$rc"
 (( rc == 0 )) || fallback
 sleep 0.3
 [[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // false' 2>/dev/null) == true ]] && fallback
