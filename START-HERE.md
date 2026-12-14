@@ -51,9 +51,10 @@ This repo will grow large. **Only read files a task explicitly names.** Do not e
 
 | Phase | What | Status |
 |---|---|---|
-| 1 | `bootstrap.sh` + packages + base configs → a fresh Arch VM becomes a working desktop with one command | ← **start here** |
-| 2 | Theme engine, keybinds, Waybar stats, modes, update system |  |
-| 3 | Tauri settings GUI + first-run wizard |  |
+| 1 | `bootstrap.sh` + packages + base configs → a fresh Arch VM becomes a working desktop with one command | **done**, daily-driven on CachyOS |
+| 2 | Theme engine, keybinds, bar stats, modes, update system | **done** (T7 rollback drill still open) |
+| 2b | The look: boot splash, login, lock, screensavers, Rise bar, keyboard menu (`docs/12-CHANGES.md`) | **done** |
+| 3 | Tauri settings GUI + first-run wizard | ← **next** |
 | 4 | Own ISO, published to GitHub Releases on tag push |  |
 
-**Phase 1 is the only thing that matters right now.** Nothing counts until `curl … | bash` on a clean Arch install produces a desktop that logs in.
+Phase 1 and 2 are done and running on real hardware. Before changing anything, read `docs/12-CHANGES.md`: the stack moved on from the original plan (Rise instead of Waybar, kitty instead of Alacritty, Quickshell login and lock).

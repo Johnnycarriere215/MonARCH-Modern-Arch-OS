@@ -14,16 +14,16 @@ Section 0 lists decisions that were previously *inherited constraints* from Omar
 | 2 | Omarchy credited as inspiration; MIT notice retained on any file copied substantially verbatim | Honest, legally correct, and costs nothing |
 | 3 | Never imply endorsement by Omarchy, Basecamp, or DHH | |
 | 4 | Compositor: **Hyprland** | Animations, tiling, mature IPC, best-in-class on Intel graphics |
-| 5 | Bar: **Waybar** | Standard, scriptable, themeable |
+| 5 | Bar: **Rise** (Quickshell) by default, Waybar selectable. *Changed 2026-12 (was Waybar)* | Theme-aware, tray menu, looks the part; Waybar stays one setting away |
 | 6 | Launcher: **Walker** | Fuzzy launch plus clipboard history in one tool |
-| 7 | Terminal: **Alacritty** | Fast, light, no Electron. Ghostty/Kitty as optional installs |
-| 8 | Login: **greetd + tuigreet** | Lighter than SDDM, matches the RAM goal, less to theme |
+| 7 | Terminal: **kitty**. *Changed 2026-12 (was Alacritty)* | Fast, no Electron, starts fullscreen, draws images; the text screensaver needs it |
+| 8 | Login: **greetd + MonARCH login screen** (Quickshell in cage), tuigreet fallback. *Changed 2026-12 (was tuigreet only)* | Still no SDDM; the login matches the boot splash and lock screen, and falls back to tuigreet by itself |
 | 9 | Filesystem: **Btrfs + Snapper** | Snapshot rollback is the single best safety feature in a rolling release |
 | 10 | Bootloader: **Limine** | Integrates with Snapper to give bootable snapshot entries. GRUB works but is heavier |
 | 11 | Encryption: **LUKS on by default, optional in the installer** | Security matters, but this is our installer now and forcing it is not required |
 | 12 | Shell: **Bash + Starship** | Familiar to the owner; no reason to diverge |
 | 13 | GUI toolkit: **Tauri**, never Electron | ~40MB idle vs ~150MB. Uses existing web skills |
-| 14 | Install path: `bootstrap.sh` on fresh Arch (Phase 1), own ISO (Phase 3) | This is how Omarchy shipped before it had an ISO. Defers the hardest work |
+| 14 | Install path: `bootstrap.sh` on fresh CachyOS or Arch (Phase 1), own ISO (Phase 4) | This is how Omarchy shipped before it had an ISO. Defers the hardest work |
 
 ## 1. Identity
 

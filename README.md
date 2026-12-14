@@ -21,18 +21,15 @@ settings app when you want one.
 
 ---
 
-## ⚠ Not ready to install
+## Status
 
-**MonARCH has never been booted.** Phases 1 and 2 are code-complete and
-verified locally — fake `HOME` directories, install stages replayed, every
-generated file checked mechanically — but **no version of Hyprland has yet
-parsed a single line this repository produces.** The first VM test has not been
-run.
+**MonARCH runs every day on its reference laptop** (HP EliteBook 850 G6, Intel
+UHD 620), installed over **CachyOS**. Everything below is what that machine
+looks like right now, and a fresh install gets the same thing.
 
-There is no ISO. There are no releases.
-
-Read it, take ideas from it, follow along. Don't put it on a machine you care
-about. This notice goes when it boots.
+It is still young: it has been installed on one machine. Test it in a VM
+([`docs/07-VM-TESTING.md`](docs/07-VM-TESTING.md)) before you trust a laptop to
+it. There is no ISO yet and no tagged release.
 
 ---
 
@@ -53,17 +50,20 @@ that generates itself from the configuration instead of drifting away from it.
 
 | | |
 |---|---|
-| Base | Arch Linux, x86_64 |
-| Compositor | Hyprland |
-| Bar | Waybar |
-| Launcher | Walker — `Super + Space` |
-| Editor | [MonARCH Code](https://github.com/Johnnycarriere215/MonARCH-Code) — Tauri + Monaco |
-| Terminal | Alacritty |
+| Base | CachyOS or Arch Linux, x86_64 |
+| Compositor | Hyprland 0.57 (Lua config) |
+| Bar | [Rise](https://github.com/HANCORE-linux/quickshell-dots) (Quickshell, V2 layout) with the MonARCH logo. Waybar is still there: `bar = "waybar"` |
+| Launcher | Walker + elephant: `Super + Space`. MonARCH menu: `Super + Alt + Space` |
+| Terminal | kitty |
+| Files | Nautilus |
 | Notifications | Mako |
-| Lock | Hyprlock |
-| Login | greetd + tuigreet |
+| Boot | Limine menu in the theme colours + an animated Plymouth splash: the MonARCH logo bleeds |
+| Login | greetd running the MonARCH login screen (Quickshell in cage). tuigreet is the fallback |
+| Lock | MonARCH lock screen (Quickshell), Hyprlock as fallback. Screensavers after 3 minutes |
+| Apps | GTK 3/4, libadwaita and Qt follow the theme; Papirus icons recoloured to match |
+| Passwords | GNOME Keyring, unlocked by your login password |
 | Filesystem | Btrfs + Snapper, bootable snapshots |
-| GUI toolkit | Tauri. **Never Electron** |
+| GUI toolkit | Tauri for MonARCH's own apps. **Never Electron** |
 
 ## The ideas it's built on
 
@@ -93,17 +93,18 @@ design would be wrong.
 
 ## The CLI
 
-44 commands. Bare `monarch` prints them, grouped, discovered by scanning
+68 commands. Bare `monarch` prints them, grouped, discovered by scanning
 `bin/` — nothing hardcoded.
 
 ```
-monarch theme apply harbor          restyle the whole desktop
+monarch theme apply kanagawa        restyle the whole desktop
 monarch keys list                   every binding, generated not written
 monarch mode set windows            title bars, taskbar, floating
 monarch bar modules disable gpu     bar composition
 monarch update                      snapshot, pull, upgrade, migrate
 monarch snapshot restore 42         roll it back
 monarch webapp add "Messages" messages.google.com/web
+monarch install chrome              apps that can't be bundled
 ```
 
 ---
@@ -166,14 +167,41 @@ cosmetic step is a warning, never a broken system. Snapper takes snapshots, so
 
 | Key | Does |
 |---|---|
-| `Super + Space` | Launcher — type three letters, Enter |
-| `Super + /` | Every keyboard shortcut, generated from the keymap |
-| `Super + Return` | Terminal |
+| `Super + Space` | Launcher. Type three letters, Enter. Delete on an app uninstalls it (asks first) |
+| `Super + Alt + Space` | MonARCH menu. Arrow keys: Right/Enter opens, **Left goes back**, Esc closes |
+| `Super + K` | Search every keybinding |
+| `Super + /` | Show every keybinding |
+| `Super + Return` | Terminal (kitty) |
+| `Super + E` | Files (Nautilus) |
+| `Super + Shift + Return` | Browser: Google Chrome. Not bundled: `monarch install chrome` |
 | `Super + W` | Close window |
-| `Super + C` | Editor |
+| `Super + Escape` | Lock the screen |
+| `Super + Ctrl + S` | Screensaver now |
+| `Super + Alt + A` | Volume pop-up: arrows change it, M mutes |
+| `Super + Shift + S` | Snip: region, window or full screen |
+| `Super + Ctrl + Shift + Space` | Theme switcher |
 | `` Super + ` `` | Dropdown terminal |
 
-`monarch keys list` prints the same thing. It is never hand-written.
+All 104 bindings live in `schema/keybinds.toml`; `monarch keys list` prints
+them. The default apps (terminal, browser, files, editor) are the four lines
+at the top of that file.
+
+## What you get
+
+- **Bloody boot.** The pixel MonARCH logo bleeds on the boot splash, the login
+  screen and the lock screen; drops fall and a tide rises.
+- **Screensavers**: bleed, blood rain, and terminal text effects, random by
+  default. Pick one or turn them off in MonARCH menu > Screensaver.
+- **12 themes**: monarch (default), kanagawa, ember, sakura, glacier, moss,
+  midnight, vantablack, harbor, harbor-dark, harbor-light, parchment. One
+  command restyles Hyprland, the bar, terminal, launcher, lock screen,
+  notifications, GTK/Qt apps and the folder icons, light or dark.
+- **Windows-size cursor** (Windows-10 style, 32 px), 12-hour clock.
+- **Tray "stop" menu** for apps running in the background.
+- **Quiet**: no event sounds, no PC-speaker beep, no web search when you
+  mistype in the launcher.
+- **Keyring**: apps that save sign-ins (GitHub Desktop, browsers) just work.
+- **monarch-fetch**: a fastfetch that fits tiled terminals.
 
 ## Modes
 
@@ -190,8 +218,9 @@ without changing the default.
 
 | Phase | | |
 |---|---|---|
-| 1 | A bootable desktop | code complete, **unbooted** |
-| 2 | Themes, keys, bar, modes, updates, installers | code complete, **unbooted** |
+| 1 | A bootable desktop | **done**, daily-driven |
+| 2 | Themes, keys, bar, modes, updates, installers | **done**; the "break an update, roll it back" drill is still to do |
+| 2b | The look: boot, login, lock, screensavers, Rise bar, keyboard menu | **done** (rounds 4-11, see [`docs/12-CHANGES.md`](docs/12-CHANGES.md)) |
 | 3 | Settings GUI, first-run wizard | not started |
 | 4 | The ISO | not started |
 
@@ -205,7 +234,7 @@ week should shape the GUI, rather than the GUI being guessed at first.
 
 Developed against an HP EliteBook 850 G6 — i7-8665U, 32GB, **Intel UHD 620
 only**, 1080p. No NVIDIA and no hybrid graphics anywhere in the assumptions.
-Other hardware is untested, which right now means "as untested as the target".
+Other hardware is untested. NVIDIA is not supported yet.
 
 ## Docs
 
@@ -221,11 +250,13 @@ Other hardware is untested, which right now means "as untested as the target".
 | [`docs/04-TASKS.md`](docs/04-TASKS.md) | Build tasks |
 | [`docs/05-CHECKLIST.md`](docs/05-CHECKLIST.md) | Human-only actions |
 | [`docs/06-RELEASE.md`](docs/06-RELEASE.md) | ISO and release process |
+| [`docs/12-CHANGES.md`](docs/12-CHANGES.md) | **Everything changed on the reference machine, and how to undo each part** |
 | [`docs/MonARCH-install-card.pdf`](docs/MonARCH-install-card.pdf) | **Two-page printable card** — BIOS, archinstall answers, first keys, what to do when it breaks |
 
 ## Credit where it's due
 
-Built on **Arch Linux** and **Hyprland**, and **inspired by
+Built on **Arch Linux**, **CachyOS** and **Hyprland**, with the **Rise** bar by
+[HANCORE-linux](https://github.com/HANCORE-linux/quickshell-dots), and **inspired by
 [Omarchy](https://github.com/basecamp/omarchy)** by DHH and 37signals — which
 showed this kind of desktop could be beautiful as well as fast.
 

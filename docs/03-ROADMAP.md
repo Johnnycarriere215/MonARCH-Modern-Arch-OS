@@ -14,7 +14,7 @@ Five phases. **Do not reorder.** The most common way projects like this die is s
 
 ---
 
-## Phase 1 — A bootable desktop
+## Phase 1 — A bootable desktop · ✅ done
 *Tasks T1–T2. This is the milestone that matters most.*
 
 `bootstrap.sh`, package manifests, staged installers, the `monarch` CLI dispatcher, and MonARCH's own Hyprland / Waybar / Alacritty configuration.
@@ -23,7 +23,7 @@ Five phases. **Do not reorder.** The most common way projects like this die is s
 
 ---
 
-## Phase 2 — The system layer
+## Phase 2 — The system layer · ✅ done, except the rollback drill (T7)
 *Tasks T3–T8. Mostly Sonnet.*
 
 Theme engine. Keybind system with generated cheatsheet. Waybar stats. Mode system including Windows mode. Update system with `stable`/`dev` channels. App installers.
@@ -31,6 +31,15 @@ Theme engine. Keybind system with generated cheatsheet. Waybar stats. Mode syste
 **Exit:** daily-drivable from the USB drive. A fresh bootstrap reproduces the setup exactly. An update has been deliberately broken and rolled back from a snapshot.
 
 **Then live in it for a week.** What annoys you that week should reshape Phase 3 before any of it is built.
+
+---
+
+## Phase 2b — The look · ✅ done (December 2026)
+*Came out of that first week on the reference laptop (CachyOS).*
+
+Bleeding-logo boot splash and Limine theme, Quickshell login and lock screens, screensavers, the Rise bar, apps and icons following the theme, the MonARCH menu by keyboard (Left goes back), GNOME Keyring, no beeps. Everything installs on a fresh system through `install/47-rice.sh`. Details and undo for each part: `docs/12-CHANGES.md`.
+
+**Still open:** a fresh-install test of the whole thing in a VM.
 
 ---
 

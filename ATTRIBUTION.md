@@ -27,6 +27,25 @@ MonARCH configures and packages these projects. It does not modify them.
 | [Snapper](http://snapper.io) | GPL-2.0 |
 | [Limine](https://github.com/limine-bootloader/limine) | BSD 2-Clause |
 | [Tauri](https://tauri.app) | MIT / Apache-2.0 |
+| [Quickshell](https://github.com/quickshell-mirror/quickshell) (login, lock, screensavers, volume pop-up) | LGPL-3.0 |
+| [elephant](https://github.com/abenz1267/elephant) (Walker's data service) | GPL |
+| [kitty](https://github.com/kovidgoyal/kitty) | GPL-3.0 |
+| [cage](https://github.com/cage-kiosk/cage) | MIT |
+| [Plymouth](https://www.freedesktop.org/wiki/Software/Plymouth/) | GPL-2.0 |
+| [Nautilus](https://apps.gnome.org/Nautilus/) | GPL-3.0 |
+| [GNOME Keyring](https://gitlab.gnome.org/GNOME/gnome-keyring) | GPL-2.0 / LGPL-2.1 |
+| [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) | LGPL-2.1 |
+| [Papirus icons](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) | GPL-3.0 |
+| [TerminalTextEffects](https://github.com/ChrisBuilds/terminaltexteffects) (text screensaver) | MIT |
+| Windows-10 cursor (AUR `windows-10-cursor`) | as packaged; installed from the AUR, not shipped here |
+
+**One exception to "does not modify them":** the
+[Rise bar](https://github.com/HANCORE-linux/quickshell-dots) by HANCORE-linux
+(MIT) is downloaded by its own installer, and `bin/monarch-rise-brand` then
+edits the installed copy in `~/.config/quickshell/bar` (MonARCH logo, theme
+colours, tray width, a no-op workspace probe). Nothing of Rise is stored in
+this repository. The Harbor themes and their wallpapers are converted from
+HANCORE-linux's Omarchy themes (MIT, licence in each theme folder).
 
 Full license texts ship with their respective packages.
 

@@ -1,5 +1,9 @@
 # HANDOFF
 
+> **Update, December 2026:** MonARCH has booted and runs daily on the reference
+> laptop (CachyOS). The stack moved on from what this file describes (Rise bar,
+> kitty, Quickshell login and lock). Read `docs/12-CHANGES.md` first.
+
 Written 2026-07-31, at the end of the session that finished T2.
 Updated 2026-07-31, at the end of the session that finished T7 and T8 — the end of Phase 2.
 

@@ -56,19 +56,23 @@ No NVIDIA, no hybrid graphics. Assume Intel graphics.
 
 | Layer | Choice |
 |---|---|
-| Base | Arch Linux, x86_64 |
+| Base | Arch Linux or CachyOS, x86_64 |
 | Compositor | Hyprland |
-| Bar | Waybar |
-| Launcher | Walker |
+| Bar | Rise (Quickshell, V2); Waybar selectable |
+| Launcher | Walker + elephant (MonARCH menu as nested Walker menus) |
 | Notifications | Mako |
-| Lock | Hyprlock |
-| Terminal | Alacritty |
+| Lock | MonARCH lock (Quickshell); Hyprlock fallback |
+| Terminal | kitty |
 | Shell | Bash + Starship |
-| Login | greetd + tuigreet |
+| Login | greetd + MonARCH login screen (Quickshell in cage); tuigreet fallback |
 | Filesystem | Btrfs + Snapper (bootable snapshots) |
 | Bootloader | Limine (integrates with Snapper) |
 | Encryption | LUKS, on by default, optional in installer |
 | GUI toolkit | Tauri (Rust + HTML/JS). **Never Electron** |
+| Boot look | Plymouth splash + Limine theme (`monarch-brand-boot`) |
+| Passwords | GNOME Keyring, unlocked at login |
+
+What changed after the first boot and why: `docs/12-CHANGES.md`.
 
 ## Golden rules
 

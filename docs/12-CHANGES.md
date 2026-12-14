@@ -1,0 +1,83 @@
+# 12 — What changed after the first boot (rounds 2-11)
+
+MonARCH's Phase 1/2 design (Waybar, Alacritty, Hyprlock, tuigreet) was the
+plan. This page is what the system actually became once it ran every day on
+the reference laptop (CachyOS, December 2026), and how to undo each part.
+
+A fresh install gets all of it through `install/47-rice.sh`. A machine that
+was installed earlier gets it from the migrations named below (`monarch
+update` runs them).
+
+**Rolling back everything at once:** every round took a Snapper snapshot
+first. Reboot, open **Snapshots** in the Limine menu and pick the one from
+before the change, or `monarch snapshot restore <number>`.
+
+---
+
+## Stack changes
+
+| Was | Now | Why |
+|---|---|---|
+| Waybar | **Rise** bar (Quickshell, V2) with the MonARCH logo. `bar = "waybar"` in `~/.config/monarch/settings.toml` brings Waybar back | Better looking, theme-aware, tray menu |
+| Alacritty | **kitty** | Fullscreen start, images, used by the text screensaver |
+| Dolphin | **Nautilus** | GTK, follows the theme |
+| tuigreet | **MonARCH login screen** (Quickshell in cage under greetd). tuigreet stays as the fallback | The look |
+| Hyprlock | **MonARCH lock screen** (Quickshell). Hyprlock, restyled to match, takes over if it ever fails | The look, with a safety net |
+| theme `midnight` | theme **`monarch`** (obsidian, crimson, gold) | The look |
+| Hyprland config | Hyprland **0.57 Lua** config; the old `.conf` files are translated by `config/hypr/monarch-compat.lua` | Hyprland 0.57 dropped the old format |
+
+## The look
+
+| Change | Files | Undo |
+|---|---|---|
+| **Boot splash**: the pixel MonARCH logo fades in and bleeds: pixel streams run out of the letters, square drops swell and fall, a heartbeat glow, crimson progress line and password box | `brand/plymouth/` (`bloody.py` draws it, `monarch.script` runs it), `bin/monarch-brand-boot` | `monarch-brand-boot --revert` |
+| **Boot menu** (Limine): obsidian, crimson palette, bled-out logo | `brand/limine/`, `bin/monarch-brand-boot` | `monarch-brand-boot --revert` |
+| **Login screen**: the same bleeding logo, crimson smoke, embers, glass card, shake on a wrong password. Falls back to tuigreet by itself within 20 s if it fails | `brand/greeter/`, `brand/common/BloodLogo.qml`, `bin/monarch-brand-login` | `monarch-brand-login --text` (tuigreet) or `--revert` |
+| **Lock screen** (Super+Escape and on idle): bleeding logo over a blurred, stained desktop, 12-hour clock, battery, Caps Lock warning | `brand/lock/`, `bin/monarch-lock` (`--preview` shows it in a window) | set the `lock` bind's action back to `hyprlock` |
+| **Screensavers** after 3 minutes idle: `bleed` (the logo over a rising tide), `rain` (crimson glyph rain that burns the logo in), `tte` (terminal text effects). Super+Ctrl+S starts one; MonARCH menu > Screensaver picks one or turns idle start off | `brand/screensaver/`, `bin/monarch-screensaver`, `config/hypr/hypridle.conf` | MonARCH menu > Screensaver > Don't start it when idle |
+| **Themes**: monarch, ember, sakura, glacier, moss added (5 wallpapers each); kanagawa's accent is its own red | `themes/` | `monarch theme apply <other>` |
+| **Apps follow the theme**: GTK 3/4 and libadwaita colours, light/dark, Qt; folder icons recoloured (Papirus) | `themes/_templates/gtk3.css`, `gtk4.css`, `bin/monarch-gtk-sync`, `bin/monarch-icons` | `monarch-icons --off`; restore `~/.config/gtk-*/gtk.css.before-monarch` |
+| **Cursor**: Windows-10 style at Windows size (32 px; rebuilt in 24-64 px as `Windows-10-Big`) | `brand/cursor/build.sh` | set the cursor theme back to `Adwaita`, size 24 |
+| **Bar**: MonARCH logo in Delta Corps Priest pixel font, clock centred and 12-hour, bar colour follows the theme, volume/brightness widgets off (the pop-ups stay), tray button that lists and stops background apps | `bin/monarch-rise-brand`, `bin/monarch-running` | `monarch-rise-brand --revert` |
+| **monarch-fetch**: fastfetch that fits tiled terminals (logo beside, on top, smaller, or hidden by width) | `bin/monarch-fetch` | use `fastfetch` |
+
+## Keyboard and launcher
+
+| Change | Files |
+|---|---|
+| **MonARCH menu by keyboard** (Super+Alt+Space): Up/Down move, Right/Enter open, **Left goes back**, Enter runs, Esc closes. Built on Walker's own nested menus; the bash menu (`bin/monarch-menu`) stays the single source of its items. `MONARCH_MENU_CLASSIC=1 monarch-menu` gives the old one-level menu | `config/elephant/menus/monarch-menu*.lua`, `config/walker/config.toml` |
+| **Launcher**: Delete on an app asks "Are you sure?" and uninstalls it (MonARCH's own packages are refused); typos never web-search (`@` still does) | `bin/monarch-app`, `config/elephant/menus/monarch-apps.lua`, `brand/app-remove/` |
+| **Super+K** searches every keybinding, including in-app keys; Super+/ shows them | `bin/monarch-keys-show` |
+| **Super+Alt+A** volume pop-up: arrows ±5 %, Shift ±1 %, M mute, 0-9 set, Tab speakers/mic | `brand/volume/`, `bin/monarch-volume` |
+| **Super+Shift+S** MonARCH Snip: region, window or full screen, timer, edit in satty | `bin/monarch-snip`, `brand/snip/` |
+| Toggles: night light, keep awake, screen recording, colour picker, Do Not Disturb, power profile, OCR, emoji picker, file search, Alt+Tab window switcher | `bin/monarch-toggle`, `schema/keybinds.toml` |
+| Low-battery warnings at 20 %, 10 %, 5 % | `bin/monarch-battery-watch`, `config/systemd/user/monarch-battery.*` |
+
+All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
+
+## Fixes worth knowing
+
+| Problem | Cause | Fix |
+|---|---|---|
+| GitHub Desktop: **"The name is not activatable"** when signing in | It stores its token in the system keyring (D-Bus `org.freedesktop.secrets`) and nothing provided one | GNOME Keyring, unlocked by the login password through `pam_gnome_keyring` in `/etc/pam.d/greetd` (backup: `greetd.before-monarch-keyring`). Log out and in once after installing |
+| Restarting the launcher closed every app opened from it | Apps started from Walker ran inside elephant's service, and systemd stops the whole group | `config/systemd/user/elephant.service.d/monarch.conf` (`KillMode=process`); `monarch-app` starts each app in its own scope |
+| System beeps and event sounds | PC-speaker driver loaded; GTK/GNOME sounds on | `/etc/modprobe.d/monarch-nobeep.conf`, silent sound theme `monarch-silent`, all sound switches off (kept off by `monarch-gtk-sync`) |
+| No bar / blurry apps after the first boot | `~/.local/bin` and Wayland variables missing from the session | `config/hypr/hyprland.lua` sets PATH and the session environment |
+| Black wallpaper at login | hyprpaper 0.8 changed its config format | `bin/monarch-background-set` writes the new block format |
+| Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
+
+## Migrations
+
+| Migration | Round |
+|---|---|
+| `1797189193` | 2: session environment, Rise V2, logo |
+| `1797190940` | 3: hyprpaper 0.8, OSD and picker keys, animations, MonARCH theme |
+| `1797192258` | 4: bar logo, centred clock, cursor, Nautilus + kitty, Snip, toggles |
+| `1797193274` | 5: Windows-10-Big cursor, monarch-fetch, launcher delete, Super+K, no bells, tray stop menu |
+| `1797194034` | 6: wallpapers, 4 themes, bar colours, Alt+Tab, battery warnings |
+| `1797195100` | 7: boot splash, boot menu, login screen |
+| `1797196600` | 7b: lock screen, volume pop-up |
+| `1797197800` | 8: live bleeding logo, screensavers |
+| `1797198900` | 9: hyprlock fallback, kanagawa red, bar fixes |
+| `1797199900` | 10: GTK/Qt colours, folder icons |
+| `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
