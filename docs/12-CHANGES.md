@@ -67,6 +67,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | Black wallpaper at login | hyprpaper 0.8 changed its config format | `bin/monarch-background-set` writes the new block format |
 | **Closing the lid did nothing; battery drained** | Sleep had been switched off by hand (`systemctl mask sleep.target suspend.target …`) during the original CachyOS setup | Unmasked; lid = sleep (deep/S3), docked = stay on. Fresh installs never had the mask. If yours does: `sudo systemctl unmask sleep.target suspend.target` |
 | Screen never turned off when idle; wake command failed | `hyprctl dispatch dpms on/off` is old syntax that Hyprland 0.57 rejects | `hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'` in `config/hypr/hypridle.conf` |
+| "You are using 1 deprecated config option" banner at every login | The dropdown terminal used the `on-created-empty` workspace rule, deprecated in Hyprland 0.57 | A Lua `workspace.created` handler in `config/hypr/hyprland.lua` starts it instead |
 | Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
 
 ## Migrations

@@ -26,5 +26,14 @@ end
 local compat = dofile(dir .. "monarch-compat.lua")
 compat.load(dir .. "hyprland.conf")
 
+-- Dropdown terminal (Super+`): start kitty the first time the special
+-- workspace is summoned. Replaces the `on-created-empty` workspace rule,
+-- which Hyprland 0.57 flags as deprecated on every login.
+hl.on("workspace.created", function(ws)
+  if ws and ws.name == "special:dropdown" and ws.is_empty then
+    hl.exec_cmd("kitty --class monarch-dropdown")
+  end
+end)
+
 local user = io.open(dir .. "user.lua", "r")
 if user then user:close(); dofile(dir .. "user.lua") end
