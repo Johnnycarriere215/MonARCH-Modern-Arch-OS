@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+#DESC: Mute a game's sound while you are on another workspace (runs in the background)
+#
+#   monarch-gamemute            run (started at login by autostart.conf)
+#   monarch-gamemute --status   list games it sees and whether they are muted
+#   monarch-gamemute --off      stop it and unmute everything it muted
+#
+# A game = a window whose class is steam_app_<id> (Steam and Proton games),
+# gamescope, or anything you add to games= in ~/.config/monarch/settings.toml
+# (a regex, e.g. games = "^(minecraft|osu!)$"). When none of a game's windows
+# is on a workspace you can see, every sound stream of that game is muted; when
+# you come back, it is unmuted. It only unmutes what it muted itself.
+set -uo pipefail
+state=${XDG_RUNTIME_DIR:-/tmp}/monarch-gamemute
+mkdir -p "$state"
+muted=$state/muted          # sink-input ids this script muted
+touch "$muted"
+settings=${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml
+extra=$(sed -n 's/^[[:space:]]*games[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "$settings" 2>/dev/null | head -1)
+re='^(steam_app_[0-9]+|gamescope)$'
+
+is_game() { [[ $1 =~ $re ]] || { [[ -n $extra ]] && [[ $1 =~ $extra ]]; }; }
+
+# pid -> all pids in its tree (the game's audio often comes from a child)
+tree() { local p=$1; echo "$p"; for c in $(cat /proc/"$p"/task/*/children 2>/dev/null); do tree "$c"; done; }
+
+# Sink inputs as "id pid" lines.
+streams() {
+  local cl; cl=$(pactl -f json list clients 2>/dev/null) || cl='[]'
+  pactl -f json list sink-inputs 2>/dev/null | jq -r --argjson cl "$cl" '
+    ($cl | map({key: (.index|tostring), value: (.properties["application.process.id"] // "")}) | from_entries) as $pid
+    | .[] | "\(.index) \(.properties["application.process.id"] // $pid[(.client|tostring)] // "")"'
+}
+
+# The game's audio may run under another process of the same Steam game
+# (Proton's wine server tree), so also match on the SteamAppId in its env.
+appid_of() { tr '\0' '\n' < /proc/"$1"/environ 2>/dev/null | sed -n 's/^SteamAppId=//p' | head -1; }
+
+update() {
+  local clients visible
+  clients=$(hyprctl -j clients 2>/dev/null) || return
+  visible=$(hyprctl -j monitors 2>/dev/null | jq -r '.[] | .activeWorkspace.id, (.specialWorkspace.id // empty)' | sort -u)
+  # pids of games that are shown / hidden
+  local -A show=() hide=() show_app=() hide_app=()
+  while IFS=$'\t' read -r cls pid ws; do
+    is_game "$cls" || continue
+    local app=""; [[ $cls =~ ^steam_app_([0-9]+)$ ]] && app=${BASH_REMATCH[1]}
+    [[ -z $app ]] && app=$(appid_of "$pid")
+    if grep -qx -- "$ws" <<<"$visible"; then
+      for p in $(tree "$pid"); do show[$p]=1; done; [[ -n $app ]] && show_app[$app]=1
+    else
+      for p in $(tree "$pid"); do hide[$p]=1; done; [[ -n $app ]] && hide_app[$app]=1
+    fi
+  done < <(jq -r '.[] | [.class, .pid, .workspace.id] | @tsv' <<<"$clients")
+
+  local id pid app want
+  while read -r id pid; do
+    [[ -n $pid ]] || continue
+    app=$(appid_of "$pid")
+    want=""
+    if [[ -n ${show[$pid]:-} || ( -n $app && -n ${show_app[$app]:-} ) ]]; then want=unmute
+    elif [[ -n ${hide[$pid]:-} || ( -n $app && -n ${hide_app[$app]:-} ) ]]; then want=mute
+    elif grep -qx "$id" "$muted"; then want=unmute    # game closed or no longer a game
+    fi
+    case $want in
+      mute)   grep -qx "$id" "$muted" && continue
+              # Leave streams the user muted alone: only record ones we mute.
+              [[ $(pactl -f json list sink-inputs | jq -r --argjson i "$id" '.[]|select(.index==$i)|.mute') == true ]] && continue
+              pactl set-sink-input-mute "$id" 1 && echo "$id" >> "$muted" ;;
+      unmute) grep -qx "$id" "$muted" || continue
+              pactl set-sink-input-mute "$id" 0; sed -i "/^$id\$/d" "$muted" ;;
+    esac
+  done < <(streams)
+  # Forget streams that no longer exist.
+  local live; live=$(streams | cut -d' ' -f1)
+  while read -r id; do [[ -n $id ]] && ! grep -qx "$id" <<<"$live" && sed -i "/^$id\$/d" "$muted"; done < <(cat "$muted")
+}
+
+case ${1:-} in
+  --status)
+    hyprctl -j clients | jq -r '.[] | [.class, .pid, .workspace.name] | @tsv' | while IFS=$'\t' read -r c p w; do
+      is_game "$c" && echo "game: $c (pid $p) on workspace $w"; done
+    echo "muted by monarch-gamemute: $(tr '\n' ' ' < "$muted")"; exit 0 ;;
+  --off)
+    pkill -f "bash .*monarch-gamemute$" 2>/dev/null
+    pkill -f "socat -U - UNIX-CONNECT:.*/\.socket2\.sock" -P 1 2>/dev/null   # orphaned listeners
+    while read -r id; do [[ -n $id ]] && pactl set-sink-input-mute "$id" 0; done < "$muted"; : > "$muted"; exit 0 ;;
+esac
+
+# One copy only.
+exec 9>"$state/lock"; flock -n 9 || exit 0
+echo $$ > "$state/pid"
+trap 'pkill -P $$ 2>/dev/null; kill 0 2>/dev/null' EXIT
+
+sock=${XDG_RUNTIME_DIR}/hypr/${HYPRLAND_INSTANCE_SIGNATURE}/.socket2.sock
+update
+{
+  # Hyprland: workspace / focus / monitor / window events
+  socat -U - UNIX-CONNECT:"$sock" 2>/dev/null 9>&- | grep --line-buffered -E '^(workspace|workspacev2|focusedmon|activespecial|openwindow|closewindow|movewindow|movewindowv2)>>' &
+  # PipeWire: a game opening a new sound stream while hidden
+  pactl subscribe 2>/dev/null 9>&- | grep --line-buffered "'new' on sink-input" &
+  wait
+} | while read -r _; do
+  # Coalesce bursts of events into one update.
+  while read -r -t 0.15 _; do :; done
+  update
+done

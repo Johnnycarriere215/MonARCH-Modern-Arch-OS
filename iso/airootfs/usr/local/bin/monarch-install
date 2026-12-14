@@ -6,9 +6,19 @@ red=$'\e[38;2;195;64;67m'; b=$'\e[1m'; r=$'\e[0m'
 cat /usr/share/monarch/monarch.ascii 2>/dev/null
 echo
 [[ -d /sys/firmware/efi ]] || { echo "${red}This PC booted in legacy BIOS mode. MonARCH needs UEFI: turn off CSM/Legacy in the BIOS.${r}"; exit 1; }
-until ping -c1 -W3 archlinux.org >/dev/null 2>&1; do
-  echo "${red}No internet.${r} Wi-Fi: run ${b}iwctl${r}, then: station wlan0 connect \"Your network\". Then press Enter."
-  read -r
+online() { ping -c1 -W3 archlinux.org >/dev/null 2>&1 || curl -sfI -m 6 https://archlinux.org >/dev/null 2>&1; }
+until online; do
+  echo "${red}No internet.${r} Plug in a cable or USB-tether a phone, or connect to Wi-Fi now."
+  dev=$(iwctl device list 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '$2=="station"||/station/{print $1; exit}')
+  if [[ -n $dev ]]; then
+    iwctl station "$dev" scan >/dev/null 2>&1; sleep 2
+    iwctl station "$dev" get-networks 2>/dev/null
+    read -rp "Wi-Fi name (exactly as listed; Enter to just retry): " ssid
+    [[ -n $ssid ]] && iwctl station "$dev" connect "$ssid"   # asks for the password
+    sleep 4
+  else
+    read -rp "No Wi-Fi device found. Press Enter to retry. " _
+  fi
 done
 cat <<TXT
 

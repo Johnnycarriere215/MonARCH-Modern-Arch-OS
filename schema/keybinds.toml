@@ -62,7 +62,7 @@ editor = "omawrite"
 id = "launcher"
 keys = "SUPER, Space"
 dispatcher = "exec"
-action = "walker"
+action = "monarch-launcher"
 group = "Launcher"
 label = "Open the launcher"
 

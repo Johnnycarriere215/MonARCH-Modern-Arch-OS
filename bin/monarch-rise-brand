@@ -26,12 +26,18 @@ for d in "$bar" "$bar/variants/"*; do
   [[ -f "$d/Theme.qml" ]] && grep -q 'property bool modVolume:' "$d/Theme.qml" && files+=("$d/Theme.qml")
   [[ -f "$d/Palette.js" ]] && grep -q 'target: "accentHint"' "$d/Palette.js" && files+=("$d/Palette.js")
   [[ -f "$d/modules/TrayWidget.qml" ]] && grep -q 'toggle: more_horiz' "$d/modules/TrayWidget.qml" && files+=("$d/modules/TrayWidget.qml")
+  [[ -f "$d/VariantRoot.qml" ]] && grep -q 'function layoutUnlock()' "$d/VariantRoot.qml" && files+=("$d/VariantRoot.qml")
+  [[ -f "$d/core/IpcRouter.qml" ]] && grep -q 'function unlock(): void' "$d/core/IpcRouter.qml" && files+=("$d/core/IpcRouter.qml")
 done
 
 if [[ "${1:-}" == --revert ]]; then
   for f in "${files[@]}"; do [[ -f "$f.orig" ]] && mv -f "$f.orig" "$f"; done
   echo "Rise restored to its originals. Restart the bar (menu → Style → Reload bar)."; exit 0
 fi
+
+# The performance flag Rise watches: 1 = performance mode, 0 = not.
+flag=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/performance
+mkdir -p "${flag%/*}"; [[ -f $flag ]] || echo 0 > "$flag"
 
 read -r w h < <(magick identify -format '%w %h\n' "$logo")
 for f in "${files[@]}"; do
@@ -114,6 +120,55 @@ p = sys.argv[1]; s = open(p).read()
 old = """hyprctl dispatch 'hl.dsp' 2>&1 | grep -qi 'hl\\\\.dispatch' && echo lua || echo classic"""
 new = """hyprctl dispatch 'hl.dsp.focus({ workspace = \\"e+0\\" })' 2>&1 | grep -qx ok && echo lua || echo classic"""
 if old in s: open(p, "w").write(s.replace(old, new))
+PY
+      # Performance mode (monarch mode set performance) writes
+      # ~/.local/state/monarch/performance. While it exists the bar polls
+      # stats every 10 s instead of 2, and stops the two helper programs it
+      # starts every 2.5-5 s (GPU, temperatures) unless their panel is open.
+      python3 - "$f" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+subs = [
+ ("    property bool barUnlocked: false\n",
+  "    property bool barUnlocked: false\n"
+  "    // MonARCH: performance mode flag (see monarch-mode-set)\n"
+  "    property bool monarchPerf: false\n"
+  "    FileView { path: Quickshell.env(\"HOME\") + \"/.local/state/monarch/performance\"; watchChanges: true\n"
+  "        onFileChanged: reload(); onLoaded: theme.monarchPerf = text().trim() === \"1\" }\n"),
+ ("interval: (theme.modCpu || theme.cpuVisible || theme.modMemory || theme.memVisible) ? 2000 : 10000",
+  "interval: theme.monarchPerf && !theme.cpuVisible && !theme.memVisible ? 10000 : ((theme.modCpu || theme.cpuVisible || theme.modMemory || theme.memVisible) ? 2000 : 10000)"),
+ ("running: theme.modGpu || theme.gpuVisible || theme.thermalVisible",
+  "running: (theme.modGpu && !theme.monarchPerf) || theme.gpuVisible || theme.thermalVisible"),
+ ("running: theme.modCpuTemperature || theme.cpuVisible || theme.thermalVisible",
+  "running: (theme.modCpuTemperature && !theme.monarchPerf) || theme.cpuVisible || theme.thermalVisible"),
+ ("interval: theme.aiUsageVisible ? 5000 : 30000",
+  "interval: theme.aiUsageVisible ? 5000 : (theme.monarchPerf ? 300000 : 30000)"),
+]
+missing = [old[:40] for old, _ in subs if s.count(old) != 1]
+if missing:   # a different Rise layout (V1, or a newer upstream): leave it alone
+    print("note: no performance hooks in " + p + " (layout differs)", file=sys.stderr); sys.exit(0)
+for old, new in subs: s = s.replace(old, new)
+open(p, "w").write(s)
+PY
+      ;;
+    *VariantRoot.qml)
+      # `qs -c bar ipc call layout widgets`: open the Widgets & Workspaces panel
+      # (turn widgets on/off, Edit slots) from the MonARCH menu.
+      python3 - "$f.orig" "$f" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]; s = open(src).read()
+old = "    function layoutUnlock() { theme.barUnlocked = true }\n"
+if old not in s: sys.exit("Rise VariantRoot changed upstream; widgets panel IPC not added")
+open(dst, "w").write(s.replace(old, old + "    function widgetsPanel() { var v = !theme.controlVisible; theme.controlVisible = v; theme.wwSubVisible = v }   // MonARCH: toggle\n", 1))
+PY
+      ;;
+    *IpcRouter.qml)
+      python3 - "$f.orig" "$f" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]; s = open(src).read()
+old = '        function unlock(): void { router.invoke("layoutUnlock") }\n'
+if old not in s: sys.exit("Rise IpcRouter changed upstream; widgets panel IPC not added")
+open(dst, "w").write(s.replace(old, old + '        function widgets(): void { router.invoke("widgetsPanel") }   // MonARCH\n', 1))
 PY
       ;;
     *BarSlot.qml)

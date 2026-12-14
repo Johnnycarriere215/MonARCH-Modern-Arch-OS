@@ -1,4 +1,4 @@
-# 12 — What changed after the first boot (rounds 2-11)
+# 12 — What changed after the first boot (rounds 2-13)
 
 MonARCH's Phase 1/2 design (Waybar, Alacritty, Hyprlock, tuigreet) was the
 plan. This page is what the system actually became once it ran every day on
@@ -70,6 +70,19 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | "You are using 1 deprecated config option" banner at every login | The dropdown terminal used the `on-created-empty` workspace rule, deprecated in Hyprland 0.57 | A Lua `workspace.created` handler in `config/hypr/hyprland.lua` starts it instead |
 | Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
 
+## Speed, zoom, games (round 13)
+
+| What | How | Undo / turn off |
+|---|---|---|
+| Launcher opens faster | `Super+Space` runs `monarch-launcher`, one D-Bus call to the Walker already running (~120 ms, was 200-340 ms) | set the launcher bind back to `walker` in `schema/keybinds.toml`, `monarch-keys-apply` |
+| Search is instant | `config/elephant/menus/monarch-apps.lua` caches the app list and rebuilds it only when an applications folder changes (~1 ms per letter, was 150-350 ms) | `Cache = false` in that file |
+| List wraps around | `selection_wrap = true` in `config/walker/config.toml`: Up at the top goes to the bottom (launcher and MonARCH menu) | remove the line |
+| Screen zoom | MonARCH menu → Setup → **Screen zoom** (100-200 %), or `monarch-zoom 150`. Changes the monitor scale, so Chrome and every app follow. Asks Keep/Undo and undoes itself after 15 s | pick 125 % (the default) |
+| Performance mode | MonARCH menu → Trigger → **Performance mode on**. Hyprland blur, shadows, animations and rounding off, slim Waybar, and the Rise bar reads stats every 10 s instead of 2 and stops its GPU and temperature helpers (about half the bar's CPU) unless their panel is open. Only things that cost real CPU/GPU | same entry: **Performance mode off** goes back to the mode you were in |
+| Move or remove bar widgets | MonARCH menu → Setup → **Bar widgets**: Rise's panel, click a widget to turn it on/off, **Edit slots** then drag widgets to move them, Esc when done | **Default layout** in the same panel |
+| Games keep running on another workspace | Hyprland keeps a fullscreen game on its workspace; switch away with `Super+1-9` and back | — |
+| Game sound mutes when you leave it | `monarch-gamemute` (started at login) mutes a game's sound streams while none of its windows is on a shown workspace, and unmutes on return. Games = `steam_app_*`, `gamescope`, or a regex in `games = "..."` in `~/.config/monarch/settings.toml`. It never unmutes something you muted yourself | `monarch-gamemute --off`, and remove its line from `config/hypr/autostart.conf` |
+
 ## Migrations
 
 | Migration | Round |
@@ -86,3 +99,4 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
+| `1797202900` | 13: faster launcher, screen zoom, performance mode, bar widgets, game mute |

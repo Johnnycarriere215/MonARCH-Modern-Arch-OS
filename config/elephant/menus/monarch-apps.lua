@@ -5,7 +5,18 @@
 Name = "monarchapps"
 NamePretty = "Apps"
 Icon = "applications-other"
-Cache = false
+-- Cached: the list is built once and rebuilt only when an app folder changes
+-- (install, uninstall, an edited .desktop file). Without this, every keystroke
+-- re-ran monarch-app list and searching took 150-350 ms per letter.
+local home = os.getenv("HOME") or ""
+local function exists(p) local f = io.open(p, "r"); if f then f:close(); return true end; return false end
+RefreshOnChange = {}
+for _, d in ipairs({ "/usr/share/applications", "/usr/local/share/applications",
+                     home .. "/.local/share/applications",
+                     "/var/lib/flatpak/exports/share/applications",
+                     home .. "/.local/share/flatpak/exports/share/applications" }) do
+    if exists(d) then table.insert(RefreshOnChange, d) end
+end
 SearchName = true
 HideFromProviderlist = false
 Description = "Applications, with uninstall"

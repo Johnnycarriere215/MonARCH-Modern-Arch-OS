@@ -9,10 +9,23 @@
 #   monarch-toggle power        cycle power profile: balanced -> performance -> power-saver
 #   monarch-toggle ocr          select part of the screen, copy the text in it
 #   monarch-toggle screensaver  screensaver when idle (3 min) on / off
+#   monarch-toggle performance  performance mode on / off (effects off, lighter bars)
 set -uo pipefail
 notify() { notify-send -a MonARCH -t 2500 "$@" 2>/dev/null || true; }
 
 case "${1:-}" in
+  performance)
+    # Performance mode: Hyprland effects off (blur, shadows, animations,
+    # rounding), slimmer Waybar, Rise bar polls slower and stops its helper
+    # programs. Toggling again goes back to the mode you were in.
+    prev=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/mode-before-performance; mkdir -p "${prev%/*}"
+    if [[ $(monarch-mode-current 2>/dev/null) == performance ]]; then
+      m=$(cat "$prev" 2>/dev/null); [[ -n $m && $m != performance ]] || m=tiling
+      monarch-mode-set "$m" >/dev/null 2>&1; notify "󰾆  Performance mode off" "Back to $m: effects on"
+    else
+      monarch-mode-current > "$prev" 2>/dev/null
+      monarch-mode-set performance >/dev/null 2>&1; notify "󰓅  Performance mode on" "Effects off, bars lighter. Toggle again to go back."
+    fi ;;
   screensaver)
     f=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/screensaver-off; mkdir -p "${f%/*}"
     if [[ -f $f ]]; then rm -f "$f"; notify "󱄄  Screensaver on" "Starts after 3 minutes idle"

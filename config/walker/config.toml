@@ -11,6 +11,7 @@
 # Deleting this file gets you an unstyled but working launcher.
 
 theme = "monarch"
+selection_wrap = true   # Up at the top goes to the bottom, and back (launcher and MonARCH menu)
 
 [search]
 placeholder = "Search"

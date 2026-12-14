@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+#DESC: Zoom the whole screen (display scale): every app, Chrome included
+#
+#   monarch-zoom              show the zoom of the focused screen
+#   monarch-zoom 150          set it (percent): 100 120 125 133 150 160 175 200
+#   monarch-zoom 150 --yes    set it without the "Keep this zoom?" question
+#   monarch-zoom --list       the choices
+#
+# Changes the scale of the focused monitor in ~/.config/hypr/monitors.conf
+# (your file: updates never overwrite it) and reloads Hyprland. Native Wayland
+# apps (Chrome, GTK, Qt, Electron on Wayland) redraw sharp at the new size.
+# Unless --yes, it asks "Keep this zoom?" and goes back by itself after 15 s,
+# so a zoom you can't read is never a trap.
+set -uo pipefail
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.conf
+choices=(100 120 125 133 150 160 175 200)
+
+mon=$(hyprctl -j monitors 2>/dev/null | jq -r '(map(select(.focused)) + .)[0].name')
+cur=$(hyprctl -j monitors 2>/dev/null | jq -r --arg m "$mon" '.[] | select(.name==$m) | .scale')
+pct() { awk -v s="$1" 'BEGIN{printf "%d", s*100 + 0.5}'; }
+
+case ${1:-} in
+  "")     echo "Zoom: $(pct "$cur")% ($mon)"; exit 0 ;;
+  --list) printf '%s\n' "${choices[@]}"; exit 0 ;;
+  *[!0-9]*) echo "usage: monarch-zoom [percent] [--yes]" >&2; exit 2 ;;
+esac
+want=$1; (( want >= 50 && want <= 300 )) || { echo "zoom must be 50-300%" >&2; exit 2; }
+# 133 means 4/3 exactly, so 1920x1080 stays a whole number of pixels.
+scale=$(awk -v p="$want" 'BEGIN{ if (p==133) print "1.333333"; else if (p==167) print "1.666667"; else printf "%g", p/100 }')
+old=$cur
+
+set_scale() {  # $1 = scale
+  [[ -f $conf ]] || printf 'monitor = , preferred, auto, 1\n' > "$conf"
+  if grep -qE "^[[:space:]]*monitor[[:space:]]*=[[:space:]]*$mon[[:space:]]*," "$conf"; then
+    sed -i -E "s|^([[:space:]]*monitor[[:space:]]*=[[:space:]]*$mon[[:space:]]*,[^,]*,[^,]*,)[[:space:]]*[0-9.]+(.*)$|\1 $1\2|" "$conf"
+  else
+    printf 'monitor = %s, preferred, auto, %s\n' "$mon" "$1" >> "$conf"
+  fi
+  hyprctl reload >/dev/null 2>&1
+}
+
+set_scale "$scale"
+sleep 0.5
+now=$(hyprctl -j monitors | jq -r --arg m "$mon" '.[] | select(.name==$m) | .scale')
+echo "Zoom: $(pct "$now")% ($mon)"
+[[ ${2:-} == --yes ]] && exit 0
+
+# Keep or undo. Undo also happens by itself after 15 s.
+out=$(mktemp)
+printf '%s\n' "󰄬  Keep $(pct "$now")%" "󰕌  Undo (back to $(pct "$old")%)" | \
+  walker --dmenu --theme monarch -p "Keep this zoom? (undoes itself in 15 s)" -H -N --width 420 > "$out" 2>/dev/null &
+dialog=$!
+for _ in $(seq 150); do kill -0 "$dialog" 2>/dev/null || break; sleep 0.1; done
+kill "$dialog" 2>/dev/null; wait "$dialog" 2>/dev/null
+ans=$(cat "$out"); rm -f "$out"
+if [[ $ans == *Keep* ]]; then
+  notify-send -a MonARCH "Zoom" "$(pct "$now")% kept" 2>/dev/null || true
+else
+  set_scale "$old"
+  echo "Zoom: back to $(pct "$old")%"
+  [[ $ans == *Undo* ]] || notify-send -a MonARCH "Zoom" "Back to $(pct "$old")% (no answer)" 2>/dev/null || true
+fi

@@ -265,6 +265,11 @@ settings_write_mode() {
 # ---------------------------------------------------------------- reloads ---
 
 mode_reload() {
+  # The Rise bar watches this flag: 1 = performance mode is in effect, 0 = not.
+  local flag=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/performance
+  mkdir -p "${flag%/*}"
+  if [[ $("$MONARCH_HOME/bin/monarch-mode-current" 2>/dev/null) == performance ]]; then echo 1 > "$flag"; else echo 0 > "$flag"; fi
+
   if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && have hyprctl; then
     hyprctl reload >/dev/null 2>&1 && step "reloaded Hyprland"
   fi
