@@ -141,6 +141,17 @@ run_reloads() {
 }
 
 # --------------------------------------------------------------- background ---
+# The Rise wallpaper picker lists ~/.config/omarchy/current/theme/backgrounds.
+# monarch-omarchy-compat repoints it, but only as the last reload, ~3-4 s in;
+# a picker opened before that listed (and cached) the previous theme's
+# wallpapers. Repoint it first, and drop the picker's cached list.
+point_wallpaper_pickers() {
+  local dir=$1 cur=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/current/theme
+  [[ -d "$dir/backgrounds" && -d "$cur" ]] || return 0
+  ln -sfn "$dir/backgrounds" "$cur/backgrounds"
+  rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/quickshell-scan-wallpaper"
+}
+
 
 apply_background() {
   local dir=$1 image
@@ -202,6 +213,7 @@ main() {
   info "Applying theme: $NAME"
 
   theme_load "$dir" "$NAME" || die "'$NAME' is not a valid theme"
+  [[ "$DRY_RUN" == false ]] && point_wallpaper_pickers "$dir"
   render_all
   write_all
 

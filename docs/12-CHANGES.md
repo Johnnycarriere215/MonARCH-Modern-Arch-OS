@@ -68,6 +68,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | **Closing the lid did nothing; battery drained** | Sleep had been switched off by hand (`systemctl mask sleep.target suspend.target …`) during the original CachyOS setup | Unmasked; lid = sleep (deep/S3), docked = stay on. Fresh installs never had the mask. If yours does: `sudo systemctl unmask sleep.target suspend.target` |
 | Screen never turned off when idle; wake command failed | `hyprctl dispatch dpms on/off` is old syntax that Hyprland 0.57 rejects | `hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'` in `config/hypr/hypridle.conf` |
 | "You are using 1 deprecated config option" banner at every login | The dropdown terminal used the `on-created-empty` workspace rule, deprecated in Hyprland 0.57 | A Lua `workspace.created` handler in `config/hypr/hyprland.lua` starts it instead |
+| Wallpaper picker showed the previous theme's wallpapers after a theme switch | The picker's folder link was repointed only at the end of the ~4 s switch, and the picker cached the old list | `monarch-theme-apply` repoints it first and clears the cache; Rise re-scans when the theme changes (`monarch-rise-brand`) |
 | Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
 
 ## Speed, zoom, games (round 13)
@@ -100,4 +101,5 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
+| `1797203900` | 13b: wallpaper picker follows theme switches |
 | `1797202900` | 13: faster launcher, screen zoom, performance mode, bar widgets, game mute (the monarch-ash theme needs no migration) |

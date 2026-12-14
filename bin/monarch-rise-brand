@@ -27,6 +27,7 @@ for d in "$bar" "$bar/variants/"*; do
   [[ -f "$d/Palette.js" ]] && grep -q 'target: "accentHint"' "$d/Palette.js" && files+=("$d/Palette.js")
   [[ -f "$d/modules/TrayWidget.qml" ]] && grep -q 'toggle: more_horiz' "$d/modules/TrayWidget.qml" && files+=("$d/modules/TrayWidget.qml")
   [[ -f "$d/VariantRoot.qml" ]] && grep -q 'function layoutUnlock()' "$d/VariantRoot.qml" && files+=("$d/VariantRoot.qml")
+  [[ -f "$d/panels/ImageCarouselPanel.qml" ]] && grep -q 'function onPickerStyleChanged()' "$d/panels/ImageCarouselPanel.qml" && files+=("$d/panels/ImageCarouselPanel.qml")
   [[ -f "$d/core/IpcRouter.qml" ]] && grep -q 'function unlock(): void' "$d/core/IpcRouter.qml" && files+=("$d/core/IpcRouter.qml")
 done
 
@@ -160,6 +161,22 @@ src, dst = sys.argv[1], sys.argv[2]; s = open(src).read()
 old = "    function layoutUnlock() { theme.barUnlocked = true }\n"
 if old not in s: sys.exit("Rise VariantRoot changed upstream; widgets panel IPC not added")
 open(dst, "w").write(s.replace(old, old + "    function widgetsPanel() { var v = !theme.controlVisible; theme.controlVisible = v; theme.wwSubVisible = v }   // MonARCH: toggle\n", 1))
+PY
+      ;;
+    *ImageCarouselPanel.qml)
+      # Switching theme while the wallpaper picker is open (or opening it
+      # mid-switch) kept the previous theme's list: re-scan when the theme
+      # name changes.
+      python3 - "$f.orig" "$f" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]; s = open(src).read()
+old = "        function onPickerStyleChanged()         { panel.syncOpen() }\n"
+new = old + ("        function onCurrentThemeNameChanged() {   // MonARCH: new theme, new wallpapers\n"
+             "            if (!root.imagePickerVisible || panel.isThemeMode) return\n"
+             "            panel.imagesLoaded = false; panel._lastScan = \"\"; panel.syncOpen()\n"
+             "        }\n")
+if old not in s: sys.exit("Rise ImageCarouselPanel changed upstream; picker refresh not added")
+open(dst, "w").write(s.replace(old, new, 1))
 PY
       ;;
     *IpcRouter.qml)
