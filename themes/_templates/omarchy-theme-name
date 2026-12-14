@@ -1,0 +1,5 @@
+#!monarch-template
+#!target: omarchy/current/theme.name
+#!
+#! Read by the Quickshell Rise bar to label the active theme.
+{{meta.name}}

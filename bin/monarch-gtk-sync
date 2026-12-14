@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#DESC: Match GTK light/dark (gsettings, adw-gtk3 variant) to the current MonARCH theme
+#
+# Run by `monarch theme apply` after it writes gtk-4.0/monarch-colors.css,
+# whose first line says light=true|false. Also makes sure both gtk.css loaders
+# exist (base adw-gtk3 theme, then the MonARCH colours).
+set -uo pipefail
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+light=false
+grep -q 'light=true' "$cfg/gtk-4.0/monarch-colors.css" 2>/dev/null && light=true
+if $light; then scheme=prefer-light; theme=adw-gtk3; else scheme=prefer-dark; theme=adw-gtk3-dark; fi
+
+for v in 3.0 4.0; do
+  d=$cfg/gtk-$v; mkdir -p "$d"
+  want="/* MonARCH: the adw-gtk3 base, then the theme's colours (monarch theme apply). */"
+  if [[ $v == 4.0 ]]; then base="@import url(\"file:///usr/share/themes/$theme/gtk-4.0/gtk.css\");"
+  else base=""; fi   # GTK 3 loads adw-gtk3 itself through gtk-theme-name
+  body=$(printf '%s\n%s\n@import url("monarch-colors.css");' "$want" "$base")
+  # replace a symlink or an old loader (backed up once); never write through a link
+  if [[ -L $d/gtk.css || "$(cat "$d/gtk.css" 2>/dev/null)" != "$body" ]]; then
+    [[ -e $d/gtk.css || -L $d/gtk.css ]] && [[ ! -e $d/gtk.css.before-monarch && ! -L $d/gtk.css.before-monarch ]] && cp -P "$d/gtk.css" "$d/gtk.css.before-monarch"
+    rm -f "$d/gtk.css"; printf '%s\n' "$body" > "$d/gtk.css"
+  fi
+  [[ -L $d/gtk-dark.css ]] && rm -f "$d/gtk-dark.css"
+  [[ -f $d/settings.ini ]] && sed -i "s/^gtk-theme-name=.*/gtk-theme-name=$theme/; s/^gtk-application-prefer-dark-theme=.*/gtk-application-prefer-dark-theme=$([[ $light == true ]] && echo 0 || echo 1)/" "$d/settings.ini"
+done
+command -v gsettings >/dev/null && {
+  gsettings set org.gnome.desktop.interface color-scheme "$scheme"
+  gsettings set org.gnome.desktop.interface gtk-theme "$theme"
+} 2>/dev/null
+# No event sounds, ever: a sound theme with nothing in it, and every switch off.
+silent=${XDG_DATA_HOME:-$HOME/.local/share}/sounds/monarch-silent
+mkdir -p "$silent"
+[[ -f $silent/index.theme ]] || printf '[Sound Theme]\nName=MonARCH silent\nComment=No event sounds at all (MonARCH)\nDirectories=\n' > "$silent/index.theme"
+for f in "$cfg/gtk-3.0/settings.ini" "$cfg/gtk-4.0/settings.ini"; do
+  [[ -f $f ]] || continue
+  sed -i 's/^gtk-sound-theme-name=.*/gtk-sound-theme-name=monarch-silent/; s/^gtk-enable-event-sounds=.*/gtk-enable-event-sounds=0/; s/^gtk-error-bell=.*/gtk-error-bell=0/' "$f"
+  grep -q '^gtk-error-bell=' "$f" || sed -i 's/^\[Settings\]$/&\ngtk-error-bell=0/' "$f"
+done
+command -v gsettings >/dev/null && {
+  gsettings set org.gnome.desktop.sound theme-name monarch-silent
+  gsettings set org.gnome.desktop.sound event-sounds false
+  gsettings set org.gnome.desktop.sound input-feedback-sounds false
+  gsettings set org.gnome.desktop.wm.preferences audible-bell false
+} 2>/dev/null
+# folder icons in the theme's colour (only if Papirus is there)
+[[ -d /usr/share/icons/Papirus ]] && "${BASH_SOURCE[0]%/*}/monarch-icons" >/dev/null 2>&1
+exit 0

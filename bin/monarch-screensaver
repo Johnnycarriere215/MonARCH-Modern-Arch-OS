@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+#DESC: Screensaver: bleeding logo, blood rain, or text effects (any key or mouse ends it)
+# monarch-screensaver              a random one, now
+# monarch-screensaver bleed|rain|tte
+# monarch-screensaver --idle       what hypridle runs: skipped when locked,
+#                                  turned off (monarch-toggle screensaver) or already running
+# monarch-screensaver --stop       end any running screensaver
+#
+#   bleed  the MONARCH logo bleeding live over a rising tide of blood (Quickshell)
+#   rain   crimson glyph rain that burns the logo in where it falls (Quickshell)
+#   tte    the ASCII logo through random terminal text effects, in crimson (kitty + tte)
+set -uo pipefail
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+qml=$MONARCH_HOME/brand/screensaver/shell.qml
+logo=$MONARCH_HOME/brand/monarch.ascii
+off=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/screensaver-off
+assets=$HOME/.local/share/monarch/lock
+SCENES=(bleed rain tte)
+
+running() { pgrep -f "qs -p $qml" >/dev/null || pgrep -f 'kitty --class monarch-screensaver' >/dev/null; }
+stop() {
+  pkill -f "qs -p $qml" 2>/dev/null
+  pkill -f 'kitty --class monarch-screensaver' 2>/dev/null
+  return 0
+}
+
+# ---- the tte loop, run inside the kitty window --------------------------------
+tte_loop() {
+  local effects=(beams binarypath blackhole bouncyballs bubbles burn colorshift crumble decrypt
+    errorcorrect expand fireworks highlight laseretch matrix middleout orbittingvolley overflow
+    pour print rain randomsequence rings scattered slide smoke spotlights spray swarm sweep
+    thunderstorm unstable vhstape waves wipe)
+  local grad=(--final-gradient-stops e5484d c8323f 7a1420 --final-gradient-direction vertical)
+  printf '\e[?25l\e[?1003h\e[?1006h'           # hide cursor; report every mouse move
+  trap 'printf "\e[?1003l\e[?1006l\e[?25h"; kill $(jobs -p) 2>/dev/null; exit 0' EXIT INT TERM HUP
+  stty -echo -icanon 2>/dev/null
+  local prev=""
+  while true; do
+    local e=${effects[RANDOM % ${#effects[@]}]}
+    [[ $e == "$prev" ]] && continue; prev=$e
+    local extra=()
+    case $e in
+      beams)        extra=(--beam-gradient-stops ffffff e5484d 7a1420) ;;
+      burn)         extra=(--burn-colors ffd27a e5484d c8323f 7a1420 2a0a10 --starting-color 3a2a30) ;;
+      decrypt)      extra=(--ciphertext-colors 7a1420 c8323f e5484d) ;;
+      fireworks)    extra=(--firework-colors e5484d c8323f ff8a5c d9a54a 7a1420) ;;
+      laseretch)    extra=(--laser-gradient-stops ffffff e5484d --spark-gradient-stops ffd27a e5484d 7a1420 --cool-gradient-stops e5484d 7a1420) ;;
+      matrix)       extra=(--rain-color-gradient 2a0a10 7a1420 c8323f --highlight-color ffd0d0) ;;
+      rain)         extra=(--rain-colors 7a1420 c8323f e5484d) ;;
+      smoke)        extra=(--smoke-gradient-stops 3a2a30 7a1420 c8323f --starting-color 3a2a30) ;;
+      thunderstorm) extra=(--lightning-color ffd0d0 --glowing-text-color e5484d --spark-glow-color ffd27a) ;;
+      blackhole)    extra=(--blackhole-color 7a1420 --star-colors e5484d c8323f ffd27a d9a54a ff8a5c 7a1420) ;;
+      bubbles)      extra=(--bubble-colors e5484d c8323f 7a1420 --pop-color ffd0d0) ;;
+      unstable)     extra=(--unstable-color e5484d) ;;
+    esac
+    clear; printf '\e[?25l'
+    tte -i "$logo" --anchor-canvas c --anchor-text c --canvas-width 0 --canvas-height 0 \
+        --frame-rate 60 "$e" "${grad[@]}" "${extra[@]}" 2>/dev/null &
+    local pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+      read -rsn1 -t 0.1 && { kill "$pid" 2>/dev/null; exit 0; }
+    done
+    printf '\e[?25l'                           # tte shows the cursor again when it ends
+    read -rsn1 -t 3 && exit 0                  # hold the finished logo a moment
+  done
+}
+
+case "${1:-}" in
+  --stop) stop; exit 0 ;;
+  --tte-loop) tte_loop ;;
+  --idle)
+    [[ -f $off ]] && exit 0
+    [[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // false') == true ]] && exit 0
+    running && exit 0
+    scene=${SCENES[RANDOM % ${#SCENES[@]}]} ;;
+  ""|random) running && exit 0; scene=${SCENES[RANDOM % ${#SCENES[@]}]} ;;
+  bleed|rain|tte) stop; sleep 0.2; scene=$1 ;;
+  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "monarch-screensaver: unknown scene '$1' (bleed, rain, tte)" >&2; exit 2 ;;
+esac
+
+[[ -f $assets/bleed.json && -f $assets/stream.png ]] || monarch-lock --build >/dev/null 2>&1 || true
+case $scene in
+  tte)
+    command -v tte >/dev/null || scene=bleed ;;
+esac
+if [[ $scene == tte ]]; then
+  exec setsid kitty --class monarch-screensaver --title "MonARCH screensaver" --start-as fullscreen \
+    -o background='#08070a' -o font_size=18 -o cursor='#08070a' -o cursor_text_color='#08070a' -o cursor_blink_interval=0 -o window_padding_width=0 -o hide_window_decorations=yes \
+    -o confirm_os_window_close=0 -o mouse_hide_wait=0.5 -o cursor_shape=block \
+    "$0" --tte-loop >/dev/null 2>&1
+fi
+MONARCH_SAVER=$scene MONARCH_SAVER_ASSETS=$assets MONARCH_SAVER_LOGO=$logo exec setsid qs -p "$qml" >/dev/null 2>&1

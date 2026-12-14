@@ -84,6 +84,7 @@ border_inactive = "@ui.overlay"
 selection_bg    = "@ui.overlay"
 selection_fg    = "@ui.fg"
 cursor          = "@ui.accent"
+bar             = "@ui.accent"   # the Rise bar's colour (logo, dots, icons)
 
 # ────────────────────────────────────────────────────────────────── semantic ──
 # Meaning, not colour. A module that reports a failing disk asks for sem.urgent

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+#DESC: Folder icons in the theme's colour (a small Papirus-based icon theme)
+#
+#   monarch-icons                 pick the colour from the current theme's accent
+#   monarch-icons <papirus-color> force one (red, carmine, orange, yellow, green,
+#                                 teal, cyan, blue, indigo, violet, magenta, pink,
+#                                 grey, brown, ...)
+#   monarch-icons --off           back to the plain icon theme (Adwaita)
+#
+# Builds ~/.local/share/icons/MonARCH-Papirus: only the coloured "places"
+# icons (folders, home, desktop) as links into Papirus, everything else
+# inherited from Papirus-Dark / Papirus-Light. Nothing under /usr is changed.
+# Run by monarch-gtk-sync on every `monarch theme apply`.
+set -uo pipefail
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+src=/usr/share/icons/Papirus
+out=${XDG_DATA_HOME:-$HOME/.local/share}/icons/MonARCH-Papirus
+set_theme() {
+  gsettings set org.gnome.desktop.interface icon-theme "$1" 2>/dev/null
+  for f in "$cfg/gtk-3.0/settings.ini" "$cfg/gtk-4.0/settings.ini"; do
+    [[ -f $f ]] && sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$1/" "$f"
+  done
+  for f in "$cfg/qt6ct/qt6ct.conf" "$cfg/qt5ct/qt5ct.conf"; do
+    [[ -f $f ]] && sed -i "s/^icon_theme=.*/icon_theme=$1/" "$f"
+  done
+}
+if [[ ${1:-} == --off ]]; then rm -rf "$out"; set_theme Adwaita; echo "Icons: Adwaita"; exit 0; fi
+[[ -d $src ]] || { echo "Papirus is not installed (pacman -S papirus-icon-theme)."; exit 0; }
+
+colors="$cfg/gtk-4.0/monarch-colors.css"
+light=false; grep -q 'light=true' "$colors" 2>/dev/null && light=true
+color=${1:-}
+if [[ -z $color ]]; then
+  accent=$(sed -n 's/.*--accent-bg-color: #\([0-9a-fA-F]\{6\}\);.*/\1/p' "$colors" | head -1)
+  [[ -n $accent ]] || accent=5294e2
+  # nearest Papirus folder colour to the accent (the folder body's fill)
+  color=$(python3 - "$accent" "$src/48x48/places" <<'PY'
+import re, sys, pathlib
+acc = sys.argv[1]; d = pathlib.Path(sys.argv[2])
+a = [int(acc[i:i+2], 16) for i in (0, 2, 4)]
+best = None
+for f in d.glob("folder-*.svg"):
+    c = f.stem[7:]
+    if "-" in c or not (d / f"folder-{c}-documents.svg").exists(): continue
+    if c in ("adwaita", "breeze", "yaru", "nordic", "black", "white", "bluegrey"): continue
+    fills = re.findall(r"fill:#([0-9a-fA-F]{6})", f.read_text())
+    if len(fills) < 3: continue
+    b = [int(fills[2][i:i+2], 16) for i in (0, 2, 4)]
+    # weighted RGB distance (red/green matter more to the eye)
+    dist = 2 * (a[0]-b[0])**2 + 4 * (a[1]-b[1])**2 + 3 * (a[2]-b[2])**2
+    if best is None or dist < best[0]: best = (dist, c)
+print(best[1] if best else "grey")
+PY
+)
+fi
+[[ -f $src/48x48/places/folder-$color.svg ]] || { echo "No Papirus folder colour '$color'."; exit 1; }
+
+base=Papirus-Dark; $light && base=Papirus-Light
+tmp=$(mktemp -d "${out%/*}/.monarch-icons.XXXX" 2>/dev/null || { mkdir -p "${out%/*}"; mktemp -d "${out%/*}/.monarch-icons.XXXX"; })
+for p in "$src"/*/places; do
+  size=${p%/places}; size=${size##*/}
+  mkdir -p "$tmp/$size/places"
+  for f in "$p"/*-"$color".svg "$p"/*-"$color"-*.svg; do
+    [[ -e $f ]] || continue
+    n=${f##*/}; n=${n/-$color/}
+    ln -s "$f" "$tmp/$size/places/$n"
+  done
+done
+dirs=$(sed -n 's/^Directories=//p' "$src/index.theme")
+{
+  echo "[Icon Theme]"
+  echo "Name=MonARCH-Papirus"
+  echo "Comment=Papirus with $color folders (made by monarch-icons)"
+  echo "Inherits=$base,breeze-dark,hicolor"
+  echo "Directories=$dirs"
+  echo
+  sed -n '/^\[/,$p' "$src/index.theme" | sed -n '/^\[[0-9]/,$p'
+} > "$tmp/index.theme"
+rm -rf "$out"; mv "$tmp" "$out"
+gtk-update-icon-cache -qf "$out" 2>/dev/null || true
+set_theme MonARCH-Papirus
+echo "Icons: MonARCH-Papirus ($color folders, on $base)"

@@ -1,0 +1,41 @@
+# harbor-dark — converted from the Omarchy theme of the same name (HANCORE-linux).
+# Generated once by an omarchy->monarch palette mapping; edit freely.
+
+[meta]
+name = "harbor-dark"
+author = "HANCORE-linux"
+light = false
+description = "HANCORE Harbor Dark: charcoal with coral."
+
+[ui]
+bg       = "#1B1B1B"
+bg_alt   = "#1B1B1B"
+surface  = "#262626"
+overlay  = "#323232"
+
+fg       = "#efebdc"
+fg_dim   = "#89856b"
+fg_faint = "#C0AF7F"
+
+accent     = "#e75a50"
+accent_alt = "#a99b7a"
+
+[term]
+black   = "#1B1B1B"
+red     = "#F44336"
+green   = "#e75a50"
+yellow  = "#a99b7a"
+blue    = "#e58980"
+magenta = "#77838a"
+cyan    = "#6d6d6d"
+white   = "#f4f2e8"
+
+bright_black   = "#89856b"
+bright_red     = "#e75a50"
+bright_green   = "#77838a"
+bright_yellow  = "#a99b7a"
+bright_blue    = "#e58980"
+bright_magenta = "#9ba2a6"
+bright_cyan    = "#888888"
+bright_white   = "#efebdc"
+

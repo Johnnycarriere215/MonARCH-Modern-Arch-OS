@@ -129,15 +129,31 @@ the boot splash.
 
 ## Installing
 
-There is no ISO yet (Phase 4). MonARCH installs onto a fresh Arch system with a
-**Btrfs root**, UEFI, and a user with sudo:
+**Easiest: CachyOS.** Install [CachyOS](https://cachyos.org) with its normal
+installer and pick these options: **Limine** boot loader, **Btrfs** file system,
+**no desktop** (or any desktop, MonARCH replaces it). Boot into it, connect to
+the internet, open a terminal and run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/main/bootstrap.sh | bash
 ```
 
-It refuses to run as root and checks Arch / x86_64 / Btrfs / UEFI first, naming
-whichever one failed.
+Type your password when it asks (it will ask a few times; never run it with
+`sudo`). It takes 15 to 40 minutes, then offers to restart. You come back to:
+the animated bloody boot splash, the MonARCH login screen, Hyprland with the
+Rise bar, the MonARCH theme, a Windows-size cursor, Walker (Super+Space), the
+MonARCH menu (Super+Alt+Space, arrow keys, Left goes back), the lock screen
+and screensavers, a password keyring for apps like GitHub Desktop, and no
+system beeps. Super+K lists every key.
+
+Plain Arch works too: a fresh install with a **Btrfs root**, UEFI and a user
+with sudo, then the same command. Without Limine the boot splash and boot menu
+are skipped and everything else still installs.
+
+The installer refuses to run as root and checks Arch / x86_64 / Btrfs / UEFI
+first, naming whichever one failed. Each step can be re-run safely; a failed
+cosmetic step is a warning, never a broken system. Snapper takes snapshots, so
+`monarch snapshot` can roll back.
 
 | Guide | |
 |---|---|

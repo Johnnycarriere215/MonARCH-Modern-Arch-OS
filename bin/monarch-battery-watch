@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#DESC: Low-battery warnings (20% / 10% / 5%), run every minute by a user timer
+# Warns once per level per discharge; plugging in resets it. At 5% the
+# warning is critical (stays on screen, shows through Do Not Disturb).
+set -uo pipefail
+bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+[[ -n "$bat" ]] || exit 0
+cap=$(<"$bat/capacity"); status=$(<"$bat/status")
+state=${XDG_RUNTIME_DIR:-/tmp}/monarch-battery-warned
+if [[ "$status" != Discharging ]]; then rm -f "$state"; exit 0; fi
+last=$(cat "$state" 2>/dev/null || echo 101)
+for lvl in 5 10 20; do
+  if (( cap <= lvl && last > lvl )); then
+    echo "$lvl" > "$state"
+    case $lvl in
+      5)  notify-send -a MonARCH -u critical -i battery-empty "󰂃  Battery at ${cap}%" "Plug in now: the laptop will sleep soon." ;;
+      10) notify-send -a MonARCH -u critical -i battery-caution "󰁺  Battery at ${cap}%" "Plug in soon." ;;
+      20) notify-send -a MonARCH -i battery-low "󰁻  Battery at ${cap}%" "Time to find a charger." ;;
+    esac
+    break
+  fi
+done

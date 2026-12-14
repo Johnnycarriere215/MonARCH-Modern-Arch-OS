@@ -42,10 +42,10 @@
 
 [vars]
 mod     = "SUPER"
-term    = "alacritty"
-browser = "chromium"
+term = "kitty"
+browser = "google-chrome-stable"
 files   = "nautilus"
-editor  = "monarch-code"
+editor = "omawrite"
 
 # ══════════════════════════════════════════════════════════════════ launcher ══
 #
@@ -78,7 +78,7 @@ label = "Terminal"
 
 [[bind]]
 id = "launch-terminal-float"
-keys = "SUPER SHIFT, Return"
+keys = "SUPER ALT, Return"
 dispatcher = "exec"
 action = "$term --class monarch-float"
 group = "Launch"
@@ -86,7 +86,7 @@ label = "Terminal, floating"
 
 [[bind]]
 id = "launch-browser"
-keys = "SUPER, B"
+keys = "SUPER SHIFT, Return"
 dispatcher = "exec"
 action = "$browser"
 group = "Launch"
@@ -236,13 +236,12 @@ group = "Focus"
 label = "Focus right (vim)"
 
 [[bind]]
-id = "focus-up-vim"
+id = "keybind-search"
 keys = "SUPER, K"
-dispatcher = "hyprctl"
-action = "movefocus"
-args = "u"
-group = "Focus"
-label = "Focus up (vim)"
+dispatcher = "exec"
+action = "monarch-keys-show"
+group = "System"
+label = "Search keybindings (replaces vim focus-up; arrows still move focus)"
 
 # SUPER+J is the split toggle above, so focus-down-vim has no vim key. Left as a
 # deliberate gap rather than shuffling two well-known bindings to close it.
@@ -287,7 +286,7 @@ label = "Move window down"
 
 [[bind]]
 id = "resize-left"
-keys = "SUPER CTRL, left"
+keys = "SUPER ALT, left"
 dispatcher = "hyprctl"
 action = "resizeactive"
 args = "-40 0"
@@ -297,7 +296,7 @@ flags = "e"
 
 [[bind]]
 id = "resize-right"
-keys = "SUPER CTRL, right"
+keys = "SUPER ALT, right"
 dispatcher = "hyprctl"
 action = "resizeactive"
 args = "40 0"
@@ -307,7 +306,7 @@ flags = "e"
 
 [[bind]]
 id = "resize-up"
-keys = "SUPER CTRL, up"
+keys = "SUPER ALT, up"
 dispatcher = "hyprctl"
 action = "resizeactive"
 args = "0 -40"
@@ -317,7 +316,7 @@ flags = "e"
 
 [[bind]]
 id = "resize-down"
-keys = "SUPER CTRL, down"
+keys = "SUPER ALT, down"
 dispatcher = "hyprctl"
 action = "resizeactive"
 args = "0 40"
@@ -496,10 +495,26 @@ label = "Scroll to the previous workspace"
 # ═════════════════════════════════════════════════════════════════════ system ══
 
 [[bind]]
+id = "volume-popup"
+keys = "SUPER ALT, A"
+dispatcher = "exec"
+action = "monarch-volume"
+group = "System"
+label = "Volume pop-up (arrow keys change it, M mute, Tab mic)"
+
+[[bind]]
+id = "screensaver"
+keys = "SUPER CTRL, S"
+dispatcher = "exec"
+action = "monarch-screensaver"
+group = "System"
+label = "Screensaver now (random: bleed, blood rain, text effects)"
+
+[[bind]]
 id = "lock"
 keys = "SUPER, Escape"
 dispatcher = "exec"
-action = "hyprlock"
+action = "monarch-lock"
 group = "System"
 label = "Lock the screen"
 
@@ -533,6 +548,15 @@ label = "Show this list"
 #
 # grim writes the image, slurp picks the region. Region-to-clipboard is the one
 # people reach for, so it gets the bare Print key.
+
+
+[[bind]]
+id = "snip"
+keys = "SUPER SHIFT, S"
+dispatcher = "exec"
+action = "monarch-snip"
+group = "Screenshot"
+label = "MonARCH Snip (rectangle, window or full screen)"
 
 [[bind]]
 id = "screenshot-region"
@@ -587,7 +611,7 @@ label = "Clear the clipboard history"
 id = "volume-up"
 keys = ", XF86AudioRaiseVolume"
 dispatcher = "exec"
-action = "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
+action = "swayosd-client --output-volume raise --max-volume 100"
 group = "Media"
 label = "Volume up"
 flags = "el"
@@ -596,7 +620,7 @@ flags = "el"
 id = "volume-down"
 keys = ", XF86AudioLowerVolume"
 dispatcher = "exec"
-action = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+action = "swayosd-client --output-volume lower"
 group = "Media"
 label = "Volume down"
 flags = "el"
@@ -605,7 +629,7 @@ flags = "el"
 id = "volume-mute"
 keys = ", XF86AudioMute"
 dispatcher = "exec"
-action = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+action = "swayosd-client --output-volume mute-toggle"
 group = "Media"
 label = "Mute"
 flags = "l"
@@ -614,7 +638,7 @@ flags = "l"
 id = "mic-mute"
 keys = ", XF86AudioMicMute"
 dispatcher = "exec"
-action = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
+action = "swayosd-client --input-volume mute-toggle"
 group = "Media"
 label = "Mute the microphone"
 flags = "l"
@@ -650,7 +674,7 @@ flags = "l"
 id = "brightness-up"
 keys = ", XF86MonBrightnessUp"
 dispatcher = "exec"
-action = "brightnessctl set 5%+"
+action = "swayosd-client --brightness raise"
 group = "Media"
 label = "Brightness up"
 flags = "el"
@@ -659,7 +683,7 @@ flags = "el"
 id = "brightness-down"
 keys = ", XF86MonBrightnessDown"
 dispatcher = "exec"
-action = "brightnessctl set 5%-"
+action = "swayosd-client --brightness lower"
 group = "Media"
 label = "Brightness down"
 flags = "el"
@@ -693,3 +717,296 @@ dispatcher = "exec"
 action = "monarch background pick"
 group = "Appearance"
 label = "Pick a wallpaper"
+
+# ───────────────────────────── added 2026-12-12 ──────────
+[[bind]]
+id = "launch-browser-alt"
+keys = "SUPER, B"
+dispatcher = "exec"
+action = "$browser"
+group = "Launch"
+label = "Browser (alternate key)"
+
+[[bind]]
+id = "system-menu"
+keys = "SUPER ALT, Space"
+dispatcher = "exec"
+action = "monarch-menu"
+group = "Launcher"
+label = "System menu (settings, keys, apps, power, update)"
+
+[[bind]]
+id = "theme-picker"
+keys = "SUPER CTRL SHIFT, Space"
+dispatcher = "exec"
+action = "monarch-picker theme"
+group = "Launcher"
+label = "Theme switcher"
+
+[[bind]]
+id = "wallpaper-picker"
+keys = "SUPER CTRL, Space"
+dispatcher = "exec"
+action = "monarch-picker wallpaper"
+group = "Launcher"
+label = "Wallpaper switcher (this theme's wallpapers)"
+
+[[bind]]
+id = "scratchpad-toggle"
+keys = "SUPER, S"
+dispatcher = "hyprctl"
+action = "togglespecialworkspace"
+args = "scratchpad"
+group = "Windows"
+label = "Show / hide the scratchpad"
+
+[[bind]]
+id = "scratchpad-send"
+keys = "SUPER ALT, S"
+dispatcher = "hyprctl"
+action = "movetoworkspacesilent"
+args = "special:scratchpad"
+group = "Windows"
+label = "Send window to the scratchpad"
+
+[[bind]]
+id = "swap-tiled-left"
+keys = "SUPER CTRL, left"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "l"
+group = "Windows"
+label = "Move tiled window left"
+
+[[bind]]
+id = "move-to-monitor-left"
+keys = "SUPER CTRL SHIFT, left"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "mon:l"
+group = "Monitors"
+label = "Move window to the monitor left"
+
+[[bind]]
+id = "swap-tiled-right"
+keys = "SUPER CTRL, right"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "r"
+group = "Windows"
+label = "Move tiled window right"
+
+[[bind]]
+id = "move-to-monitor-right"
+keys = "SUPER CTRL SHIFT, right"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "mon:r"
+group = "Monitors"
+label = "Move window to the monitor right"
+
+[[bind]]
+id = "swap-tiled-up"
+keys = "SUPER CTRL, up"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "u"
+group = "Windows"
+label = "Move tiled window up"
+
+[[bind]]
+id = "move-to-monitor-up"
+keys = "SUPER CTRL SHIFT, up"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "mon:u"
+group = "Monitors"
+label = "Move window to the monitor up"
+
+[[bind]]
+id = "swap-tiled-down"
+keys = "SUPER CTRL, down"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "d"
+group = "Windows"
+label = "Move tiled window down"
+
+[[bind]]
+id = "move-to-monitor-down"
+keys = "SUPER CTRL SHIFT, down"
+dispatcher = "hyprctl"
+action = "movewindow"
+args = "mon:d"
+group = "Monitors"
+label = "Move window to the monitor down"
+
+[[bind]]
+id = "workspace-7"
+keys = "SUPER, 7"
+dispatcher = "hyprctl"
+action = "workspace"
+args = "7"
+group = "Workspaces"
+label = "Go to workspace 7"
+
+[[bind]]
+id = "move-to-workspace-7"
+keys = "SUPER SHIFT, 7"
+dispatcher = "hyprctl"
+action = "movetoworkspace"
+args = "7"
+group = "Workspaces"
+label = "Move window to workspace 7"
+
+[[bind]]
+id = "workspace-8"
+keys = "SUPER, 8"
+dispatcher = "hyprctl"
+action = "workspace"
+args = "8"
+group = "Workspaces"
+label = "Go to workspace 8"
+
+[[bind]]
+id = "move-to-workspace-8"
+keys = "SUPER SHIFT, 8"
+dispatcher = "hyprctl"
+action = "movetoworkspace"
+args = "8"
+group = "Workspaces"
+label = "Move window to workspace 8"
+
+[[bind]]
+id = "workspace-9"
+keys = "SUPER, 9"
+dispatcher = "hyprctl"
+action = "workspace"
+args = "9"
+group = "Workspaces"
+label = "Go to workspace 9"
+
+[[bind]]
+id = "move-to-workspace-9"
+keys = "SUPER SHIFT, 9"
+dispatcher = "hyprctl"
+action = "movetoworkspace"
+args = "9"
+group = "Workspaces"
+label = "Move window to workspace 9"
+
+[[bind]]
+id = "workspace-10"
+keys = "SUPER, 0"
+dispatcher = "hyprctl"
+action = "workspace"
+args = "10"
+group = "Workspaces"
+label = "Go to workspace 10"
+
+[[bind]]
+id = "move-to-workspace-10"
+keys = "SUPER SHIFT, 0"
+dispatcher = "hyprctl"
+action = "movetoworkspace"
+args = "10"
+group = "Workspaces"
+label = "Move window to workspace 10"
+
+# ═══════════════════════════════════════════════════════════════════ toggles ══
+
+[[bind]]
+id = "toggle-nightlight"
+keys = "SUPER CTRL, N"
+dispatcher = "exec"
+action = "monarch-toggle nightlight"
+group = "Toggles"
+label = "Night light on / off"
+
+[[bind]]
+id = "toggle-idle"
+keys = "SUPER CTRL, I"
+dispatcher = "exec"
+action = "monarch-toggle idle"
+group = "Toggles"
+label = "Keep awake on / off (no lock or suspend)"
+
+[[bind]]
+id = "toggle-record"
+keys = "SUPER CTRL, R"
+dispatcher = "exec"
+action = "monarch-toggle record"
+group = "Toggles"
+label = "Start / stop screen recording"
+
+[[bind]]
+id = "color-picker"
+keys = "SUPER CTRL, C"
+dispatcher = "exec"
+action = "monarch-toggle picker"
+group = "Toggles"
+label = "Pick a colour on screen (copies hex)"
+
+[[bind]]
+id = "notify-dismiss"
+keys = "SUPER, comma"
+dispatcher = "exec"
+action = "makoctl dismiss"
+group = "Toggles"
+label = "Dismiss the latest notification"
+
+[[bind]]
+id = "notify-dismiss-all"
+keys = "SUPER SHIFT, comma"
+dispatcher = "exec"
+action = "makoctl dismiss --all"
+group = "Toggles"
+label = "Dismiss all notifications"
+
+[[bind]]
+id = "emoji-picker"
+keys = "SUPER, period"
+dispatcher = "exec"
+action = "walker -m symbols"
+group = "Launcher"
+label = "Emoji and symbol picker"
+
+[[bind]]
+id = "file-search"
+keys = "SUPER CTRL, F"
+dispatcher = "exec"
+action = "walker -m files"
+group = "Launcher"
+label = "Search files in your home folder"
+
+[[bind]]
+id = "window-switcher"
+keys = "ALT, Tab"
+dispatcher = "exec"
+action = "walker -m menus:monarchwindows"
+group = "Launcher"
+label = "Switch to an open window (Ctrl+W closes it)"
+
+[[bind]]
+id = "toggle-dnd"
+keys = "SUPER CTRL, D"
+dispatcher = "exec"
+action = "monarch-toggle dnd"
+group = "Toggles"
+label = "Do Not Disturb on / off"
+
+[[bind]]
+id = "toggle-power"
+keys = "SUPER CTRL, P"
+dispatcher = "exec"
+action = "monarch-toggle power"
+group = "Toggles"
+label = "Cycle power profile"
+
+[[bind]]
+id = "ocr"
+keys = "SUPER CTRL, T"
+dispatcher = "exec"
+action = "monarch-toggle ocr"
+group = "Screenshot"
+label = "Copy text from part of the screen"

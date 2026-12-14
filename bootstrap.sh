@@ -78,7 +78,9 @@ check_sudo() {
   command -v sudo >/dev/null 2>&1 \
     || die "sudo is not installed. Install it and add your user to a sudo-capable group."
   info "Requesting sudo access up front so the install does not stall later."
-  sudo -v \
+  # `sudo -n true` first: with a NOPASSWD rule, `sudo -v` still demands a
+  # password under the default verifypw=all, which fails without a TTY.
+  sudo -n true 2>/dev/null || sudo -v \
     || die "Could not obtain sudo access for user '$USER'."
 }
 

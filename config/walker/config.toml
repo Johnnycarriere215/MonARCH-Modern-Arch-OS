@@ -17,3 +17,102 @@ placeholder = "Search"
 
 [activation_mode]
 labels = "asdfghjkl"
+
+# Typos must never become a Google search. Web search only on purpose,
+# with the "@" prefix (e.g. "@arch wiki").
+# Apps come from MonARCH's list (config/elephant/menus/monarch-apps.lua), the
+# same apps as Walker's own, plus Delete -> "Are you sure?" -> uninstall.
+[providers]
+default = ["menus:monarchapps", "calc"]
+empty = ["menus:monarchapps"]
+
+[providers.actions]
+"menus:monarchapps" = [
+  { action = "start", label = "open", default = true, bind = "Return", after = "Close" },
+  { action = "delete", label = "delete", bind = "Delete", after = "Close" },
+]
+"menus:monarchwindows" = [
+  { action = "focus", label = "switch", default = true, bind = "Return", after = "Close" },
+  { action = "close", label = "close window", bind = "ctrl w", after = "AsyncReload" },
+]
+
+# MonARCH menu (Super+Alt+Space, config/elephant/menus/monarch-menu*.lua):
+# Left = back a level, Right / Enter = open, Enter = run, Esc = close.
+"menus:monarch" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-learn" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-trigger" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-screensaver" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-share" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-style" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-setup" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-install" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-remove" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-keys" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-update" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-snapshot" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]
+"menus:monarch-power" = [
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+  { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
+]

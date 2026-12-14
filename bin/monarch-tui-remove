@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#DESC: Remove a terminal app added with `monarch tui add`
+#
+#   monarch tui remove <slug>
+#   monarch tui remove --list
+
+set -euo pipefail
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+if [[ "${1:-}" == "--list" ]]; then
+  for f in "$dir"/monarch-tui-*.desktop; do
+    [[ -e "$f" ]] || continue
+    basename "$f" .desktop | sed 's/^monarch-tui-//'
+  done
+  exit 0
+fi
+[[ -n "${1:-}" ]] || { echo "usage: monarch tui remove <slug> | --list" >&2; exit 2; }
+f="$dir/monarch-tui-$1.desktop"
+[[ -f "$f" ]] || { echo "error: no terminal app called '$1' (try --list)" >&2; exit 1; }
+rm -f "$f"
+command -v update-desktop-database >/dev/null && update-desktop-database -q "$dir" || true
+echo "removed: $1"

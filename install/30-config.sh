@@ -43,11 +43,11 @@ stage_30_apply_theme() {
   # settings.toml was just seeded by the deploy above, so this normally reads
   # the shipped default. On a re-run it reads whatever the user has chosen,
   # which is the point: an update must not silently reset the theme.
-  local theme="midnight"
+  local theme="monarch"
   if [[ -f "$settings" ]]; then
     theme=$(sed -n 's/^[[:space:]]*theme[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
       "$settings" | head -n1)
-    [[ -n "$theme" ]] || theme="midnight"
+    [[ -n "$theme" ]] || theme="monarch"
   fi
 
   # --no-reload: nothing is running yet on a first install, and on a re-run

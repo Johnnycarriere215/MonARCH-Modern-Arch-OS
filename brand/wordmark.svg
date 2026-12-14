@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 656 192" width="656" height="192">
+  <!-- MonARCH wordmark: the crown from icon.svg + the name. Single flat colour
+       so bars that tint their logo (Quickshell Rise) can recolour it. -->
+  <g fill="#e0601f">
+    <g transform="translate(0,14) scale(0.72)">
+      <path d="M 56 176 L 68 96 L 104 132 L 128 84 L 152 132 L 188 96 L 200 176 Z"/>
+      <rect x="54" y="184" width="148" height="16" rx="6"/>
+      <circle cx="68" cy="96" r="9"/><circle cx="128" cy="84" r="11"/><circle cx="188" cy="96" r="9"/>
+    </g>
+    <text x="164" y="140" font-family="JetBrainsMono NF" font-weight="800" font-size="116" letter-spacing="-4">MONARCH</text>
+  </g>
+</svg>

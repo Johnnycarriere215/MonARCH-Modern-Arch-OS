@@ -22,7 +22,10 @@ qt6-wayland
 # NOTE: walker (launcher) is not in the official repos — see aur.packages
 
 # ---------------------------------------------------------- terminal + shell
-alacritty
+kitty                         # terminal (Alacritty removed 2026-12-13: kitty is the one)
+python-terminaltexteffects    # tte: the "text effects" screensaver (monarch-screensaver)
+papirus-icon-theme            # base for MonARCH-Papirus: folders in the theme colour (monarch-icons)
+gnome-keyring                 # password store (org.freedesktop.secrets) unlocked at login: GitHub Desktop, browsers
 bash
 starship
 tmux
@@ -84,7 +87,7 @@ grim                          # screenshots
 slurp                         # region select, pairs with grim
 imv                           # image viewer
 mpv                           # video
-chromium                      # ships by default; Chrome is a separate installer
+# chromium removed 2026-12-13: Google Chrome is the browser (monarch-install-chrome)
 
 # ------------------------------------------------------------------- graphics
 # Intel UHD 620 target — no NVIDIA, no hybrid graphics.
@@ -93,3 +96,21 @@ vulkan-intel
 intel-media-driver            # VA-API on Gen8+
 libva-utils                   # vainfo, for monarch-doctor
 intel-gpu-tools               # intel_gpu_top, used by the T5 Waybar GPU module
+
+# --- the MonARCH look (round 4-11): installed by stage 47 on a fresh system ---
+quickshell                    # Rise bar, login screen, lock screen, screensavers, volume pop-up
+cage                          # runs the Quickshell login screen under greetd
+plymouth                      # animated bloody boot splash (monarch-brand-boot)
+imagemagick                   # lock-screen and wallpaper assets
+adw-gtk-theme                 # GTK 3 apps follow the theme (monarch-gtk-sync)
+qt6ct                         # Qt apps follow the theme and icons
+ttf-material-symbols-variable # icons in the Rise bar
+swayosd                       # volume/brightness on-screen display
+satty                         # screenshot editor (Snip)
+hyprpicker                    # colour picker
+hyprsunset                    # night light
+tesseract                     # copy text from the screen (OCR)
+tesseract-data-eng
+libnotify                     # notify-send
+pavucontrol                   # full audio mixer
+lua                           # Walker menus run Lua

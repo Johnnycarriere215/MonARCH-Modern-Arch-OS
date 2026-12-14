@@ -10,6 +10,17 @@ walker-bin                    # launcher. Not in the official repos, hence AUR
 github-desktop-bin
 nwg-displays                  # GUI monitor arrangement, writes monitors.conf
 claude-desktop                # needs CLAUDE_USE_WAYLAND=1 and /dev/kvm — see T8
+elephant                      # Walker's data service, and the providers it uses:
+elephant-desktopapplications
+elephant-menus                # the MonARCH menu (arrow keys, Left = back)
+elephant-providerlist
+elephant-calc
+elephant-clipboard
+elephant-files
+elephant-runner
+elephant-symbols
+elephant-unicode
+windows-10-cursor             # Windows-style pointer; rebuilt bigger as Windows-10-Big
 
 # NOT listed here on purpose:
 #   hyprbars  — a Hyprland plugin, installed through `hyprpm add`, not the AUR.

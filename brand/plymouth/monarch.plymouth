@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=MonARCH
+Description=MonARCH boot splash: the bloody logo fades in, bleeds, and drips (crimson on obsidian)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/monarch
+ScriptFile=/usr/share/plymouth/themes/monarch/monarch.script

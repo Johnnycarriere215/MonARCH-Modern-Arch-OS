@@ -1,0 +1,430 @@
+#!/usr/bin/env bash
+#DESC: The system menu (Super+Alt+Space): apps, install, remove, keys, style, setup, update, power
+#
+# An Omarchy-style vertical dropdown built on `walker --dmenu`. Every entry
+# shells out to the monarch CLI (golden rule 1) — this file decides what to
+# show, never how to change the system.
+#
+#   monarch-menu            the top level
+#   monarch-menu <section>  jump straight in: learn trigger share install
+#                           remove keys style setup update snapshot about power
+#                           screensaver
+
+set -uo pipefail
+
+FLOAT_CLASS=monarch-float
+TERM_CMD=${MONARCH_TERMINAL:-kitty}
+
+# One level of the menu. Prints the chosen line, nothing on Escape.
+pick() {
+  local prompt=$1; shift
+  # --list: hand the items to the caller instead of asking (nothing is run)
+  if [[ -n ${MONARCH_MENU_LIST:-} ]]; then printf '%s\n' "$@" > "$MONARCH_MENU_LIST"; return 1; fi
+  # --do: the first question is already answered (by the keyboard menu); later ones are asked
+  if [[ -n ${MONARCH_MENU_CHOICE:-} && -f $MONARCH_MENU_CHOICE ]]; then
+    cat "$MONARCH_MENU_CHOICE"; rm -f "$MONARCH_MENU_CHOICE"; return 0
+  fi
+  printf '%s\n' "$@" | walker --dmenu --theme monarch -p "$prompt…" -H -N \
+    --width 380 --maxheight 520 2>/dev/null
+}
+
+ask() { walker --dmenu --theme monarch --inputonly -p "$1" -N --width 520 2>/dev/null </dev/null; }
+
+# A command the user should watch: floating terminal that waits for a key.
+present() {
+  local title=$1; shift
+  "$TERM_CMD" --class "$FLOAT_CLASS" --title "$title" -e bash -lc \
+    "$*; status=\$?; echo; if [ \$status -eq 0 ]; then echo 'Done.'; else echo \"Finished with errors (exit \$status).\"; fi; echo 'Press any key to close.'; read -rsn1" &
+}
+
+notify() { notify-send -a "MonARCH" "$@" 2>/dev/null || true; }
+
+strip() { sed 's/^[^[:alnum:]]*[[:space:]]\{1,\}//'; }  # drop the leading icon
+
+# Install through the monarch CLI (repos first, AUR fallback, recorded in TOML).
+# Already-installed packages are skipped, so nothing gets reinstalled.
+inst() {
+  local title=$1; shift
+  local need=() p
+  for p in "$@"; do pacman -Qq "$p" >/dev/null 2>&1 || need+=("$p"); done
+  if (( ${#need[@]} == 0 )); then notify "$title" "Already installed."; return 0; fi
+  present "Install: $title" "monarch pkg add ${need[*]}${POST:+ && $POST}"
+}
+
+# "Label = pkg pkg" lines -> menu of labels -> install the chosen packages.
+catalog() {
+  local title=$1; shift
+  local labels=() line choice
+  for line in "$@"; do labels+=("${line%% = *}"); done
+  choice=$(pick "$title" "${labels[@]}") || return; [[ -n "$choice" ]] || return
+  for line in "$@"; do
+    if [[ "${line%% = *}" == "$choice" ]]; then
+      # shellcheck disable=SC2086
+      inst "$(strip <<<"$choice")" ${line#* = }; return
+    fi
+  done
+}
+
+browse() { xdg-open "$1" >/dev/null 2>&1 & }
+
+# ------------------------------------------------------------------ sections
+
+menu_install() {
+  case $(pick "Install" "󰣇  Package (official repos)" "󱓞  Package (AUR)" "󰖟  Web app" "󰆍  Terminal app (TUI)" \
+      "󰀻  Popular apps" "󰅩  Development" "󰷈  Editor" "󰞷  Terminal" "󱚤  AI" "󰊴  Gaming" "󰒋  Service" \
+      "󰛖  Font" "󰏘  Theme from GitHub" "󰏗  Downloaded file (.AppImage, .pkg.tar.zst)" | strip) in
+    "Package (official"*) present "Install a package" monarch-pkg-pick install ;;
+    "Package (AUR)"*)
+      present "Install from the AUR" 'p=$(paru -Slqa | fzf --prompt "AUR> " --preview "paru -Si {1}" --preview-window=right:60%:wrap); [ -n "$p" ] && monarch pkg add "$p"' ;;
+    Web*)      menu_webapp ;;
+    Terminal\ app*) menu_tui ;;
+    Popular*)
+      catalog "Popular apps" \
+        "󰠮  Obsidian = obsidian" "󰙯  Discord = discord" "󰭹  Signal = signal-desktop" "󰍩  Zoom = zoom" \
+        "󰕼  VLC = vlc" "󰑋  OBS Studio = obs-studio" "󰃣  GIMP = gimp" "󰕙  Inkscape = inkscape" \
+        "󰈙  LibreOffice = libreoffice-fresh" "󰢁  1Password = 1password" "󰞀  Bitwarden = bitwarden" \
+        "󰕧  Kdenlive = kdenlive" "󰇚  LocalSend = localsend-bin" "󰓇  Spotify = spotify" "󰊤  GitHub Desktop = github-desktop-bin" ;;
+    Development*)
+      catalog "Development" \
+        "󰎙  Node.js + npm = nodejs npm" "󰛦  Bun = bun-bin" "󰛦  Deno = deno" "󰌠  Python + pip = python python-pip" \
+        "󱘗  Rust (rustup) = rustup" "󰟓  Go = go" "󰴭  Ruby = ruby" "󰬷  Java (OpenJDK) = jdk-openjdk" \
+        "󰌟  PHP = php" "󰡨  Docker = docker docker-compose docker-buildx" "󰏗  mise (version manager) = mise" \
+        "󰊢  GitHub CLI = github-cli" "󰆼  PostgreSQL client = postgresql-libs" ;;
+    Editor*)
+      catalog "Editor" \
+        "󰨞  VS Code = visual-studio-code-bin" "󰰶  Zed = zed" "  Neovim = neovim" "󰅴  Helix = helix" \
+        "󰨞  Cursor = cursor-bin" "󰅳  Sublime Text = sublime-text-4" ;;
+    "Terminal"*)
+      catalog "Terminal" "󰄛  Kitty = kitty" "󰊠  Ghostty = ghostty" "  Alacritty = alacritty" "󰞷  Foot = foot" "  WezTerm = wezterm" ;;
+    AI*)
+      catalog "AI" "󰚩  Claude Code (CLI) = claude-code" "󱙺  Ollama (local models) = ollama" \
+        "󰧑  LM Studio = lmstudio-bin" "󰚩  OpenCode = opencode-bin" ;;
+    Gaming*)
+      catalog "Gaming" "󰓓  Steam = steam" "󰺵  Lutris = lutris" "󰊗  Heroic (Epic/GOG) = heroic-games-launcher-bin" \
+        "󰯉  RetroArch = retroarch" "󰍳  Prism Launcher (Minecraft) = prismlauncher" "󰮂  Gamemode = gamemode lib32-gamemode" ;;
+    Service*)
+      case $(pick "Service" "󰖂  Tailscale (VPN)" "󰡨  Docker" "󰓦  Syncthing" "󰇚  Dropbox" | strip) in
+        Tailscale*) POST="sudo systemctl enable --now tailscaled && sudo tailscale up" inst "Tailscale" tailscale ;;
+        Docker*)    POST="sudo systemctl enable --now docker.socket && sudo usermod -aG docker \$USER && echo 'Log out and in to use docker without sudo.'" inst "Docker" docker docker-compose docker-buildx ;;
+        Syncthing*) POST="systemctl --user enable --now syncthing && echo 'Open http://127.0.0.1:8384 to set it up.'" inst "Syncthing" syncthing ;;
+        Dropbox*)   inst "Dropbox" dropbox ;;
+      esac ;;
+    Font*)
+      catalog "Font" "󰛖  JetBrains Mono Nerd = ttf-jetbrains-mono-nerd" "󰛖  Cascadia Code Nerd = ttf-cascadia-code-nerd" \
+        "󰛖  Fira Code Nerd = ttf-firacode-nerd" "󰛖  Iosevka Nerd = ttf-iosevka-nerd" "󰛖  Meslo Nerd = ttf-meslo-nerd" \
+        "󰛖  Hack Nerd = ttf-hack-nerd" "󰛖  Inter (UI) = inter-font" "󰛖  Noto Emoji = noto-fonts-emoji" ;;
+    Theme*)
+      local url; url=$(ask "Theme git URL (MonARCH or Omarchy theme repo)") || return; [[ -n "$url" ]] || return
+      present "Install theme" "monarch theme install --apply $(printf '%q' "$url")" ;;
+    Downloaded*)
+      present "Install a downloaded file" 'f=$(find ~/Downloads -maxdepth 2 -type f \( -name "*.AppImage" -o -name "*.pkg.tar.zst" -o -name "*.deb" \) | fzf --prompt "file> "); [ -n "$f" ] && monarch app install "$f"' ;;
+  esac
+}
+
+# Web apps: a few one-click favourites, or any site.
+menu_webapp() {
+  local -a sites=(
+    "󰗃  YouTube = https://youtube.com"         "󰊫  Gmail = https://mail.google.com"
+    "󰃭  Google Calendar = https://calendar.google.com" "󰚩  ChatGPT = https://chatgpt.com"
+    "󰚩  Claude = https://claude.ai"            "󰖣  WhatsApp = https://web.whatsapp.com"
+    "󰈚  Notion = https://notion.so"            "  Figma = https://figma.com"
+    "󰊤  GitHub = https://github.com"           "󰙨  X = https://x.com"
+    "󰑍  Google Photos = https://photos.google.com" "󰊶  Google Drive = https://drive.google.com"
+  )
+  local labels=("󰐕  Any website…") line choice name url
+  for line in "${sites[@]}"; do labels+=("${line%% = *}"); done
+  choice=$(pick "Web app" "${labels[@]}") || return; [[ -n "$choice" ]] || return
+  if [[ "$choice" == *"Any website"* ]]; then
+    name=$(ask "Web app name (e.g. Linear)") || return; [[ -n "$name" ]] || return
+    url=$(ask "Address for $name (https://…)") || return; [[ -n "$url" ]] || return
+    [[ "$url" == http* ]] || url="https://$url"
+  else
+    for line in "${sites[@]}"; do [[ "${line%% = *}" == "$choice" ]] && url=${line#* = }; done
+    name=$(strip <<<"$choice")
+  fi
+  present "Add web app: $name" "monarch webapp add $(printf '%q' "$name") $(printf '%q' "$url") --browser google-chrome-stable"
+}
+
+# TUIs: install a known one and give it a launcher entry, or wrap any command.
+menu_tui() {
+  local -a tuis=(
+    "󰊢  Lazygit = lazygit lazygit" "󰡨  Lazydocker = lazydocker lazydocker" "󰍛  btop (system monitor) = btop btop"
+    "󰋊  ncdu (disk usage) = ncdu ncdu" "󰉋  Yazi (files) = yazi yazi" "󰖩  Impala (Wi-Fi) = impala impala"
+    "󰂯  Bluetui (Bluetooth) = bluetui bluetui" "󰕾  Wiremix (audio) = wiremix wiremix" "󰊠  fastfetch = fastfetch fastfetch"
+  )
+  local labels=("󰐕  Any command…") line choice name cmd pkg
+  for line in "${tuis[@]}"; do labels+=("${line%% = *}"); done
+  choice=$(pick "Terminal app" "${labels[@]}") || return; [[ -n "$choice" ]] || return
+  if [[ "$choice" == *"Any command"* ]]; then
+    name=$(ask "Name for the launcher entry (e.g. Disk usage)") || return; [[ -n "$name" ]] || return
+    cmd=$(ask "Command to run (e.g. btop, ncdu ~)") || return; [[ -n "$cmd" ]] || return
+    monarch-tui-add "$name" "$cmd" && notify "Added $name" "It is in the launcher now (Super+Space)."
+    return
+  fi
+  for line in "${tuis[@]}"; do [[ "${line%% = *}" == "$choice" ]] && { pkg=$(awk '{print $1}' <<<"${line#* = }"); cmd=$(awk '{print $2}' <<<"${line#* = }"); }; done
+  name=$(strip <<<"$choice" | sed 's/ (.*//')
+  if pacman -Qq "$pkg" >/dev/null 2>&1; then
+    monarch-tui-add "$name" "$cmd" && notify "Added $name" "It is in the launcher now (Super+Space)."
+  else
+    present "Install: $name" "monarch pkg add $pkg && monarch-tui-add $(printf '%q' "$name") $(printf '%q' "$cmd") && echo 'Added to the launcher (Super+Space).'"
+  fi
+}
+
+menu_remove() {
+  case $(pick "Remove" "󰣇  Package or app" "󰖟  Web app" "󰆍  Terminal app (TUI)" "󰏘  Theme" "󰒲  Startup app" | strip) in
+    Theme*)
+      local t; t=$(monarch theme list 2>/dev/null | sed 's/^[ *]*//' | awk '{print $1}' | grep -v '^$' | walker --dmenu --theme monarch -p "Theme to remove…" -H -N --width 380 2>/dev/null)
+      [[ -n "$t" ]] && present "Remove theme" "monarch theme remove $(printf '%q' "$t")" ;;
+    Startup*) present "Remove a startup app" "monarch startup list; echo; read -rp 'Number or command to remove: ' x; monarch startup remove \"\$x\"" ;;
+    Package*) present "Remove a package" monarch-pkg-pick remove ;;
+    Web*)
+      local slug
+      slug=$(monarch webapp remove --list 2>/dev/null | awk '{print $1}' | grep -v '^$' | walker --dmenu --theme monarch -p "Web app to remove…" -H -N --width 380 2>/dev/null)
+      [[ -n "$slug" ]] && monarch webapp remove "$slug" && notify "Removed web app" "$slug" ;;
+    Terminal*)
+      local slug
+      slug=$(monarch-tui-remove --list | walker --dmenu --theme monarch -p "TUI to remove…" -H -N --width 380 2>/dev/null)
+      [[ -n "$slug" ]] && monarch-tui-remove "$slug" && notify "Removed" "$slug" ;;
+  esac
+}
+
+menu_keys() {
+  local mine="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/keybinds.toml"
+  case $(pick "Keybindings" "󰌌  Show all keybindings" "󰏫  Change keybindings" "󰑓  Check for conflicts" "󰜉  Reset to defaults" | strip) in
+    Show*)   setsid monarch-keys-show >/dev/null 2>&1 & ;;
+    Change*)
+      [[ -f "$mine" ]] || cp "$MONARCH_HOME/schema/keybinds.toml" "$mine"
+      present "Edit keybindings — save and quit to apply" "\${EDITOR:-nano} $(printf '%q' "$mine") && monarch keys check && monarch keys apply" ;;
+    Check*)  present "Keybinding check" "monarch keys check" ;;
+    Reset*)
+      [[ $(pick "Reset every keybinding?" "No" "Yes, reset") == "Yes, reset" ]] && present "Reset keybindings" "monarch keys reset && monarch keys apply" ;;
+  esac
+}
+
+menu_style() {
+  case $(pick "Style" "󰏘  Theme" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰔡  Bar: Rise or Waybar" "󰑓  Reload bar" | strip) in
+    "Terminal font"*)
+      local f; f=$(fc-list : family | grep -i 'nerd font$' | sort -u | walker --dmenu --theme monarch -p "Font…" -H -N --width 420 2>/dev/null)
+      [[ -n "$f" ]] || return
+      printf '# Written by monarch-menu (Style → Terminal font)\nfont_family %s\n' "$f" > "$HOME/.config/kitty/font.conf"
+      pkill -USR1 -x kitty; notify "Terminal font" "$f" ;;
+    "Bar:"*)
+      local b; b=$(pick "Bar" "Rise (Quickshell)" "Waybar") || return
+      case "$b" in Rise*) b=rise ;; Waybar) b=waybar ;; *) return ;; esac
+      sed -i "s/^bar *=.*/bar = \"$b\"/" "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml"
+      pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; setsid monarch-bar-start >/dev/null 2>&1 & notify "Bar" "$b" ;;
+    "Reload bar"*) pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; setsid monarch-bar-start >/dev/null 2>&1 & ;;
+    Theme*)
+      # The featured themes, by display name. `monarch theme list` has
+      # the rest; MONARCH_MENU_THEMES="a b c" overrides this list.
+      local current choice id
+      current=$(monarch theme current 2>/dev/null)
+      # Every theme in themes/, Kanagawa and MonARCH first. Display names come
+      # from the folder: harbor-dark -> "Harbor Dark", monarch -> "MonARCH".
+      local -A ids=(); local order=() id name
+      for id in kanagawa monarch $(ls "$MONARCH_HOME/themes" | grep -vxE '_templates|kanagawa|monarch'); do
+        [[ -f "$MONARCH_HOME/themes/$id/colors.toml" ]] || continue
+        if [[ $id == monarch ]]; then name="MonARCH"
+        else name=$(sed -E 's/(^|-)([a-z])/ \U\2/g; s/^ //' <<<"$id"); fi
+        ids[$name]=$id; order+=("$name")
+      done
+      if [[ -n "${MONARCH_MENU_THEMES:-}" ]]; then
+        ids=(); order=(); for id in $MONARCH_MENU_THEMES; do ids[$id]=$id; order+=("$id"); done
+      fi
+      choice=$(pick "Theme (now: $current)" "${order[@]}")
+      [[ -n "$choice" && -n "${ids[$choice]:-}" ]] || return
+      monarch theme apply "${ids[$choice]}" >/dev/null 2>&1 && notify "Theme: $choice" ;;
+    Next*)   monarch background next ;;
+    Choose*) monarch background pick ;;
+  esac
+}
+
+menu_setup() {
+  local hypr="$HOME/.config/hypr"
+  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰖲  Window look (gaps, borders)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar settings" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
+    Power*)
+      local pp; pp=$(powerprofilesctl list 2>/dev/null | grep -oE '^[ *]+[a-z-]+:' | tr -d ' *:' | walker --dmenu --theme monarch -p "Power profile (now: $(powerprofilesctl get 2>/dev/null))…" -H -N --width 380 2>/dev/null)
+      [[ -n "$pp" ]] && powerprofilesctl set "$pp" && notify "Power profile" "$pp" ;;
+    Default*)
+      local d; d=$(for f in google-chrome chromium firefox brave-browser zen-browser; do [[ -f /usr/share/applications/$f.desktop ]] && echo "$f"; done | walker --dmenu --theme monarch -p "Default browser…" -H -N --width 380 2>/dev/null)
+      [[ -n "$d" ]] && xdg-settings set default-web-browser "$d.desktop" && notify "Default browser" "$d" ;;
+    Battery*) present "Battery" "upower -i \$(upower -e | grep BAT) | grep -E 'state|percentage|time|capacity'; echo; echo 'HP EliteBooks set the charge limit in the BIOS (F10 → Advanced → Battery).'" ;;
+    Monitors*)  nwg-displays & ;;
+    Bluetooth*) if command -v blueman-manager >/dev/null; then blueman-manager & else present "Bluetooth" bluetoothctl; fi ;;
+    Wi-Fi*)     "$TERM_CMD" --class "$FLOAT_CLASS" -e nmtui & ;;
+    Audio*)     if command -v pavucontrol >/dev/null; then pavucontrol & else present "Audio" wpctl status; fi ;;
+    Keyboard*)  present "Input — saved on quit, applies on save" "\${EDITOR:-nano} $hypr/input.conf" ;;
+    Window*)    present "Look and feel — applies on save" "\${EDITOR:-nano} $hypr/looknfeel.conf" ;;
+    Startup*)
+      case $(pick "Startup apps" "󰐕  Add" "󰍴  Remove" "󰋼  List" | strip) in
+        Add*)    local c; c=$(ask "Command to run at login") && [[ -n "$c" ]] && monarch startup add "$c" && notify "Will start at login" "$c" ;;
+        Remove*) present "Remove a startup app" "monarch startup list; echo; read -rp 'Number or command to remove: ' x; monarch startup remove \"\$x\"" ;;
+        List*)   present "Startup apps" "monarch startup list" ;;
+      esac ;;
+    "My Hyprland"*) present "Your Hyprland Lua — applies on save" "\${EDITOR:-nano} $hypr/user.lua" ;;
+    Bar*)       qs -c bar ipc call settings toggle 2>/dev/null || notify "Bar settings" "Click the logo on the left of the bar." ;;
+    MonARCH*)   present "MonARCH settings" "\${EDITOR:-nano} \${XDG_CONFIG_HOME:-\$HOME/.config}/monarch/settings.toml" ;;
+  esac
+}
+
+menu_learn() {
+  case $(pick "Learn" "󰌌  Keybindings" "󰈙  MonARCH notes and rollback" "󰣇  Arch Wiki" "  Hyprland Wiki" "󰊠  Omarchy Manual" "󰆍  Bash cheatsheet" | strip) in
+    Keybindings*) setsid monarch-keys-show >/dev/null 2>&1 & ;;
+    MonARCH*)     omawrite "$HOME/MonARCH/ROLLBACK-AND-NOTES.md" >/dev/null 2>&1 & ;;
+    Arch*)        browse https://wiki.archlinux.org ;;
+    Hyprland*)    browse https://wiki.hypr.land ;;
+    Omarchy*)     browse https://learn.omacom.io/2/the-omarchy-manual ;;
+    Bash*)        browse https://devhints.io/bash ;;
+  esac
+}
+
+menu_trigger() {
+  local shots="$HOME/Pictures/Screenshots" vids="$HOME/Videos/Recordings"
+  mkdir -p "$shots" "$vids"
+  local rec="󰑋  Screen record (region)"; pgrep -x gpu-screen-recorder >/dev/null && rec="󰓛  Stop recording"
+  local night="󰖔  Night light on"; pgrep -x hyprsunset >/dev/null && night="󰖨  Night light off"
+  local idle="󰒲  Keep awake (stop auto-lock)"; pgrep -x hypridle >/dev/null || idle="󰒳  Allow auto-lock again"
+  case $(pick "Trigger" "󰩭  Snip (Super+Shift+S)" "󰹑  Screenshot (region)" "󰍹  Screenshot (full screen)" "$rec" "󰈊  Color picker" "󰅌  Clipboard history" "$night" "$idle" "󰊄  Copy text from screen (OCR)" "󰞅  Emoji picker" "󰂛  Do Not Disturb on / off" "󰾅  Power profile: next" "󰍉  Find a file" "󰖯  Switch window" "󰒲  Stop a running app" "󰖲  Toggle floating window" | strip) in
+    "Snip"*) setsid monarch-snip >/dev/null 2>&1 & ;;
+    "Screenshot (region)"*) local f="$shots/$(date +%F_%H-%M-%S).png"; sleep 0.2; grim -g "$(slurp)" "$f" && wl-copy <"$f" && notify -i "$f" "Screenshot copied" "$f" ;;
+    "Screenshot (full"*)    local f="$shots/$(date +%F_%H-%M-%S).png"; sleep 0.3; grim "$f" && wl-copy <"$f" && notify -i "$f" "Screenshot copied" "$f" ;;
+    "Screen record"*)
+      local g; g=$(slurp -f '%wx%h+%x+%y') || return
+      setsid gpu-screen-recorder -w region -region "$g" -f 60 -a default_output -o "$vids/$(date +%F_%H-%M-%S).mp4" >/dev/null 2>&1 &
+      notify "Recording" "Open the menu → Trigger → Stop recording to finish." ;;
+    "Stop recording"*) pkill -INT -x gpu-screen-recorder && notify "Recording saved" "$vids" ;;
+    "Color picker"*) hyprpicker -a -f hex & ;;
+    "Copy text"*)    setsid monarch-toggle ocr >/dev/null 2>&1 & ;;
+    "Emoji"*)        setsid walker -m symbols >/dev/null 2>&1 & ;;
+    "Do Not"*)       monarch-toggle dnd ;;
+    "Power profile"*) monarch-toggle power ;;
+    "Find a file"*)  setsid walker -m files >/dev/null 2>&1 & ;;
+    "Switch window"*) setsid walker -m menus:monarchwindows >/dev/null 2>&1 & ;;
+    "Stop a running"*) setsid monarch-running >/dev/null 2>&1 & ;;
+    Clipboard*)      walker -m clipboard & ;;
+    "Night light on"*)  setsid hyprsunset -t 4200 >/dev/null 2>&1 & notify "Night light on" ;;
+    "Night light off"*) pkill -x hyprsunset; notify "Night light off" ;;
+    "Keep awake"*)   pkill -x hypridle; notify "Keep awake" "The screen will not lock or sleep on its own." ;;
+    "Allow auto"*)   setsid hypridle >/dev/null 2>&1 & notify "Auto-lock is back on" ;;
+    Toggle*)         hyprctl dispatch 'hl.dsp.window.float({action = "toggle"})' >/dev/null 2>&1 ;;
+  esac
+}
+
+menu_share() {
+  case $(pick "Share" "󰅌  Clipboard text as file" "󰉋  File (LocalSend)" | strip) in
+    Clipboard*) local f="$HOME/Downloads/clipboard-$(date +%s).txt"; wl-paste >"$f" && notify "Saved" "$f" ;;
+    File*) if command -v localsend >/dev/null; then localsend & else inst "LocalSend" localsend-bin; fi ;;
+  esac
+}
+
+menu_about() { present "About this computer" "fastfetch; echo; monarch version 2>/dev/null; echo; upower -i \$(upower -e | grep BAT) 2>/dev/null | grep -E 'state|percentage'"; }
+
+menu_update() {
+  case $(pick "Update" "󰚰  Update everything (snapshot first)" "󰋼  What would change" "󰮯  Update without AUR (faster)" | strip) in
+    "Update everything"*) present "System update" "monarch update --yes" ;;
+    What*)                present "Update preview" "monarch update --dry-run" ;;
+    "Update without"*)    present "System update" "monarch update --yes --no-aur" ;;
+  esac
+}
+
+menu_snapshot() {
+  case $(pick "Snapshots" "󰆓  Take a snapshot now" "󰋼  List snapshots" "󰜉  Restore a snapshot" | strip) in
+    Take*)    present "Snapshot" "monarch snapshot create" ;;
+    List*)    present "Snapshots" "monarch snapshot list" ;;
+    Restore*) present "Restore a snapshot" "monarch snapshot list; echo; read -rp 'Snapshot number to restore: ' n; [ -n \"\$n\" ] && monarch snapshot restore \"\$n\"" ;;
+  esac
+}
+
+menu_power() {
+  case $(pick "System" "󰌾  Lock" "󰤄  Suspend" "󰍃  Log out" "󰜉  Restart" "󰐥  Shut down" | strip) in
+    Lock*)    setsid monarch-lock & ;;
+    Suspend*) systemctl suspend ;;
+    "Log out"*) hyprctl dispatch 'hl.dsp.exit()' ;;
+    Restart*) [[ $(pick "Restart now?" "No" "Yes, restart") == "Yes, restart" ]] && systemctl reboot ;;
+    Shut*)    [[ $(pick "Shut down now?" "No" "Yes, shut down") == "Yes, shut down" ]] && systemctl poweroff ;;
+  esac
+}
+
+menu_screensaver() {
+  local off=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/screensaver-off
+  local idle="󰒲  Don't start it when idle"; [[ -f $off ]] && idle="󰒳  Start it after 3 min idle again"
+  local scene
+  case $(pick "Screensaver" "󱄄  Random" "󰈸  Bleed (logo over a rising tide)" "󰖗  Blood rain" "󰗊  Text effects" "$idle" | strip) in
+    Random*)   scene= ;;
+    Bleed*)    scene=bleed ;;
+    "Blood rain"*) scene=rain ;;
+    Text*)     scene=tte ;;
+    "Don't"*|"Start it"*) monarch-toggle screensaver; return ;;
+    *) return ;;
+  esac
+  # let the menu close first, so it is not in the screensaver's first frame
+  sleep 0.4; setsid monarch-screensaver $scene >/dev/null 2>&1 < /dev/null &
+}
+
+# The keyboard menu: Walker's own menus (config/elephant/menus/monarch-menu*.lua),
+# so Left goes back a level, Right / Enter opens, Esc closes. Their items come
+# from this script (--list) and choosing one runs it here (--do), so there is
+# one source of truth. MONARCH_MENU_CLASSIC=1 uses the old one-level pickers.
+SECTIONS="learn trigger screensaver share style setup install remove keys update snapshot power"
+open_menu() {   # open_menu <elephant menu name>
+  [[ -z ${MONARCH_MENU_CLASSIC:-} && -f ${XDG_CONFIG_HOME:-$HOME/.config}/elephant/menus/monarch-menu.lua ]] || return 1
+  pgrep -f 'walker --gapplication-service' >/dev/null || return 1
+  walker -m "menus:$1" --theme monarch -H -N --width 380 --maxheight 520 >/dev/null 2>&1 &
+}
+
+main() {
+  case "${1:-}" in
+    --list)
+      [[ " $SECTIONS " == *" ${2:-} "* ]] || return 1
+      MONARCH_MENU_LIST=$(mktemp); export MONARCH_MENU_LIST
+      "menu_$2" >/dev/null 2>&1 </dev/null
+      cat "$MONARCH_MENU_LIST"; rm -f "$MONARCH_MENU_LIST"; return ;;
+    --do)
+      [[ " $SECTIONS " == *" ${2:-} "* && -n ${3:-} ]] || return 1
+      MONARCH_MENU_CHOICE=$(mktemp); printf '%s\n' "$3" > "$MONARCH_MENU_CHOICE"; export MONARCH_MENU_CHOICE
+      sleep 0.15   # let the menu finish closing before anything else opens
+      "menu_$2"; rm -f "$MONARCH_MENU_CHOICE"; return ;;
+  esac
+  case "${1:-}" in
+    "") open_menu monarch && return ;;
+    style|theme) open_menu monarch-style && return ;;
+    system) open_menu monarch-power && return ;;
+    snapshot|keys|learn|trigger|screensaver|share|setup|install|remove|update|power) open_menu "monarch-$1" && return ;;
+  esac
+  case "${1:-}" in
+    install) menu_install; return ;;  remove) menu_remove; return ;;
+    keys) menu_keys; return ;;        style|theme) menu_style; return ;;
+    setup) menu_setup; return ;;      update) menu_update; return ;;
+    snapshot) menu_snapshot; return ;; power|system) menu_power; return ;;
+    learn) menu_learn; return ;;      trigger) menu_trigger; return ;;
+    share) menu_share; return ;;      about) menu_about; return ;;
+    screensaver) menu_screensaver; return ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; return ;;
+  esac
+  case $(pick "Menu" "󰀻  Apps" "󰧑  Learn" "󱓞  Trigger" "󱄄  Screensaver" "󰒗  Share" "󰏘  Style" "󰒓  Setup" "󰏗  Install" "󰆴  Remove" "󰌌  Keybindings" "󰚰  Update" "󰆓  Snapshots" "󰋼  About" "󰐥  System" | strip) in
+    Apps)        walker & ;;
+    Learn)       menu_learn ;;
+    Trigger)     menu_trigger ;;
+    Screensaver) menu_screensaver ;;
+    Share)       menu_share ;;
+    About)       menu_about ;;
+    Install)     menu_install ;;
+    Remove)      menu_remove ;;
+    Keybindings) menu_keys ;;
+    Style)       menu_style ;;
+    Setup)       menu_setup ;;
+    Update)      menu_update ;;
+    Snapshots)   menu_snapshot ;;
+    System)      menu_power ;;
+  esac
+}
+
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+export MONARCH_HOME
+PATH="$HOME/.local/bin:$PATH"
+main "$@"

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#DESC: Start the bar chosen in settings.toml (bar = "waybar" | "rise")
+#
+# "rise" is HANCORE's Quickshell Rise bar (github.com/HANCORE-linux/quickshell-dots),
+# installed to ~/.config/quickshell/bar. Anything else starts Waybar, the
+# MonARCH default. Called once from autostart.conf.
+#
+# rise_layout = "v1" | "v2" picks Rise's layout (v2 is the compact Shibumi-style
+# redesign). Rise reads its own saved layout before the file has loaded and
+# always boots v1, so we switch it over IPC once it reports ready.
+set -uo pipefail
+settings="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml"
+get() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$settings" 2>/dev/null | head -n1; }
+bar=$(get bar)
+layout=$(get rise_layout); layout=${layout:-v2}
+rise="$HOME/.config/quickshell/bar/shell.qml"
+
+if [[ "$bar" == rise && -f "$rise" ]] && command -v qs >/dev/null; then
+  qs -n -p "$rise" &
+  pid=$!
+  # Keep asking until the layout has actually stuck: an activate sent while
+  # Rise is still loading its first layout is dropped.
+  for _ in $(seq 1 90); do
+    sleep 0.5
+    kill -0 "$pid" 2>/dev/null || break
+    [[ $(qs -p "$rise" ipc call lifecycle ready 2>/dev/null) == true ]] || continue
+    [[ $(qs -p "$rise" ipc call variant state 2>/dev/null) == active ]] || continue
+    [[ $(qs -p "$rise" ipc call variant current 2>/dev/null) == "$layout" ]] && break
+    qs -p "$rise" ipc call variant activate "$layout" >/dev/null 2>&1
+    sleep 2
+  done
+  wait "$pid"
+  exit $?
+fi
+exec waybar

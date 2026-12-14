@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#DESC: Omarchy-compatible shim: omarchy-theme-set <theme> → monarch theme apply
+# Apps written for Omarchy (the Rise bar's theme picker) call this name.
+set -euo pipefail
+[[ -n "${1:-}" ]] || { echo "usage: omarchy-theme-set <theme>" >&2; exit 2; }
+t=$(basename "$1"); t=${t%.*}
+exec monarch theme apply "$t"

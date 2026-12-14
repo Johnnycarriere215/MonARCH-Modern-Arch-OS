@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#DESC: Search and pick packages to install or remove, with a preview
+#
+#   monarch-pkg-pick install   every package in the repos (CachyOS, Arch,
+#                              Omarchy) and the AUR; Tab marks several
+#   monarch-pkg-pick remove    packages you installed yourself
+#
+# The picking is fzf; the installing and removing is monarch pkg add/drop.
+
+set -uo pipefail
+PATH="$HOME/.local/bin:$PATH"
+
+case "${1:-}" in
+  install)
+    pkgs=$( { pacman -Slq; paru -Slqa 2>/dev/null; } | sort -u \
+      | fzf --multi --prompt "install> " --height 100% \
+            --header "Type to search · Tab marks several · Enter installs · Esc cancels" \
+            --preview 'pacman -Si {1} 2>/dev/null || paru -Si {1} 2>/dev/null' \
+            --preview-window 'right:55%:wrap')
+    [[ -n "$pkgs" ]] || exit 0
+    # shellcheck disable=SC2086
+    monarch pkg add $pkgs
+    ;;
+  remove)
+    pkgs=$(pacman -Qqe \
+      | fzf --multi --prompt "remove> " --height 100% \
+            --header "Your installed packages · Tab marks several · Enter removes · Esc cancels" \
+            --preview 'pacman -Qi {1}' --preview-window 'right:55%:wrap')
+    [[ -n "$pkgs" ]] || exit 0
+    # shellcheck disable=SC2086
+    monarch pkg drop $pkgs
+    ;;
+  *) echo "usage: monarch-pkg-pick install|remove" >&2; exit 2 ;;
+esac

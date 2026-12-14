@@ -1,0 +1,43 @@
+# kanagawa — converted from the Omarchy theme of the same name (Omarchy (MIT)).
+# Generated once by an omarchy->monarch palette mapping; edit freely.
+
+[meta]
+name = "kanagawa"
+author = "Omarchy (MIT)"
+light = false
+description = "Warm, muted ink-wash dark theme. Default."
+
+[ui]
+bg       = "#1f1f28"
+bg_alt   = "#17171e"
+surface  = "#223249"
+overlay  = "#363646"
+
+fg       = "#dcd7ba"
+fg_dim   = "#54546D"
+fg_faint = "#727169"
+
+accent     = "#c34043"   # Kanagawa autumn red: ties borders/launcher/alerts to the red brand (was the pale fg)
+accent_alt = "#c0a36e"
+# The bar stays Kanagawa red, not the pale accent.
+bar        = "#c34043"
+
+[term]
+black   = "#223249"
+red     = "#c34043"
+green   = "#76946a"
+yellow  = "#c0a36e"
+blue    = "#7e9cd8"
+magenta = "#957fb8"
+cyan    = "#6a9589"
+white   = "#c8c093"
+
+bright_black   = "#54546D"
+bright_red     = "#e82424"
+bright_green   = "#98bb6c"
+bright_yellow  = "#e6c384"
+bright_blue    = "#7fb4ca"
+bright_magenta = "#938aa9"
+bright_cyan    = "#7aa89f"
+bright_white   = "#dcd7ba"
+

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#DESC: Volume pop-up: arrow keys change it (Super+Alt+A)
+# Opens brand/volume/shell.qml; pressing Super+Alt+A again closes it.
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+qml=$MONARCH_HOME/brand/volume/shell.qml
+if pgrep -f "qs -p $qml" >/dev/null; then
+  qs -p "$qml" ipc call volume close >/dev/null 2>&1 || pkill -f "qs -p $qml"
+  exit 0
+fi
+exec qs -p "$qml" >/dev/null 2>&1

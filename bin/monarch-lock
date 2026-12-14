@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+#DESC: Lock the screen (MonARCH lock, falling back to hyprlock)
+# monarch-lock            lock now (Super+Escape, the menu, and hypridle use this)
+# monarch-lock --build    (re)build the lock's images in ~/.local/share/monarch/lock
+# monarch-lock --preview  show the lock in a window without locking (test password: letmein)
+#
+# The lock is Quickshell (brand/lock/shell.qml). If it is missing, fails to
+# take the lock within 5 seconds, or crashes while locked, hyprlock takes over
+# (misc:allow_session_lock_restore lets it), so a broken lock can never leave
+# you at a dead red screen.
+set -uo pipefail
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+qml=$MONARCH_HOME/brand/lock/shell.qml
+assets=$HOME/.local/share/monarch/lock
+run=${XDG_RUNTIME_DIR:-/tmp}
+
+build() {
+  local tmp; tmp=$(mktemp -d)
+  "$MONARCH_HOME/brand/plymouth/build.sh" "$tmp/ply" >/dev/null
+  mkdir -p "$assets"
+  rm -f "$assets/tips.json"
+  cp "$tmp/ply/body.png" "$tmp/ply/glow.png" "$tmp/ply/drip.png" "$tmp/ply/stream.png" "$tmp/ply/bleed.json" "$tmp/ply/wave-back.png" "$tmp/ply/wave-front.png" "$assets/"
+  "$MONARCH_HOME/brand/greeter/background.sh" "$assets/background.jpg"
+  # One still image of the bleeding logo, for the hyprlock fallback
+  # (config/hypr/hyprlock.conf): glow, letters, and every stream at full length.
+  python3 - "$assets" <<'PY' || true
+import json, sys
+a = sys.argv[1]; d = json.load(open(a + "/bleed.json"))
+gx, gy = 140, 140
+cmd = [a + "/glow.png", "(", a + "/body.png", ")", "-geometry", f"+{gx}+{gy}", "-composite",
+       "(", a + "/drip.png", ")", "-geometry", f"+{gx}+{gy + d['body_h']}", "-composite"]
+for c in d["streams"]:
+    h = max(1, round(c["len"]))
+    cmd += ["(", a + "/stream.png", "-resize", f"{round(d['stream_w'])}x{h}!", ")",
+            "-geometry", f"+{round(gx + c['x'] - d['stream_w'] / 2)}+{round(gy + d['body_h'] + c['top'])}", "-composite"]
+bottom = gy + d["body_h"] + max(c["top"] + c["len"] for c in d["streams"]) + 24
+import subprocess
+subprocess.run(["magick", "-background", "none"] + cmd + ["-gravity", "north", "-extent", f"1151x{round(max(410, bottom))}", a + "/logo.png"], check=True)
+PY
+  rm -rf "$tmp"
+  echo "lock images: $assets"
+}
+
+case "${1:-}" in
+  --build) build; exit ;;
+  --preview)
+    [[ -f $assets/body.png ]] || build >/dev/null
+    out=$(hyprctl monitors -j 2>/dev/null | jq -r '.[0].name // empty')
+    [[ -n $out ]] && grim -o "$out" "$run/monarch-lock-$out.png" 2>/dev/null
+    MONARCH_LOCK_PREVIEW=1 MONARCH_LOCK_SHOTS="$out" MONARCH_LOCK_PREVIEW_SCREEN="$out" exec qs -p "$qml" ;;
+esac
+
+# Already locked? Nothing to do. (Ask Hyprland; a --preview window must not count.)
+[[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // false' 2>/dev/null) == true ]] && exit 0
+pgrep -f "qs -p $qml" | while read -r p; do
+  tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx MONARCH_LOCK_PREVIEW=1 || exit 1
+done || exit 0
+pidof hyprlock >/dev/null && exit 0
+
+fallback() { exec hyprlock "$@"; }
+command -v qs >/dev/null && [[ -f $qml ]] || fallback
+[[ -f $assets/body.png ]] || build >/dev/null 2>&1 || true
+
+# A screensaver is not what you want frozen behind the lock.
+monarch-screensaver --stop >/dev/null 2>&1 && sleep 0.3
+
+# Freeze the desktop behind the lock: one screenshot per monitor.
+shots=""
+for out in $(hyprctl monitors -j 2>/dev/null | jq -r '.[].name'); do
+  grim -o "$out" "$run/monarch-lock-$out.png" 2>/dev/null && shots+="$out "
+done
+
+MONARCH_LOCK_SHOTS="$shots" qs -p "$qml" >/dev/null 2>&1 &
+qpid=$!
+# Did it take the lock? Hyprland reports it.
+locked=0
+for _ in $(seq 1 25); do
+  sleep 0.2
+  kill -0 "$qpid" 2>/dev/null || break
+  [[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // empty' 2>/dev/null) == true ]] && { locked=1; break; }
+  [[ $(hyprctl locked 2>/dev/null) == *true* ]] && { locked=1; break; }
+done
+if (( ! locked )) && kill -0 "$qpid" 2>/dev/null; then
+  # Running but no lock after 5 s: give up on it.
+  kill "$qpid" 2>/dev/null
+fi
+wait "$qpid"; rc=$?
+for out in $shots; do rm -f "$run/monarch-lock-$out.png"; done
+# rc 0 = unlocked with the right password. Anything else (crash, kill, never
+# locked), or the compositor still saying "locked": hand over to hyprlock,
+# which re-takes the lock if it is still held.
+(( rc == 0 )) || fallback
+sleep 0.3
+[[ $(hyprctl -j locked 2>/dev/null | jq -r '.locked // false' 2>/dev/null) == true ]] && fallback
+exit 0

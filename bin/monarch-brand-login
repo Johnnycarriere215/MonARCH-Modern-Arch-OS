@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#DESC: Install the graphical MonARCH login screen (Quickshell greeter in cage)
+#
+#   monarch-brand-login            install / refresh (asks for sudo)
+#   monarch-brand-login --revert   back to the previous greetd config
+#   monarch-brand-login --text     keep it installed but use tuigreet
+#
+# Falls back to tuigreet on its own if the graphical greeter fails to start.
+set -euo pipefail
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+src=$MONARCH_HOME/brand/greeter
+conf=/etc/greetd/config.toml
+state=/var/lib/monarch/login-brand
+case "${1:-}" in
+  --revert)
+    sudo test -f "$state/config.toml" || { echo "Nothing to revert."; exit 1; }
+    sudo install -m 0644 "$state/config.toml" "$conf"; echo "greetd config restored. Takes effect at the next login screen."; exit 0 ;;
+  --text) sudo touch /etc/monarch/greeter/disabled; echo "Text login (tuigreet) from the next login screen."; exit 0 ;;
+esac
+
+for p in cage quickshell greetd greetd-tuigreet; do pacman -Qq "$p" >/dev/null 2>&1 || { echo "missing package: $p" >&2; exit 1; }; done
+cmd=start-hyprland; command -v start-hyprland >/dev/null || cmd=Hyprland
+cursor=$(sed -n 's/.*XCURSOR_THEME[", =]*\([A-Za-z0-9_-]*\).*/\1/p' "$HOME/.config/hypr/user.lua" 2>/dev/null | head -n1 || true)
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+"$MONARCH_HOME/brand/plymouth/build.sh" "$tmp/ply" >/dev/null
+sed -e "s|@USER@|$USER|" -e "s|@CMD@|$cmd|" -e "s|@HOST@|$(hostnamectl --pretty 2>/dev/null || hostname)|" \
+    -e "s|@CURSOR@|${cursor:-Adwaita}|" "$src/monarch-greeter" > "$tmp/monarch-greeter"
+bash -n "$tmp/monarch-greeter"
+
+if ! sudo test -f "$state/config.toml"; then sudo install -d "$state"; sudo cp -p "$conf" "$state/config.toml"; fi
+sudo install -d /etc/monarch/greeter
+# The bleeding logo, shared with the boot splash, lock screen and screensaver.
+"$src/background.sh" "$tmp/background.jpg"
+sudo find /etc/monarch/greeter -maxdepth 1 -type f \( -name '*.png' -o -name '*.json' -o -name '*.qml' -o -name '*.jpg' \) -delete
+sudo install -m 0644 "$src/shell.qml" "$MONARCH_HOME/brand/common/BloodLogo.qml" \
+  "$tmp/ply/body.png" "$tmp/ply/glow.png" "$tmp/ply/drip.png" "$tmp/ply/stream.png" "$tmp/ply/bleed.json" \
+  "$tmp/background.jpg" /etc/monarch/greeter/
+sudo rm -f /etc/monarch/greeter/disabled
+sudo install -m 0755 "$tmp/monarch-greeter" /usr/local/bin/monarch-greeter
+sudo sed -i 's|^command *=.*|command = "/usr/local/bin/monarch-greeter"|' "$conf"
+sudo grep -n '^command' "$conf"
+echo "Login screen installed. Undo: monarch-brand-login --revert (or --text for the plain one)."

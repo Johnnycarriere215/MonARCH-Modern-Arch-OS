@@ -1,0 +1,35 @@
+# sakura — night blossom: soft pink and moonlit blue on deep plum. Written for MonARCH.
+[meta]
+name = "sakura"
+author = "MonARCH (MIT)"
+light = false
+description = "Cherry blossom at night: deep plum, soft pink, and a cool moonlit blue. Gentle, never candy."
+
+[ui]
+bg       = "#16121c"
+bg_alt   = "#0f0c14"
+surface  = "#221c2b"
+overlay  = "#2e2639"
+fg       = "#ecdfe8"
+fg_dim   = "#5f5468"
+fg_faint = "#948a9e"
+accent     = "#e78fb3"
+accent_alt = "#9fb8e8"
+
+[term]
+black   = "#221c2b"
+red     = "#e0718f"
+green   = "#8fbf9f"
+yellow  = "#e6c38f"
+blue    = "#8ea7de"
+magenta = "#c99be0"
+cyan    = "#85c4c9"
+white   = "#dcd0dc"
+bright_black   = "#4a4056"
+bright_red     = "#f08fab"
+bright_green   = "#a9d6b8"
+bright_yellow  = "#f2d6a8"
+bright_blue    = "#aac0ee"
+bright_magenta = "#dbb5ee"
+bright_cyan    = "#a2d9dd"
+bright_white   = "#f6eef4"

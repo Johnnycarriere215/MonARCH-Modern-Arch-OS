@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#DESC: Omarchy-compatible shim: omarchy-theme-bg-set <image> → monarch background set
+set -euo pipefail
+[[ -f "${1:-}" ]] || { echo "usage: omarchy-theme-bg-set <image>" >&2; exit 2; }
+exec monarch background set "$(readlink -f "$1")"

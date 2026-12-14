@@ -1,0 +1,41 @@
+# harbor-light — converted from the Omarchy theme of the same name (HANCORE-linux).
+# Generated once by an omarchy->monarch palette mapping; edit freely.
+
+[meta]
+name = "harbor-light"
+author = "HANCORE-linux"
+light = true
+description = "HANCORE Harbor: paper-light with cool ink."
+
+[ui]
+bg       = "#dfe4c4"
+bg_alt   = "#dfe4c4"
+surface  = "#ecebbd"
+overlay  = "#c8d4a8"
+
+fg       = "#1c2d28"
+fg_dim   = "#606c68"
+fg_faint = "#606c68"
+
+accent     = "#5e81ac"
+accent_alt = "#dc8164"
+
+[term]
+black   = "#dfe4c4"
+red     = "#b14752"
+green   = "#556753"
+yellow  = "#dc8164"
+blue    = "#4c6c94"
+magenta = "#8a5b81"
+cyan    = "#3d727d"
+white   = "#253631"
+
+bright_black   = "#606c68"
+bright_red     = "#b14752"
+bright_green   = "#556753"
+bright_yellow  = "#dc8164"
+bright_blue    = "#4c6c94"
+bright_magenta = "#8a5b81"
+bright_cyan    = "#3d727d"
+bright_white   = "#1c2d28"
+

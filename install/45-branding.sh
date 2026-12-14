@@ -30,6 +30,9 @@ stage_45_install_art() {
   sudo mkdir -p "$BRAND_SHARE"
   sudo install -m 0644 "$BRAND_ART" "$BRAND_SHARE/monarch.ascii"
   ok "$BRAND_SHARE/monarch.ascii"
+  # The "Delta Corps Priest" wordmark (also the bar logo): fastfetch uses it.
+  sudo install -m 0644 "$MONARCH_HOME/brand/bar-logo.ascii" "$BRAND_SHARE/monarch-delta.ascii"
+  ok "$BRAND_SHARE/monarch-delta.ascii"
 }
 
 # -------------------------------------------------------------- /etc/os-release ---
@@ -56,6 +59,16 @@ stage_45_os_release() {
   # accepts ID=arch OR ID_LIKE containing arch, so re-running the installer on
   # a branded system still works — and every third-party script that checks for
   # Arch keeps working for the same reason.
+  # On a derivative (CachyOS, EndeavourOS…) keep the base distro's ID in
+  # ID_LIKE ahead of arch: its own tools (chwd, kernel manager, mirror
+  # rankers) look for it. Read from the pre-MonARCH backup on a re-run.
+  local base_id="" prior
+  prior=$(ls -1 /etc/os-release.monarch-*.bak 2>/dev/null | head -n1)
+  [[ -n "$prior" ]] || prior=/etc/os-release
+  base_id=$(. "$prior" 2>/dev/null && printf '%s' "${ID:-}")
+  local id_like="arch"
+  [[ -n "$base_id" && "$base_id" != arch && "$base_id" != monarch ]] && id_like="$base_id arch"
+
   if [[ -L /etc/os-release ]]; then
     step "replacing the symlink to /usr/lib/os-release with our own file"
     sudo rm -f /etc/os-release
@@ -71,7 +84,7 @@ stage_45_os_release() {
 NAME="MonARCH"
 PRETTY_NAME="MonARCH ${version}"
 ID=monarch
-ID_LIKE=arch
+ID_LIKE="${id_like}"
 BUILD_ID=rolling
 VERSION_ID="${version}"
 ANSI_COLOR="38;2;124;109;242"
@@ -150,8 +163,8 @@ stage_45_fastfetch() {
   "\$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
   "logo": {
     "type": "file",
-    "source": "$BRAND_SHARE/monarch.ascii",
-    "color": { "1": "35" },
+    "source": "$BRAND_SHARE/monarch-delta.ascii",
+    "color": { "1": "31" },
     "padding": { "top": 1, "right": 3 }
   },
   "display": { "separator": "  " },

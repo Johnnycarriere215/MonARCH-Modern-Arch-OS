@@ -42,3 +42,4 @@ hypr/bindings.conf
 # autostart.conf holds the essentials, stays MonARCH's, and keeps receiving
 # updates precisely because your apps are not mixed into it.
 hypr/autostart-user.conf
+hypr/user.lua

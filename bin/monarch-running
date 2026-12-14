@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+#DESC: Running apps: see what is open or hiding in the background, and stop it
+"""
+monarch-running            pick a running app in the launcher and stop it
+monarch-running list       print the running apps (name, state, pids)
+monarch-running stop NAME  stop an app by its launcher name
+
+Opened from the stop button at the end of the bar's tray. An app counts as
+"running" when one of your processes is the program its launcher entry
+starts; "background" means it has no window (tray apps, helpers left behind).
+Desktop pieces (Hyprland, the bar, the launcher, audio) are never listed.
+"""
+import importlib.machinery, importlib.util, os, shlex, signal, subprocess, sys, time, json
+from pathlib import Path
+
+HERE = Path(os.path.realpath(__file__)).parent
+_l = importlib.machinery.SourceFileLoader("monarch_app", str(HERE / "monarch-app"))
+_s = importlib.util.spec_from_loader("monarch_app", _l)
+ma = importlib.util.module_from_spec(_s); _l.exec_module(ma)
+
+# Never offer to stop these: they are the desktop.
+CORE = {"hyprland", "quickshell", "qs", "walker", "elephant", "hypridle", "hyprpaper", "hyprsunset",
+        "mako", "swayosd-server", "pipewire", "wireplumber", "pipewire-pulse", "xdg-desktop-portal",
+        "polkit-gnome-authentication-agent-1", "systemd", "dbus-daemon", "dbus-broker", "fish", "bash",
+        "zsh", "sh", "kitty", "gnome-keyring-daemon", "xwayland", "uwsm", "greetd", "cage", "sudo"}
+
+
+def exec_name(e):
+    try:
+        argv = shlex.split(e.get("Exec", ""))
+    except ValueError:
+        return None
+    while argv and ("=" in argv[0] and not argv[0].startswith("/") or argv[0] in ("env", "gio", "uwsm", "app", "--")):
+        argv.pop(0)
+    if not argv:
+        return None
+    if argv[0].endswith("flatpak") and "run" in argv:
+        rest = [a for a in argv[argv.index("run") + 1:] if not a.startswith("-")]
+        return ("flatpak", rest[0]) if rest else None
+    return ("bin", os.path.basename(argv[0]))
+
+
+def procs():
+    uid = os.getuid()
+    out = {}
+    for p in Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            if p.stat().st_uid != uid:
+                continue
+            argv = (p / "cmdline").read_bytes().split(b"\0")
+            comm = (p / "comm").read_text().strip()
+            ppid = int((p / "stat").read_text().rsplit(")", 1)[1].split()[1])
+            try:
+                exe = os.path.basename(os.readlink(p / "exe"))
+            except OSError:
+                exe = ""
+        except (OSError, ValueError, IndexError):
+            continue
+        a0 = os.path.basename(argv[0].decode(errors="replace")) if argv and argv[0] else ""
+        out[int(p.name)] = {"comm": comm, "exe": exe, "a0": a0, "ppid": ppid,
+                            "args": b" ".join(argv).decode(errors="replace")}
+    return out
+
+
+def running():
+    ps = procs()
+    try:
+        winpids = {c["pid"] for c in json.loads(subprocess.run(["hyprctl", "clients", "-j"],
+                   capture_output=True, text=True).stdout or "[]")}
+    except ValueError:
+        winpids = set()
+    apps, me = {}, os.getpid()
+    for a in ma.apps():
+        e = ma.read_desktop(a["path"]) or {}
+        key = exec_name(e)
+        if not key:
+            continue
+        kind, name = key
+        if name.lower() in CORE:
+            continue
+        if kind == "flatpak":
+            pids = [pid for pid, p in ps.items() if f"flatpak run" in p["args"] and name in p["args"]
+                    or f"/app/" in p["args"] and name in p["args"]]
+        else:
+            n15 = name[:15]
+            pids = [pid for pid, p in ps.items()
+                    if pid != me and (p["exe"] == name or p["a0"] == name or p["comm"] == n15)]
+        if not pids:
+            continue
+        top = [pid for pid in pids if ps[pid]["ppid"] not in pids]
+        if a["name"] in apps:            # two entries for one program
+            continue
+        # a window can belong to any process of the app (Electron, browsers)
+        fam = set(pids)
+        apps[a["name"]] = {"name": a["name"], "icon": a["icon"], "pids": sorted(top),
+                           "all": sorted(fam), "window": bool(fam & winpids)}
+    return sorted(apps.values(), key=lambda x: (x["window"], x["name"].lower()))
+
+
+def stop(app, force=False):
+    sig = signal.SIGKILL if force else signal.SIGTERM
+    for pid in (app["all"] if force else app["pids"]):
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError:
+            pass
+    if force:
+        ma.notify(f"{app['name']} force-stopped", "", app["icon"]); return
+    for _ in range(30):
+        time.sleep(0.1)
+        if not any(Path(f"/proc/{p}").exists() for p in app["pids"]):
+            ma.notify(f"{app['name']} stopped", "", app["icon"]); return
+    r = subprocess.run(["notify-send", "-a", "MonARCH", "-i", app["icon"], "-A", "force=Force stop",
+                        f"{app['name']} is still running", "It did not close when asked."],
+                       capture_output=True, text=True)
+    if r.stdout.strip() == "force":
+        stop(app, force=True)
+
+
+def pick():
+    apps = running()
+    if not apps:
+        ma.notify("No apps running", "Nothing is open or running in the background."); return 0
+    lines = [f"{'󰖯' if a['window'] else '󰒲'}  {a['name']}    ·  {'window open' if a['window'] else 'in the background'}"
+             for a in apps]
+    r = subprocess.run(["walker", "--dmenu", "--index", "--width", "560", "--maxheight", "440",
+                        "-p", "Stop a running app"], input="\n".join(lines), capture_output=True, text=True)
+    try:
+        i = int(r.stdout.strip())
+    except ValueError:
+        return 0
+    if 0 <= i < len(apps):
+        stop(apps[i])
+    return 0
+
+
+def main(argv):
+    if len(argv) == 1:
+        return pick()
+    if argv[1] == "list":
+        for a in running():
+            print(f"{a['name']}\t{'window' if a['window'] else 'background'}\t{','.join(map(str, a['pids']))}")
+        return 0
+    if argv[1] == "stop" and len(argv) == 3:
+        for a in running():
+            if a["name"].lower() == argv[2].lower():
+                stop(a); return 0
+        print(f"not running: {argv[2]}", file=sys.stderr); return 1
+    print(__doc__.strip()); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

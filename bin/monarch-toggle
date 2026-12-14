@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+#DESC: Quick toggles: nightlight, idle (keep awake), screen recording, colour picker
+#
+#   monarch-toggle nightlight   warm the screen (hyprsunset 4000K) / back to normal
+#   monarch-toggle idle         stop / restart hypridle (screen lock and suspend)
+#   monarch-toggle record       start / stop a screen recording to ~/Videos
+#   monarch-toggle picker       pick a colour on screen, copy its hex
+#   monarch-toggle dnd          Do Not Disturb on / off (critical alerts still show)
+#   monarch-toggle power        cycle power profile: balanced -> performance -> power-saver
+#   monarch-toggle ocr          select part of the screen, copy the text in it
+#   monarch-toggle screensaver  screensaver when idle (3 min) on / off
+set -uo pipefail
+notify() { notify-send -a MonARCH -t 2500 "$@" 2>/dev/null || true; }
+
+case "${1:-}" in
+  screensaver)
+    f=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/screensaver-off; mkdir -p "${f%/*}"
+    if [[ -f $f ]]; then rm -f "$f"; notify "󱄄  Screensaver on" "Starts after 3 minutes idle"
+    else touch "$f"; notify "󰔎  Screensaver off" "The screen just dims and locks as before"; fi ;;
+  nightlight)
+    if pgrep -x hyprsunset >/dev/null; then pkill -x hyprsunset; notify "󰖨  Night light off"
+    else setsid hyprsunset -t 4000 >/dev/null 2>&1 & notify "󰖔  Night light on" "4000 K until you turn it off"; fi ;;
+  idle)
+    if pgrep -x hypridle >/dev/null; then pkill -x hypridle; notify "󰅶  Keep awake on" "No screen lock or suspend until toggled back"
+    else setsid hypridle >/dev/null 2>&1 & notify "󰾪  Keep awake off" "Lock at 10 min, suspend at 30 min"; fi ;;
+  record)
+    if pgrep -f '^gpu-screen-recorder' >/dev/null; then
+      pkill -INT -f '^gpu-screen-recorder'; notify "󰻃  Recording saved" "~/Videos/Recordings"
+    else
+      mkdir -p "$HOME/Videos/Recordings"
+      f="$HOME/Videos/Recordings/MonARCH-Recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"
+      setsid gpu-screen-recorder -w screen -f 60 -a default_output -o "$f" >/dev/null 2>&1 &
+      notify "󰑊  Recording" "Press Super+Ctrl+R again to stop"
+    fi ;;
+  picker)
+    c=$(hyprpicker -a -f hex 2>/dev/null) && [[ -n "$c" ]] && notify "󰈊  $c copied" ;;
+  dnd)
+    if makoctl mode | grep -qx do-not-disturb; then makoctl mode -r do-not-disturb >/dev/null; notify "󰂚  Notifications on"
+    else notify "󰂛  Do Not Disturb" "Only critical alerts will show"; sleep 0.3; makoctl mode -a do-not-disturb >/dev/null; fi ;;
+  power)
+    command -v powerprofilesctl >/dev/null || { notify "Power profiles unavailable"; exit 1; }
+    case $(powerprofilesctl get) in
+      balanced)    next=performance; ico="󰓅" ;;
+      performance) next=power-saver; ico="󰌪" ;;
+      *)           next=balanced;    ico="󰾅" ;;
+    esac
+    powerprofilesctl set "$next" && notify "$ico  Power: $next" ;;
+  ocr)
+    geo=$(slurp 2>/dev/null) || exit 0
+    txt=$(grim -g "$geo" -t png - | tesseract stdin stdout -l eng --psm 6 2>/dev/null | sed -e 's/[[:space:]]*$//' | sed -e '/./,$!d')
+    if [[ -n "${txt//[[:space:]]/}" ]]; then printf '%s' "$txt" | wl-copy; notify "󰊄  Text copied" "$(head -c 120 <<<"$txt")"
+    else notify "󰊄  No text found" "Try a larger area or sharper text"; fi ;;
+  *) sed -n '4,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

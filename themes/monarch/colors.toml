@@ -1,0 +1,34 @@
+[meta]
+name = "monarch"
+author = "MonARCH (MIT)"
+light = false
+description = "MonARCH's own: obsidian, crimson and crown gold. The bloody and Delta Corps logos."
+
+[ui]
+bg       = "#0e0c10"
+bg_alt   = "#08070a"
+surface  = "#1d1820"
+overlay  = "#2a2230"
+fg       = "#e8e0d4"
+fg_dim   = "#5a4f5e"
+fg_faint = "#8a7f86"
+accent     = "#c8323f"
+accent_alt = "#d9a54a"
+
+[term]
+black   = "#1d1820"
+red     = "#c8323f"
+green   = "#7f9a63"
+yellow  = "#d9a54a"
+blue    = "#6f86b8"
+magenta = "#a0627e"
+cyan    = "#5f958f"
+white   = "#d6ccc0"
+bright_black   = "#4a3f4e"
+bright_red     = "#e5484d"
+bright_green   = "#9cbb7a"
+bright_yellow  = "#f0c46c"
+bright_blue    = "#8fa6d8"
+bright_magenta = "#c07fa0"
+bright_cyan    = "#7fb5ae"
+bright_white   = "#f2ebe0"

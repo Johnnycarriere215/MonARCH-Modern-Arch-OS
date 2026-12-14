@@ -91,7 +91,7 @@ enable_unit() {
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Keep the sudo timestamp alive across long pacman runs.
-sudo_refresh() { sudo -v || die "Lost sudo access mid-install."; }
+sudo_refresh() { sudo -n true 2>/dev/null || sudo -v || die "Lost sudo access mid-install."; }
 
 # Add a line to a file exactly once, identified by a marker comment.
 ensure_line_in_file() {

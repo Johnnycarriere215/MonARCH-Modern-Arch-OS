@@ -1,0 +1,41 @@
+# vantablack — converted from the Omarchy theme of the same name (Omarchy (MIT)).
+# Generated once by an omarchy->monarch palette mapping; edit freely.
+
+[meta]
+name = "vantablack"
+author = "Omarchy (MIT)"
+light = false
+description = "Pure black, monochrome."
+
+[ui]
+bg       = "#000000"
+bg_alt   = "#090909"
+surface  = "#1a1a1a"
+overlay  = "#1a1a1a"
+
+fg       = "#ffffff"
+fg_dim   = "#7a7a7a"
+fg_faint = "#505050"
+
+accent     = "#8d8d8d"
+accent_alt = "#cecece"
+
+[term]
+black   = "#1a1a1a"
+red     = "#a4a4a4"
+green   = "#b6b6b6"
+yellow  = "#cecece"
+blue    = "#8d8d8d"
+magenta = "#9b9b9b"
+cyan    = "#b0b0b0"
+white   = "#ececec"
+
+bright_black   = "#7a7a7a"
+bright_red     = "#a4a4a4"
+bright_green   = "#b6b6b6"
+bright_yellow  = "#cecece"
+bright_blue    = "#8d8d8d"
+bright_magenta = "#9b9b9b"
+bright_cyan    = "#b0b0b0"
+bright_white   = "#ffffff"
+

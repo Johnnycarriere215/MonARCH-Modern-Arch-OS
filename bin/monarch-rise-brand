@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+#DESC: MonARCH tweaks to the Rise bar: MonARCH logo, dots lit only for workspaces with windows
+#
+# Rise ships the logo as assets/bob2.png (tinted to the theme by a shader) and
+# lights a workspace dot whenever the workspace *exists*; MonARCH keeps 1-5
+# alive permanently, so they always looked busy. This:
+#   - installs brand/bar-logo.png (from brand/bar-logo.ascii via bar-logo.py)
+#     and sets the logo's aspect ratio to match it
+#   - makes isOccupied mean "has at least one window"
+# Every patched file keeps its original as <file>.orig. Re-run after updating Rise.
+#   monarch-rise-brand            apply
+#   monarch-rise-brand --revert   put the originals back
+set -euo pipefail
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+logo="$MONARCH_HOME/brand/bar-logo.png"
+bar="$HOME/.config/quickshell/bar"
+[[ -d "$bar" ]] || { echo "Rise is not installed ($bar)."; exit 0; }
+
+files=()
+for d in "$bar" "$bar/variants/"*; do
+  [[ -f "$d/assets/bob2.png" ]] && files+=("$d/assets/bob2.png")
+  [[ -f "$d/modules/LauncherWidget.qml" ]] && files+=("$d/modules/LauncherWidget.qml")
+  [[ -f "$d/modules/WorkspaceWidget.qml" ]] && files+=("$d/modules/WorkspaceWidget.qml")
+  [[ -f "$d/BarSlot.qml" ]] && grep -q 'id: centerRow' "$d/BarSlot.qml" && files+=("$d/BarSlot.qml")
+  [[ -f "$d/Theme.qml" ]] && grep -q 'property bool modVolume:' "$d/Theme.qml" && files+=("$d/Theme.qml")
+  [[ -f "$d/Palette.js" ]] && grep -q 'target: "accentHint"' "$d/Palette.js" && files+=("$d/Palette.js")
+  [[ -f "$d/modules/TrayWidget.qml" ]] && grep -q 'toggle: more_horiz' "$d/modules/TrayWidget.qml" && files+=("$d/modules/TrayWidget.qml")
+done
+
+if [[ "${1:-}" == --revert ]]; then
+  for f in "${files[@]}"; do [[ -f "$f.orig" ]] && mv -f "$f.orig" "$f"; done
+  echo "Rise restored to its originals. Restart the bar (menu → Style → Reload bar)."; exit 0
+fi
+
+read -r w h < <(magick identify -format '%w %h\n' "$logo")
+for f in "${files[@]}"; do
+  [[ -f "$f.orig" ]] || cp -p "$f" "$f.orig"
+  case "$f" in
+    *bob2.png) cp -f "$logo" "$f" ;;
+    *LauncherWidget.qml)
+      # The logo is pixel art (brand/bar-logo.png: one pixel per half-row of
+      # the ASCII). Show it at exactly one screen pixel per image pixel, with
+      # no smoothing, mipmaps or supersampling, so every block is crisp.
+      python3 - "$f.orig" "$f" "$w" "$h" <<'PY'
+import sys
+src, dst, w, h = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+s = open(src).read()
+s = s.replace("import QtQuick\n", "import QtQuick\nimport QtQuick.Window\n", 1)
+s = s.replace(": (656 / 192)", f": ({w} / {h})")
+s = s.replace("archTextLogo ? 17 : 20", f"archTextLogo ? 17 : ({h} / Screen.devicePixelRatio)")
+s = s.replace("Math.round(logoHeight * logoAspect)",
+              f"((logoIconMode || hyprlandLogo || omacomTextLogo) ? Math.round(logoHeight * logoAspect) : ({w} / Screen.devicePixelRatio))")
+s = s.replace("smooth: true\n", "smooth: false\n").replace("mipmap: true", "mipmap: false")
+s = s.replace("Math.round(width * 3)", "Math.round(width * Screen.devicePixelRatio)")
+s = s.replace("Math.round(height * 3)", "Math.round(height * Screen.devicePixelRatio)")
+open(dst, "w").write(s)
+PY
+      ;;
+    *TrayWidget.qml)
+      # A "running apps" button at the end of the tray: opens monarch-running,
+      # which lists open and background apps and stops the one you pick.
+      python3 - "$f.orig" "$f" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+s = open(src).read()
+anchor = "        // ── toggle: more_horiz icon + seal count badge ──"
+btn = """        // ── MonARCH: running apps (stop background apps) ──
+        Item {
+            id: runBtn
+            implicitWidth: 22
+            implicitHeight: 28
+            TooltipMixin { id: runTip; root: rootMod.root; owner: runBtn; text: "Running apps · click to stop one" }
+            IconText {
+                anchors.centerIn: parent
+                text: "\\uEF71"   // stop_circle
+                font.pixelSize: 15
+                color: runMa.containsMouse
+                    ? root.ink
+                    : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.7)
+                Behavior on color { ColorAnimation { duration: 150 } }
+            }
+            MouseArea {
+                id: runMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: runTip.show()
+                onExited: runTip.hide()
+                onClicked: { runTip.hide(); Quickshell.execDetached(["monarch-running"]) }
+            }
+        }
+
+"""
+if anchor not in s: sys.exit("TrayWidget layout changed upstream; running-apps button not added: " + src)
+open(dst, "w").write(s.replace(anchor, btn + anchor, 1))
+PY
+      ;;
+    *Palette.js)
+      # MonARCH themes publish bar_accent (ui.bar): prefer it for the accent.
+      sed 's/{ target: "accentHint", keys: \["accent"\] }/{ target: "accentHint", keys: ["bar_accent", "accent"] }/' "$f.orig" > "$f"
+      ;;
+    *Theme.qml)
+      # Volume and brightness live in the OSD pop-ups, not the bar.
+      sed -E 's/^(    property bool modVolume:) +true/\1     false   \/\/ MonARCH: OSD pop-up instead/;
+              s/^(    property bool modBrightness:) +true/\1 false   \/\/ MonARCH: OSD pop-up instead/;
+              s/^(    readonly property color seal:) paletteColor\(barColor\)$/\1 barColor === "color01" ? accentHint : paletteColor(barColor)   \/\/ MonARCH: theme bar colour/' "$f.orig" > "$f"
+      # Lua-or-classic probe: Rise sends a deliberately broken `hl.dsp`, which
+      # leaves an error in `hyprctl configerrors` every time the bar starts.
+      # Ask with a valid no-op instead (focus the workspace you are on).
+      python3 - "$f" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """hyprctl dispatch 'hl.dsp' 2>&1 | grep -qi 'hl\\\\.dispatch' && echo lua || echo classic"""
+new = """hyprctl dispatch 'hl.dsp.focus({ workspace = \\"e+0\\" })' 2>&1 | grep -qx ok && echo lua || echo classic"""
+if old in s: open(p, "w").write(s.replace(old, new))
+PY
+      ;;
+    *BarSlot.qml)
+      # Centre the clock itself, not the weather+clock+date row: shift the row
+      # so the clock's middle is the pill's middle, and size the pill to the
+      # wider side so it stays symmetric.
+      python3 - "$f.orig" "$f" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+s = open(src).read()
+old_x = "x: Math.round((parent.width - width) / 2)   // integer center → sharp text"
+new_x = "x: Math.round(parent.width / 2 - (clock.x + clock.width / 2))   // MonARCH: clock centred"
+old_w = "implicitWidth: Math.round(centerRow.implicitWidth) + 18"
+new_w = ("implicitWidth: Math.round(2 * Math.max(clock.x + clock.width / 2, "
+         "centerRow.implicitWidth - (clock.x + clock.width / 2))) + 18   // MonARCH: symmetric around the clock")
+if old_x not in s or old_w not in s: sys.exit("BarSlot layout changed upstream; clock not centred: " + src)
+open(dst, "w").write(s.replace(old_x, new_x, 1).replace(old_w, new_w, 1))
+PY
+      ;;
+    *WorkspaceWidget.qml)
+      python3 - "$f.orig" "$f" <<'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+s = open(src).read()
+old = """                readonly property bool isOccupied: {
+                    var ws = Hyprland.workspaces.values
+                    for (var i = 0; i < ws.length; i++)
+                        if (ws[i].id === wsId) return !isFocused
+                    return false
+                }"""
+new = """                // MonARCH: lit only when a window is on it (1-5 are persistent,
+                // so "the workspace exists" is always true for them).
+                readonly property bool isOccupied: {
+                    if (isFocused) return false
+                    var tl = Hyprland.toplevels.values
+                    for (var i = 0; i < tl.length; i++)
+                        if (tl[i].workspace && tl[i].workspace.id === wsId) return true
+                    return false
+                }"""
+if old not in s: sys.exit("WorkspaceWidget layout changed upstream; not patched: " + src)
+open(dst, "w").write(s.replace(old, new, 1))
+PY
+      ;;
+  esac
+done
+echo "Rise: MonARCH logo (${w}x${h}) and window-aware workspace dots in ${#files[@]} files. Restart the bar to see it."

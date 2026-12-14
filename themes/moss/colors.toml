@@ -1,0 +1,35 @@
+# moss — forest green and sand on dark olive. Written for MonARCH.
+[meta]
+name = "moss"
+author = "MonARCH (MIT)"
+light = false
+description = "Old forest floor: dark olive, living moss green and warm sand. Easy on the eyes for long sessions."
+
+[ui]
+bg       = "#12150f"
+bg_alt   = "#0b0d09"
+surface  = "#1c2118"
+overlay  = "#272e21"
+fg       = "#e2e0cc"
+fg_dim   = "#5a6150"
+fg_faint = "#8e9480"
+accent     = "#8fb573"
+accent_alt = "#d6b26e"
+
+[term]
+black   = "#1c2118"
+red     = "#c96a5a"
+green   = "#8fb573"
+yellow  = "#d6b26e"
+blue    = "#7f9bb0"
+magenta = "#b08aa0"
+cyan    = "#7fae9e"
+white   = "#d2d0bc"
+bright_black   = "#434b3a"
+bright_red     = "#de8676"
+bright_green   = "#a9cc8d"
+bright_yellow  = "#e6c78a"
+bright_blue    = "#9bb6c9"
+bright_magenta = "#c7a3b8"
+bright_cyan    = "#9bc8b8"
+bright_white   = "#f0eee0"

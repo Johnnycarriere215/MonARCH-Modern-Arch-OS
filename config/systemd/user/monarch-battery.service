@@ -1,0 +1,6 @@
+[Unit]
+Description=MonARCH low-battery warning check
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/monarch-battery-watch

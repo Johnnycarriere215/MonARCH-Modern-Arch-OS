@@ -1,0 +1,165 @@
+# MonARCH boot splash: the bloody logo, bleeding live.
+# Images and stream tables come from build.sh (bloody.py); the geometry and
+# stream tables below are filled in at build time.
+#
+#   0.0 s   the letters fade up out of black
+#   0.6 s   the blood in the lettering runs down (reveal frames)
+#   1.8 s   live streams start running from the letters, one after another:
+#           each runs down, swells a drop on its tip, lets it fall and splat,
+#           keeps dripping, dries up after a while and bleeds again. Same model
+#           as the login and lock screens (brand/common/BloodLogo.qml).
+#   always  a crimson glow behind the letters beats like a heart
+#   bottom  a hairline crimson bar fills with boot progress
+
+Window.SetBackgroundTopColor(0.055, 0.047, 0.063);     # #0e0c10
+Window.SetBackgroundBottomColor(0.031, 0.027, 0.039);  # #08070a
+
+@GEOMETRY@
+@BLEED@
+
+W = Window.GetWidth(); H = Window.GetHeight();
+ox = Window.GetX(); oy = Window.GetY();
+# Logo block (letters + blood + the floor the drops hit), a little above middle.
+BLOCK_H = BODY_H + FLOOR + 2 * R0;
+lx = ox + Math.Int((W - LOGO_W) / 2);
+ly = oy + Math.Int(H / 2 - BLOCK_H / 2 - 40);
+dy = ly + BODY_H;                       # top of the blood region
+
+fun clamp01(v) { if (v < 0) return 0; if (v > 1) return 1; return v; }
+fun fmod(a, b) { return a - Math.Int(a / b) * b; }
+
+body_i = Image("body.png"); glow_i = Image("glow.png");
+body = Sprite(body_i); body.SetPosition(lx, ly, 10); body.SetOpacity(0);
+glow = Sprite(glow_i);
+glow.SetPosition(lx - (glow_i.GetWidth() - LOGO_W) / 2, ly - (glow_i.GetHeight() - BODY_H) / 2, 5);
+glow.SetOpacity(0);
+
+# drip_i[0..REVEAL-1] = Image("drip-NN.png"), written out by build.sh
+@FRAMES@
+drip = Sprite(drip_i[0]); drip.SetPosition(lx, dy, 9); drip.SetOpacity(0);
+
+# --- live streams ------------------------------------------------------------
+stream_i = Image("stream.png"); drop_i = Image("drop.png"); bead_i = Image("bead.png");
+SWP = stream_i.GetWidth();
+BLEED0 = (30 + REVEAL * 2) / 50;        # seconds: live blood starts after the reveal
+for (k = 0; k < NS; k++) {
+  strm[k] = Sprite(); strm[k].SetZ(8); slast[k] = -1;
+  bead[k] = Sprite(); bead[k].SetZ(9); blast[k] = -1;
+  drop[k] = Sprite(); drop[k].SetZ(8);
+  # fall time from the full-length tip to the floor
+  stf[k] = Math.Sqrt(2 * (FLOOR - stop[k] - slen[k]) / GRAV);
+}
+
+fun bleed(k, sec) {
+  ts = sec - BLEED0 - sstart[k];
+  if (ts < 0) { strm[k].SetOpacity(0); bead[k].SetOpacity(0); return; }
+  sc = fmod(ts, scyc[k]);
+  if (sc < srun[k]) { e = 1 - sc / srun[k]; len = slen[k] * (1 - e * e * Math.Sqrt(e)); }
+  else len = slen[k] + Math.Sin(sec * 1.7 + k) * 1.5;
+  fade = 1;
+  if (sc > scyc[k] - DRY) fade = clamp01(1 - (sc - (scyc[k] - DRY)) / DRY);
+  x = lx + sx[k]; tip = dy + stop[k] + len;
+
+  L = Math.Int(len);
+  if (L > 0) {
+    if (L != slast[k]) { strm[k].SetImage(stream_i.Scale(SWP, L)); global.slast[k] = L; }
+    strm[k].SetPosition(x - SWP / 2, dy + stop[k], 8); strm[k].SetOpacity(fade);
+  } else strm[k].SetOpacity(0);
+
+  # bead: swells for 85% of each drip interval, then lets go
+  since = sc - srun[k]; kk = -1; q = 0;
+  if (since >= 0) { kk = Math.Int(since / sdrip[k]); q = fmod(since, sdrip[k]) / sdrip[k]; }
+  if (since < 0) br = R0 * 0.85; else if (q < 0.85) br = R0 * (0.7 + 0.6 * q / 0.85); else br = R0 * 0.55;
+  bd = Math.Int(br * 2);
+  if (bd != blast[k]) { bead[k].SetImage(bead_i.Scale(bd, bd)); global.blast[k] = bd; }
+  bead[k].SetPosition(x - bd / 2, tip - bd * 0.3, 9); bead[k].SetOpacity(fade);
+
+  # the last drop that let go, falling or splatting
+  td = -1;
+  if (kk >= 0) { if (q >= 0.85) td = srun[k] + kk * sdrip[k] + 0.85 * sdrip[k];
+                 else if (kk >= 1) td = srun[k] + (kk - 1) * sdrip[k] + 0.85 * sdrip[k]; }
+  tau = sc - td; from = dy + stop[k] + slen[k]; floor = dy + FLOOR;
+  if (td >= 0 && td < scyc[k] - DRY && tau < stf[k]) {
+    # falling: stretches as it speeds up and fades into the dark
+    g = tau / stf[k];
+    dw = Math.Int(R0 * 2); dh = Math.Int(R0 * (2.4 + 1.4 * g));
+    drop[k].SetImage(drop_i.Scale(dw, dh));
+    drop[k].SetPosition(x - dw / 2, from + (floor - from) * g * g - dh / 2, 8); drop[k].SetOpacity(1 - g * g);
+  } else drop[k].SetOpacity(0);
+}
+
+# progress: a hairline track and a crimson fill
+bar_i = Image("bar.png"); track_i = Image("track.png");
+BARW = 280;
+bx = ox + Math.Int((W - BARW) / 2); by = oy + H - 90;
+track = Sprite(track_i.Scale(BARW, 2)); track.SetPosition(bx, by, 4); track.SetOpacity(0);
+barfill = Sprite(); barfill.SetPosition(bx, by, 5);
+progress = 0;
+fun progress_cb(duration, p) { global.progress = p; }
+Plymouth.SetBootProgressFunction(progress_cb);
+
+# heartbeat: two quick swells, then rest (period 110 ticks)
+fun bump(v) { if (v < 0 || v > 1) return 0; return Math.Sin(v * 3.14159); }
+fun beat(t) {
+  u = t % 110;
+  a = bump(u / 14);
+  b = bump((u - 18) / 16) * 0.7;
+  if (a > b) return a;
+  return b;
+}
+
+t = 0; shown = 0;
+fun refresh_cb() {
+  global.t = t + 1;
+  body.SetOpacity(clamp01(t / 30));
+  glow.SetOpacity(clamp01(t / 45) * (0.18 + 0.42 * beat(t)));
+
+  # the lettering's own blood runs: one reveal frame every 2 ticks from tick 30
+  if (t >= 30) {
+    f = Math.Int((t - 30) / 2);
+    if (f > REVEAL - 1) f = REVEAL - 1;
+    drip.SetImage(drip_i[f]);
+    drip.SetOpacity(1);
+  }
+  sec = t / 50;
+  for (k = 0; k < NS; k++) bleed(k, sec);
+
+  # progress bar
+  track.SetOpacity(clamp01((t - 20) / 40) * 0.5);
+  w = Math.Int(BARW * progress);
+  if (w > 0 && w != shown) { barfill.SetImage(bar_i.Scale(w, 2)); global.shown = w; }
+  barfill.SetOpacity(clamp01((t - 20) / 40));
+}
+Plymouth.SetRefreshFunction(refresh_cb);
+
+# --- password prompt (only with an encrypted disk) ---------------------------
+entry_i = Image("entry.png"); bullet_i = Image("bullet.png");
+ey = oy + H - 210;
+ex = ox + Math.Int((W - entry_i.GetWidth()) / 2);
+entry = Sprite(entry_i); entry.SetPosition(ex, ey, 20); entry.SetOpacity(0);
+prompt = Sprite(); prompt.SetZ(20);
+# 26 bullet sprites made up front (plymouth script has no list literal)
+for (i = 0; i < 26; i++) { bullets[i] = Sprite(bullet_i); bullets[i].SetZ(21); bullets[i].SetOpacity(0); }
+fun password_cb(text, nb) {
+  entry.SetOpacity(1);
+  p = Image.Text(text, 0.91, 0.88, 0.83);
+  prompt.SetImage(p); prompt.SetPosition(ox + (W - p.GetWidth()) / 2, ey - 30, 20); prompt.SetOpacity(1);
+  for (i = 0; i < 26; i++) {
+    bullets[i].SetPosition(ex + 22 + i * 14, ey + 16, 21);
+    if (i < nb) bullets[i].SetOpacity(1); else bullets[i].SetOpacity(0);
+  }
+}
+fun normal_cb() {
+  entry.SetOpacity(0); prompt.SetOpacity(0);
+  for (i = 0; i < 26; i++) bullets[i].SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(password_cb);
+Plymouth.SetDisplayNormalFunction(normal_cb);
+
+# --- messages (fsck and friends), quiet and low -------------------------------
+msg = Sprite(); msg.SetZ(20);
+fun message_cb(text) {
+  m = Image.Text(text, 0.54, 0.50, 0.52);
+  msg.SetImage(m); msg.SetPosition(ox + (W - m.GetWidth()) / 2, oy + H - 60, 20);
+}
+Plymouth.SetDisplayMessageFunction(message_cb);

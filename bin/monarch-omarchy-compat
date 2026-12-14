@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#DESC: Keep the Omarchy-shaped paths in step with the MonARCH theme
+#
+# Apps written for Omarchy (the Quickshell Rise bar, omawrite) look for the
+# active theme under ~/.config/omarchy/current and ~/.local/state/omarchy/current.
+# MonARCH renders colors.toml and theme.name there through ordinary theme
+# templates; this script does the parts a template cannot: symlinks to the
+# theme's wallpapers and the state-dir alias. Run as a theme reload hook, and
+# safe to run by hand at any time.
+
+set -euo pipefail
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+cur="$cfg/omarchy/current"
+mkdir -p "$cur/theme" "$HOME/.local/state/omarchy"
+
+# omawrite reads ~/.local/state/omarchy/current; point it at the same tree.
+state="$HOME/.local/state/omarchy/current"
+if [[ ! -L "$state" ]]; then
+  [[ -e "$state" ]] && mv "$state" "$state.bak.$(date +%s)"
+  ln -s "$cur" "$state"
+fi
+
+# The Rise theme picker (Super+Ctrl+Shift+Space) lists ~/.config/omarchy/themes/*
+# that have a preview or backgrounds/. Mirror every MonARCH theme there as a
+# symlink; it calls omarchy-theme-set <id>, which is our shim around
+# `monarch theme apply`. Stale links (removed themes) are pruned.
+themes="$cfg/omarchy/themes"; mkdir -p "$themes"
+for l in "$themes"/*; do [[ -L "$l" && ! -e "$l" ]] && rm -f "$l"; done
+for d in "$MONARCH_HOME"/themes/* "$cfg"/monarch/themes/*; do
+  [[ -d "$d" && -f "$d/colors.toml" ]] || continue
+  t=$(basename "$d"); [[ "$t" == _* ]] && continue
+  [[ -e "$themes/$t" && ! -L "$themes/$t" ]] && continue   # a real Omarchy theme: leave it
+  ln -sfn "$d" "$themes/$t"
+done
+
+name=$("$MONARCH_HOME/bin/monarch-theme-current" 2>/dev/null || true)
+[[ -n "$name" ]] || exit 0
+bgdir="$MONARCH_HOME/themes/$name/backgrounds"
+[[ -d "$bgdir" ]] || bgdir="$cfg/monarch/themes/$name/backgrounds"
+[[ -d "$bgdir" ]] && ln -sfn "$bgdir" "$cur/theme/backgrounds"
+
+first=$(find -L "$cur/theme/backgrounds/" -maxdepth 1 -type f \
+  \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | sort | head -n1)
+[[ -n "$first" ]] && ln -sfn "$first" "$cur/background"
+exit 0

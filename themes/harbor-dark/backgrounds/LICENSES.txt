@@ -1,0 +1,1 @@
+HBG*/BG* images: HANCORE-linux/omarchy-harbor*-theme, MIT License (see ../LICENSE).

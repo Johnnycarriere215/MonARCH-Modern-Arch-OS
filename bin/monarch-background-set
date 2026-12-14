@@ -47,7 +47,10 @@ write_conf() {
     printf '# live through it rather than restarting hyprpaper.\n\n'
     printf 'ipc = on\nsplash = false\n'
     if [[ -n "$image" ]]; then
-      printf '\npreload = %s\nwallpaper = , %s\n' "$image" "$image"
+      # hyprpaper >= 0.8 syntax: a wallpaper block, no preload. (The old
+      # `preload =` / `wallpaper = mon, path` lines are ignored by 0.8 and the
+      # desktop stays black: found on the first CachyOS boot, 2026-12-13.)
+      printf '\nwallpaper {\n    monitor =\n    path = %s\n    fit_mode = cover\n}\n' "$image"
     else
       printf '\n# No wallpaper set.\n'
     fi
@@ -70,13 +73,9 @@ apply_live() {
     return 0
   fi
 
-  hyprctl hyprpaper preload "$image" >/dev/null 2>&1 || {
-    warn "hyprpaper could not load that image — it will be tried again next login"
-    return 0
-  }
-  hyprctl hyprpaper wallpaper ",$image" >/dev/null 2>&1 || true
-  # Free every image except the one now on screen.
-  hyprctl hyprpaper unload unused >/dev/null 2>&1 || true
+  # hyprpaper 0.8 loads on demand: one call, no preload/unload.
+  hyprctl hyprpaper wallpaper ",$image" >/dev/null 2>&1 || \
+    warn "hyprpaper could not show that image — it will be tried again next login"
 }
 
 main() {

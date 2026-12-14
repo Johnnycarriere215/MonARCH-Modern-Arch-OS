@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+#DESC: Searchable keybinding list in the launcher (Super+K)
+# Type to filter by key, action or group: "screenshot", "ctrl", "workspace".
+# Every binding from schema/keybinds.toml, then the keys that work *inside*
+# MonARCH's tools (launcher, Alt+Tab, Snip, tray), which have no global bind.
+set -uo pipefail
+row() { printf '%-30s  %s  ·  %s\n' "$1" "$2" "$3"; }
+{
+  monarch keys list 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '
+    NR == 1 { next }
+    /^[^ ]/ { group = $0; next }
+    NF {
+      sub(/^  /, "")
+      key = substr($0, 1, 30); desc = substr($0, 31)
+      gsub(/ +$/, "", key)
+      printf "%-30s  %s  ·  %s\n", key, desc, group
+    }'
+  g="In the launcher (Super+Space)"
+  row "Enter"                 "Open the app"                                  "$g"
+  row "Delete"                "Uninstall the app (asks Are you sure first)"   "$g"
+  row "= 12*7"                "Calculator: start with ="                      "$g"
+  row "@ arch wiki"           "Web search: start with @ (typos never search)" "$g"
+  row ": text"                "Clipboard history: start with :"               "$g"
+  row "; "                    "Switch provider: start with ;"                 "$g"
+  row "Ctrl + E"              "Exact match on / off"                          "$g"
+  row "Ctrl + R"              "Repeat the last search"                        "$g"
+  row "F1 - F4"               "Open the first four results"                   "$g"
+  g="In the window switcher (Alt+Tab)"
+  row "Enter"                 "Switch to the window"                          "$g"
+  row "Ctrl + W"              "Close the window"                              "$g"
+  g="In MonARCH Snip (Super+Shift+S)"
+  row "R / W / F"             "Rectangle / Window / Full screen mode"         "$g"
+  row "D"                     "Delay: none, 3, 5, 10 seconds"                 "$g"
+  row "Enter"                 "Snip the whole screen (or start the delay)"    "$g"
+  row "Esc"                   "Cancel"                                        "$g"
+  g="In the bar"
+  row "Click the stop icon"   "Running apps: stop one, Force stop if stuck"   "$g"
+  row "Right-click tray icon" "Hide / show it behind the ... button"          "$g"
+  row "Click the date"        "Calendar"                                      "$g"
+  row "Click the MonARCH logo" "Bar control panel (widgets, layout)"                                  "$g"
+  g="In the emoji picker (Super+.)"
+  row "Enter"                 "Copy the emoji or symbol"                      "$g"
+
+  g="In the MonARCH menu (Super+Alt+Space)"
+  row "Up / Down"             "Move through the list"                         "$g"
+  row "Right / Enter"         "Open a section"                                "$g"
+  row "Left"                  "Back to the previous level"                    "$g"
+  row "Enter"                 "Run the highlighted item"                      "$g"
+  row "Type"                  "Filter the list"                               "$g"
+  row "Esc"                   "Close the menu"                                "$g"
+
+  g="In the volume pop-up (Super+Alt+A)"
+  row "Up / Right"            "Volume up 5%"                                  "$g"
+  row "Down / Left"           "Volume down 5%"                                "$g"
+  row "Shift + arrows"        "Volume up or down 1%"                          "$g"
+  row "M"                     "Mute / unmute"                                 "$g"
+  row "0 - 9"                 "Set volume to 0-90%"                           "$g"
+  row "Tab"                   "Switch between speakers and microphone"        "$g"
+  row "Esc / Enter"           "Close (it also closes itself after 4 s)"       "$g"
+
+  g="On the lock screen (Super+Escape)"
+  row "Enter"                 "Unlock with your password"                     "$g"
+  row "Esc"                   "Clear what you typed"                          "$g"
+
+  g="Screensaver (Super+Ctrl+S, or after 3 min idle)"
+  row "Any key / mouse"       "Wake up from the screensaver"                  "$g"
+  row "monarch-toggle screensaver" "Turn the idle screensaver off / on"      "$g"
+} | walker --dmenu --width 960 --maxheight 600 -p "Search keybindings" >/dev/null

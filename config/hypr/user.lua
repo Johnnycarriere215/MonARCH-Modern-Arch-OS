@@ -1,0 +1,2 @@
+-- Your own Hyprland Lua, loaded after everything MonARCH generates.
+-- MonARCH writes this file once and never touches it again.

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#DESC: fastfetch that fits the window: logo beside, above, or left out
+#
+# The MonARCH logo is 89 columns. Beside the info it needs ~150; in a tiled
+# half-screen terminal it would wrap every line and draw over the info.
+#   >= 150 columns  logo left of the info (normal)
+#   >=  90 columns  logo on top, info underneath
+#   >=  68 columns  the smaller MONARCH logo (67 columns) on top
+#   <   68 columns  info only
+# Any arguments go straight to fastfetch and turn the fitting off.
+(( $# )) && exec fastfetch "$@"
+cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 200)}
+logo=/usr/share/monarch/monarch-delta.ascii
+w=$(awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' "$logo" 2>/dev/null)
+w=${w:-89}
+if   (( cols >= w + 60 )); then exec fastfetch
+elif (( cols >= w + 1 ));  then exec fastfetch --logo-position top --logo-padding-top 1 --logo-padding-left 1
+elif (( cols >= 68 )) && [[ -f ${logo%/*}/monarch.ascii ]]; then
+  exec fastfetch --logo "${logo%/*}/monarch.ascii" --logo-type file --logo-position top --logo-padding-top 1 --logo-padding-left 1
+else                            exec fastfetch --logo none
+fi

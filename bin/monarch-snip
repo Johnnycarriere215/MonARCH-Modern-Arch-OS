@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+#DESC: MonARCH Snip: Snipping-Tool-style screenshots (Super+Shift+S)
+#
+#   monarch-snip                       open the snip overlay (rectangle mode)
+#   monarch-snip --mode window|screen  start in another mode
+#   monarch-snip --delay 5             wait, then freeze the screen and snip
+#
+# Every screen is frozen to a PNG first, so what you select is exactly what
+# you saw. The snip is saved to ~/Pictures/Screenshots, copied to the
+# clipboard, and announced with Edit (satty, themed) and Open folder buttons.
+set -uo pipefail
+_src=${BASH_SOURCE[0]}; while [[ -L "$_src" ]]; do _d=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src"); [[ "$_src" != /* ]] && _src="$_d/$_src"; done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+qml="$MONARCH_HOME/brand/snip/shell.qml"
+out_dir="$HOME/Pictures/Screenshots"
+notify() { notify-send -a "MonARCH Snip" "$@" 2>/dev/null || true; }
+
+finish() {   # --finish <dir> <output> <x> <y> <w> <h>   (logical, screen-relative)
+  local dir=$1 output=$2 x=$3 y=$4 w=$5 h=$6 scale file
+  scale=$(hyprctl monitors -j | jq -r --arg o "$output" '.[] | select(.name == $o) | .scale')
+  read -r X Y W H < <(awk -v s="${scale:-1}" -v x="$x" -v y="$y" -v w="$w" -v h="$h" \
+    'BEGIN { printf "%d %d %d %d\n", x*s+0.5, y*s+0.5, w*s+0.5, h*s+0.5 }')
+  mkdir -p "$out_dir"
+  file="$out_dir/MonARCH-Snip_$(date +%Y-%m-%d_%H-%M-%S).png"
+  magick "$dir/$output.png" -crop "${W}x${H}+${X}+${Y}" +repage "$file" || { notify "Snip failed" "Could not crop the capture."; rm -rf "$dir"; exit 1; }
+  rm -rf "$dir"
+  wl-copy --type image/png < "$file"
+  local act
+  act=$(notify-send -a "MonARCH Snip" -i "$file" -A edit="Edit" -A open="Open folder" \
+        "Snip copied to clipboard" "${W} × ${H} · saved to Pictures/Screenshots" 2>/dev/null)
+  case "$act" in
+    edit) satty --filename "$file" --output-filename "$file" --copy-command wl-copy --early-exit ;;
+    open) xdg-open "$out_dir" >/dev/null 2>&1 ;;
+  esac
+}
+
+if [[ "${1:-}" == --finish ]]; then shift; finish "$@"; exit $?; fi
+
+mode=rect delay=0
+while (( $# )); do
+  case "$1" in
+    --mode) mode=${2:-rect}; shift 2 ;;
+    --delay) delay=${2:-0}; shift 2 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) shift ;;
+  esac
+done
+pgrep -f "qs -p $qml" >/dev/null && exit 0          # already open
+(( delay > 0 )) && { notify -t $((delay * 1000)) "Snipping in $delay s"; sleep "$delay"; }
+
+dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/monarch-snip.XXXXXX")
+mons=$(hyprctl monitors -j)
+envs=()
+while read -r name scale; do
+  grim -o "$name" "$dir/$name.png" &
+  envs+=("MONARCH_SNIP_SCALE_${name//[^A-Za-z0-9]/_}=$scale")
+done < <(jq -r '.[] | "\(.name) \(.scale)"' <<<"$mons")
+# Windows on each monitor's visible workspace, front-most first (focus history).
+hyprctl clients -j | jq --argjson ws "$(jq '[.[].activeWorkspace.id]' <<<"$mons")" \
+  '[ .[] | select(.mapped and (.hidden|not) and (.workspace.id as $w | $ws | index($w)))
+     | {x: .at[0], y: .at[1], w: .size[0], h: .size[1], title: .title, cls: .class, f: .focusHistoryID} ]
+   | sort_by(.f)' > "$dir/windows.json"
+wait
+
+# Full screen after a delay needs no clicking: capture is the snip.
+if [[ "$mode" == screen && "$delay" -gt 0 ]]; then
+  name=$(jq -r '.[] | select(.focused) | .name' <<<"$mons")
+  read -r lw lh < <(jq -r --arg n "$name" '.[] | select(.name==$n) | "\(.width / .scale) \(.height / .scale)"' <<<"$mons")
+  finish "$dir" "$name" 0 0 "$lw" "$lh"; exit $?
+fi
+
+env "${envs[@]}" MONARCH_SNIP_DIR="$dir" MONARCH_SNIP_MODE="$mode" \
+    MONARCH_SNIP_ASSETS="$MONARCH_HOME/brand/snip" qs -p "$qml" >/dev/null 2>&1
+# Cancelled (Esc) leaves the dir behind; a finished snip already removed it.
+[[ -d "$dir" ]] && sleep 1 && [[ -d "$dir" ]] && ! pgrep -f "monarch-snip --finish $dir" >/dev/null && rm -rf "$dir"
+exit 0

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# greetd's default_session command (runs as the "greeter" user).
+# The graphical MonARCH greeter: Quickshell inside cage. If it does not come up
+# within 20 seconds, or crashes, this falls back to tuigreet so the machine can
+# always be logged into. Installed by monarch-brand-login; settings below are
+# filled in at install time.
+export MONARCH_GREETER_ASSETS=/etc/monarch/greeter
+export MONARCH_GREETER_USER="@USER@"
+export MONARCH_GREETER_CMD="@CMD@"
+export MONARCH_GREETER_HOST="@HOST@"
+export XDG_CACHE_HOME=/tmp/monarch-greeter-cache XDG_CONFIG_HOME=/tmp/monarch-greeter-config
+export QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export XCURSOR_THEME="@CURSOR@" XCURSOR_SIZE=32
+qml=$MONARCH_GREETER_ASSETS/shell.qml
+
+fallback() {
+  exec tuigreet --greeting 'MonARCH — Arch Linux, made yours.' --time --remember \
+    --remember-user-session --asterisks --cmd "$MONARCH_GREETER_CMD"
+}
+[[ -f /etc/monarch/greeter/disabled ]] && fallback
+command -v cage >/dev/null && command -v qs >/dev/null && [[ -f $qml ]] || fallback
+
+cage -s -- qs -p "$qml" &
+cpid=$!
+up=0
+for _ in $(seq 1 40); do
+  sleep 0.5
+  kill -0 "$cpid" 2>/dev/null || break
+  [[ $(qs -p "$qml" ipc --any-display call greeter ping 2>/dev/null) == pong ]] && { up=1; break; }
+done
+if (( up )); then
+  wait "$cpid" && exit 0     # greeter handed the session to greetd
+fi
+kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
+fallback

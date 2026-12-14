@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#DESC: Put a terminal program (TUI) in the launcher as if it were an app
+#
+#   monarch tui add <name> <command> [--icon <name|file>]
+#
+# Writes ~/.local/share/applications/monarch-tui-<slug>.desktop, which opens
+# the command in its own kitty window with its own window class, so Hyprland
+# and Alt-Tab treat it as a separate app. `monarch tui remove` undoes it.
+
+set -euo pipefail
+[[ $# -ge 2 ]] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+name=$1; cmd=$2; shift 2
+icon=utilities-terminal
+[[ "${1:-}" == "--icon" && -n "${2:-}" ]] && icon=$2
+
+slug=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')
+[[ -n "$slug" ]] || { echo "error: name has no letters or digits" >&2; exit 1; }
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$dir"
+file="$dir/monarch-tui-$slug.desktop"
+term=${MONARCH_TERMINAL:-kitty}
+
+cat >"$file" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$name
+Comment=Terminal app: $cmd
+Exec=$term --class TUI.$slug --title "$name" -e bash -lc $(printf '%q' "$cmd")
+Icon=$icon
+Terminal=false
+Categories=Utility;ConsoleOnly;
+X-MonARCH-TUI=true
+EOF
+command -v update-desktop-database >/dev/null && update-desktop-database -q "$dir" || true
+echo "added: $name  ($file)"

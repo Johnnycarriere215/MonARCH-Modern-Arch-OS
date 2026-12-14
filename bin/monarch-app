@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+#DESC: Launcher apps: list, launch, and delete (with an Are-you-sure dialog)
+"""
+monarch-app list                 JSON list of launchable apps (for the launcher)
+monarch-app launch <desktop>     start an app from its .desktop file
+monarch-app delete <desktop>     ask "Are you sure?", then uninstall
+monarch-app remove <desktop>     uninstall now (what the dialog's button runs)
+
+What "uninstall" means depends on where the app came from:
+  pacman package   pacman -Rns through a password window (polkit), refused for
+                   anything in MonARCH's packages/*.packages manifests
+  Flatpak          flatpak uninstall
+  your own entry   (web apps, ~/.local/share/applications) moved to the Trash
+"""
+import configparser, json, os, re, shutil, subprocess, sys
+from pathlib import Path
+
+HOME = Path.home()
+MONARCH_HOME = Path(os.environ.get("MONARCH_HOME") or Path(os.path.realpath(__file__)).parent.parent)
+DATA_DIRS = [Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")] + [
+    Path(p) for p in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if p]
+
+
+def notify(title, body="", icon=None):
+    cmd = ["notify-send", "-a", "MonARCH", title, body]
+    if icon:
+        cmd[1:1] = ["-i", icon]
+    subprocess.run(cmd, check=False)
+
+
+def read_desktop(path):
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    try:
+        cp.read(path, encoding="utf-8")
+        return dict(cp["Desktop Entry"])
+    except Exception:
+        return None
+
+
+def apps():
+    seen, out = set(), []
+    desk = (os.environ.get("XDG_CURRENT_DESKTOP") or "Hyprland").split(":")
+    for d in DATA_DIRS:
+        appdir = d / "applications"
+        if not appdir.is_dir():
+            continue
+        for f in sorted(appdir.rglob("*.desktop")):
+            did = str(f.relative_to(appdir)).replace("/", "-")
+            if did in seen:
+                continue
+            seen.add(did)          # first data dir wins, like every launcher
+            e = read_desktop(f)
+            if not e or e.get("Type", "Application") != "Application":
+                continue
+            if e.get("NoDisplay", "").lower() == "true" or e.get("Hidden", "").lower() == "true":
+                continue
+            only = [x for x in e.get("OnlyShowIn", "").split(";") if x]
+            nots = [x for x in e.get("NotShowIn", "").split(";") if x]
+            if (only and not set(only) & set(desk)) or set(nots) & set(desk):
+                continue
+            out.append({
+                "name": e.get("Name", did[:-8]),
+                "comment": e.get("Comment") or e.get("GenericName") or "",
+                "icon": e.get("Icon", "application-x-executable"),
+                "keywords": " ".join(filter(None, [e.get("Keywords", "").replace(";", " "),
+                                                  e.get("GenericName", ""), did[:-8]])),
+                "path": str(f),
+            })
+    out.sort(key=lambda a: a["name"].lower())
+    return out
+
+
+def origin(path):
+    """(kind, target, label) for the thing that provides this .desktop file."""
+    p = Path(path)
+    if "flatpak/exports" in str(p):
+        return "flatpak", p.name[:-8], "Flatpak app"
+    try:
+        p.resolve().relative_to(HOME)
+        return "user", str(p), "your own launcher entry"
+    except ValueError:
+        pass
+    r = subprocess.run(["pacman", "-Qoq", str(p.resolve())], capture_output=True, text=True)
+    if r.returncode == 0 and r.stdout.strip():
+        return "pacman", r.stdout.split()[0], "package"
+    return "unknown", str(p), "system file"
+
+
+def protected_packages():
+    names = set()
+    for m in (MONARCH_HOME / "packages").glob("*.packages"):
+        for line in m.read_text().splitlines():
+            line = line.split("#", 1)[0].strip()
+            if line:
+                names.update(line.split())
+    return names
+
+
+def launch(path):
+    # Each app in its own systemd scope (app-<name>-<pid>.scope), not inside the
+    # launcher service: restarting or crashing the launcher must not kill apps.
+    import shutil, re
+    cmd = ["gio", "launch", path]
+    if shutil.which("systemd-run"):
+        unit = "app-monarch-" + re.sub(r"[^A-Za-z0-9_.-]", "_", Path(path).stem) + "-" + str(os.getpid())
+        cmd = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=" + unit, "--"] + cmd
+    subprocess.Popen(cmd, start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def delete(path):
+    """Open the confirmation dialog; it calls `remove` only if you click Uninstall."""
+    e = read_desktop(path) or {}
+    name = e.get("Name", Path(path).stem)
+    kind, target, label = origin(path)
+    blocked = ""
+    if kind == "pacman" and target in protected_packages():
+        blocked = f"{target} is part of MonARCH itself, so it stays. Remove it from packages/base.packages first if you really mean it."
+    elif kind == "unknown":
+        blocked = "No package owns this app, so there is nothing safe to uninstall."
+    detail = {"pacman": f"Uninstalls the {target} package and anything only it needed.",
+              "flatpak": f"Uninstalls the Flatpak {target}.",
+              "user": "Moves this launcher entry to the Trash (you can restore it from there)."}.get(kind, "")
+    env = dict(os.environ, MONARCH_APP_PATH=path, MONARCH_APP_NAME=name,
+               MONARCH_APP_ICON=e.get("Icon", ""), MONARCH_APP_KIND=label,
+               MONARCH_APP_DETAIL=detail, MONARCH_APP_BLOCKED=blocked)
+    qml = MONARCH_HOME / "brand/app-remove/shell.qml"
+    subprocess.Popen(["qs", "-p", str(qml)], env=env, start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def remove(path):
+    e = read_desktop(path) or {}
+    name, icon = e.get("Name", Path(path).stem), e.get("Icon")
+    kind, target, _ = origin(path)
+    if kind == "pacman":
+        if target in protected_packages():
+            notify(f"{name} was not removed", f"{target} is part of MonARCH.", icon); return 1
+        r = subprocess.run(["pkexec", "pacman", "-Rns", "--noconfirm", target], capture_output=True, text=True)
+        if r.returncode == 0:
+            notify(f"{name} uninstalled", f"Removed {target}.", icon)
+        elif r.returncode in (126, 127):
+            notify(f"{name} was not removed", "The password window was cancelled.", icon)
+        else:
+            why = (r.stderr or r.stdout).strip().splitlines()
+            why = next((l for l in why if "error" in l.lower() or "breaks dependency" in l), why[-1] if why else "pacman failed")
+            notify(f"{name} was not removed", re.sub(r"^:: ", "", why), icon)
+        return r.returncode
+    if kind == "flatpak":
+        r = subprocess.run(["flatpak", "uninstall", "-y", target], capture_output=True, text=True)
+        notify(f"{name} uninstalled" if r.returncode == 0 else f"{name} was not removed",
+               target if r.returncode == 0 else r.stderr.strip()[-200:], icon)
+        return r.returncode
+    if kind == "user":
+        r = subprocess.run(["gio", "trash", path])
+        notify(f"{name} removed" if r.returncode == 0 else f"{name} was not removed",
+               "Launcher entry moved to the Trash." if r.returncode == 0 else "", icon)
+        return r.returncode
+    notify(f"{name} was not removed", "No package owns this app.", icon)
+    return 1
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == "list":
+        json.dump(apps(), sys.stdout); return 0
+    if len(argv) == 3 and argv[1] in ("launch", "delete", "remove", "origin"):
+        if not Path(argv[2]).is_file():
+            notify("App not found", argv[2]); return 1
+        if argv[1] == "origin":
+            print(*origin(argv[2]), sep="\t"); return 0
+        return {"launch": launch, "delete": delete, "remove": remove}[argv[1]](argv[2]) or 0
+    print(__doc__.strip()); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

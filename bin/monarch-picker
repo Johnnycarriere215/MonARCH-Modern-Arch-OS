@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#DESC: Open the visual theme or wallpaper picker (Rise bar), menu fallback
+#   monarch-picker theme       Super+Ctrl+Shift+Space
+#   monarch-picker wallpaper   Super+Ctrl+Space (this theme's wallpapers)
+set -uo pipefail
+what=${1:-theme}
+rise="$HOME/.config/quickshell/bar/shell.qml"
+if [[ -f "$rise" ]] && qs -p "$rise" ipc call picker "$what" 2>/dev/null; then exit 0; fi
+# No Rise bar running: the walker menus do the same job.
+case "$what" in
+  theme) exec monarch-menu style ;;
+  *)     exec monarch background pick ;;
+esac

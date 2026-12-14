@@ -15,6 +15,15 @@ Status values: `TODO` · `IN PROGRESS` · `PARTIAL` · `DONE` · `BLOCKED`
 
 **Do not push the human to test unprompted.** As of 2026-08-08 they were offered the VM build and chose *not yet*. The install machinery all exists (`/dev/kvm` works on their Mint box, qemu + virt-manager installed); the human drives when ready. The three routes: `docs/07-VM-TESTING.md` (VM), `docs/08-USB-INSTALL.md` (external drive, internal untouched), `docs/10-DUAL-BOOT.md` (beside Mint). The fastest loop is them starting it and pasting back the failing stage + `monarch doctor`. **The AI cannot do the visual/interactive acceptance itself** — no framebuffer, no keys at the greeter — only headless smoke-checks.
 
+**2026-12-12 — new upstream blocker: Hyprland 0.57 dropped `.conf`.** Every
+Hyprland config file MonARCH generates is now a silent no-op on 0.57+: the
+compositor reads `~/.config/hypr/hyprland.lua` only, ignores `hyprland.conf`
+without an error, and `hyprctl configerrors` stays empty. Evidence ran on the
+CachyOS machine, not guessed — see the session log entry for 2026-12-12.
+**Phase 3 as written cannot produce a MonARCH session until the Hyprland side
+of the config engine is ported to Lua.** hyprlock, hypridle, hyprpaper, mako,
+waybar, alacritty and walker are unaffected.
+
 **If asked to build more anyway:** everything sensible is built. T9 (GUI) is deliberately gated on a week of real use, and designing it blind is guesswork. Prefer fixing what a boot turns up over adding surface.
 
 ---
@@ -402,3 +411,72 @@ DATE | TASK | OUTCOME | NOTES FOR NEXT SESSION
 2026-08-08 | session upkeep | VM deferred | Explained what building+testing the VM entails; human chose 'not yet'. Nothing built or downloaded. Updated Current state so the next session does not re-push the test. Repo clean and pushed at this point.
 
 2026-12-12 | keys + lock-screen brand | done (unverified on Arch) | Human-requested changes: the launcher is now `SUPER, Space` (was the bare-Super tap, `bindr = SUPER, SUPER_L`) and close-window is `SUPER, W` (was `SUPER, Q`). Both are ordinary binds now — no `flags = "r"`, no `editable = false` — so the GUI can rebind the launcher without making it unreachable. Binding count is unchanged at 67 (the docs said 65; that was stale from T4 — `monarch keys check` reports 67, and docs/07 and the CachyOS prompt now say 67). Lock screen branded: config/hypr/hyprlock.conf gains a MonARCH wordmark label in $accent plus the tagline in $fg_faint above the clock; text only, because hyprlock's `image` with an SVG depends on a gdk-pixbuf loader that is not guaranteed to be present. brand/icon.svg added (geometry only, no font, so it cannot degrade to tofu). brand/README.md now carries a surface table: every place the brand appears, what sets it, and the two still missing (Limine boot menu, Plymouth), both Phase 4 because both are edited on a machine that must boot afterwards. Still unbooted: nothing here has been parsed by Hyprland or by hyprlock.
+
+2026-12-12 | CachyOS conversion, Phase 0–2 | BLOCKED on Hyprland 0.57 Lua config | Ran the pre-flight on the CachyOS EliteBook. Every Phase 0 row passed: ID=cachyos, ID_LIKE=arch, x86_64, btrfs root, UEFI, hyprland 0.57.2-4.1 (release pkg, not -git), paru present, greetd the only enabled display manager (no conflict for Phase 3b), Intel UHD 620, 917G free, network up, snapper config `root` + limine-snapper-sync enabled. Dotfiles backed up (hypr/alacritty/btop; no waybar/walker/mako existed yet). Stage 30 exercised end-to-end in a throwaway HOME (`/tmp/monarch-sandbox`, live instance unset so nothing reloaded): config deploy 18 files, theme render 8 files, 67 bindings, keys check clean, bar 12 modules, mode tiling, 6 migrations recorded — all exit 0. So the fatal stage is sound. THE BLOCKER: Hyprland 0.57 (released 2026-10-28) removed `.conf` support. Confirmed locally three ways: `Hyprland --verify-config -c <sandbox>/hyprland.conf` returns `hyprland.conf:2: unexpected symbol near '#'` (the file is parsed as Lua); a text config given to `-c` errors with `attempt to call a nil value (global 'general')`; and with only a hyprland.conf in HOME the binary logs `No config file found; attempting to generate` and writes hyprland.lua. The ArchWiki says an existing hyprland.conf is ignored without any error and `hyprctl configerrors` stays empty. Consequence: config/hypr/*.conf, the generated bindings.conf, hypr-colors.conf, mode.conf, mode-session.conf, themes/_templates/hyprland.conf and modes/*/hypr.conf all do nothing, stage 30's fatal-on-failure contract becomes a false pass, and a converted machine would come up in its old hyprland.lua (here: CachyOS Noctalia) or the auto-generated default — not MonARCH. Fixing it is a port of the Hyprland side of the config engine to Lua: `hl.config({...})` for the option blocks, `hl.bind(keys, hl.dsp.*)` for the keymap, `hl.on("hyprland.start", ...)` for autostart, and the palette has to become a Lua module because `$var` substitution lives in hyprlang. Hyprland's own `--verify-config` can check a .lua file offline (`config ok`), which is the only verification available without a session. Everything else still uses its own format: hyprlock 0.9.8 and hypridle 0.1.8 depend on hyprlang, hyprpaper likewise, so hyprlock.conf/hypridle.conf stay valid. Also learned: on a Lua config `hyprctl keyword` returns `unknown request` and changes nothing — runtime options change by editing the config, because Hyprland auto-reloads watched files on save. Root steps never ran in this session (no sudo password available to the agent), so the Phase 2a snapshot, bootstrap.sh, Phase 3b and the reboot are still outstanding.
+
+2026-12-12 | CachyOS conversion, Phases 2–3 + rice | INSTALLED, live session running MonARCH config; not yet rebooted | Snapshot 15 "pre-monarch-rice" taken first (in the Limine menu). bootstrap.sh ran to completion on the 4th try; fixes: (1) `sudo -v` fails under a NOPASSWD rule with verifypw=all and no TTY → bootstrap check_sudo and _common sudo_refresh try `sudo -n true` first; (2) pipewire-jack vs CachyOS jack2 conflict aborted stage 20 → resolved on the machine (jack2 replaced), not in the repo. THE 0.57 BLOCKER IS SOLVED without porting the generators: config/hypr/hyprland.lua + monarch-compat.lua replay the generated hyprlang tree through hl.* (sections, $vars, bind*, exec-once, monitor, env, workspace, windowrulev2, layerrule, bezier/animation, gestures→hl.gesture). `--verify-config` = config ok, 0 untranslated; live `hyprctl reload` clean, 87 binds. Renames found: misc.vfr→debug.vfr, misc.new_window_takes_over_fullscreen→misc.on_focus_under_fullscreen, dashes→underscores (tap_to_click), dwindle.pseudotile removed. Other bugs fixed: snapper ALLOW_USERS (monarch update always died), os-release ID_LIKE keeps the base distro ("cachyos arch") and /etc/default/limine TARGET_OS_NAME="CachyOS" (limine-snapper-sync stopped adding snapshots after branding), greetd uses start-hyprland when present, elephant.service started from autostart (graphical-session.target is never reached without uwsm), walker 2.x themes are dirs (themes/monarch/style.css). Added: bar chooser (settings `bar = "rise"|"waybar"`, bin/monarch-bar-start), monarch-menu (Super+Alt+Space), monarch-pkg-pick, monarch-tui-add/remove, kitty + Omarchy-compat theme templates, themes kanagawa/harbor-light/harbor-dark/vantablack, migration 1797137773. Not verified: login through tuigreet, hyprlock, hypridle, a cold boot.
+
+## 2026-12-13 — first real boot on CachyOS: fixes + boot/login branding
+
+Snapshot 68 before. Found on the first boot: greetd's bare PATH broke all
+~/.local/bin autostart (bar, menu); systemd-launched apps lacked the Wayland
+env (blurry XWayland); kitty 0.51 requests maximize. Fixed in hyprland.lua
+(PATH + XDG base dirs), autostart.conf (`dbus-update-activation-environment
+--systemd --all`, then restart elephant), windows.conf (`suppressevent
+maximize`), monarch.conf (`xwayland.force_zero_scaling`), chrome/chromium
+flag files. Migration 1797189193.
+
+Rise bar: Rise reads `$XDG_STATE_HOME` via Quickshell.env and gets
+"undefined" when unset, so it could never persist its layout; the XDG env fix
+covers that, and monarch-bar-start applies `rise_layout` (default v2) over IPC
+once Rise is ready. MonARCH wordmark: brand/wordmark.svg → bar-logo.png,
+installed by monarch-rise-brand (originals kept as bob2.png.orig).
+Quickshell swapped to omarchy/quickshell 0.3.2.r7 (built for Qt 6.12.1).
+
+monarch-menu: Omarchy-parity sections (Learn, Trigger, Share, About, install
+catalogues, web-app favourites, TUI catalogue, fonts, themes from git,
+power profile, default browser, terminal font, bar switcher).
+
+Branding (brand README Phase 4 rows): brand/plymouth (script theme, animated),
+brand/limine (wallpaper), monarch-brand-boot (Limine header only; refuses if
+the config hash is enrolled; --revert). brand/greeter: Quickshell greetd
+greeter in cage with a 20 s IPC watchdog falling back to tuigreet;
+monarch-brand-login (--text, --revert). Tested against a fake greetd socket,
+including through nested cage: wrong password → cancel, right → start_session
+start-hyprland, wrapper exits 0. Not yet seen on a real boot.
+
+## 2026-12-13 (pm) — hyprpaper 0.8, OSD, pickers, MonARCH theme, calmer motion
+
+hyprpaper 0.8 ignores preload / `wallpaper = mon,path` (black desktop at
+login): monarch-background-set writes the `wallpaper { monitor path fit_mode }`
+block and swaps live with one `hyprctl hyprpaper wallpaper`. Volume/brightness
+keys → swayosd-client, with a themes/_templates/swayosd.css. Rise pickers wired
+to MonARCH: ~/.config/omarchy/themes/* symlinks (monarch-omarchy-compat),
+omarchy-theme-set / omarchy-theme-bg-set shims, monarch-picker, keys
+Super+Ctrl+Shift+Space / Super+Ctrl+Space. brand/ascii2svg.py renders block art
+(shades too); bar logo = brand/bar-logo.ascii (Delta Corps Priest);
+monarch-rise-brand also patches Rise's isOccupied to "has a toplevel". New theme
+themes/monarch (wallpapers from brand/wallpapers/monarch-theme.sh). Animations:
+`smooth` curve, windows popin 92%, terminals keep slide via windows.conf rule.
+fastfetch logo → /usr/share/monarch/monarch-delta.ascii. Migration added.
+
+## 2026-12-13 — round 4
+- Bar logo regenerated from the real Delta Corps Priest font; compact 7-row cut at 2 px per half-row, pixel-exact.
+- Rise V2: clock centred on the pill (BarSlot patch in monarch-rise-brand).
+- Cursor 32. Nautilus + kitty defaults; dolphin/alacritty/chromium out of base.packages.
+- New: monarch-snip (Super+Shift+S), satty template, monarch-toggle (nightlight/idle/record/picker), notification dismiss binds.
+- Migration 1797192258.
+
+## 2026-12-13 — rounds 5–6
+- Windows-10-Big cursor build; monarch-fetch; walker without websearch; monarch-app (launcher Delete + confirm dialog); Super+K key search; bells off; monarch-running tray button; volume/brightness off bar.
+- scenes.py/sh wallpapers; themes ember/sakura/glacier/moss; ui.bar; dynamic menu theme list.
+- Emoji, file search, Alt+Tab switcher, DND, power profiles, OCR, battery warnings.
+
+## 2026-12-13 — Round 7
+- Super+K list includes in-app keys. Bloody boot splash (dripping logo, drops, heartbeat glow) + matching Limine menu, installed. New login screen continuing the splash, installed and tested with a fake greetd. Migration 1797195100. Awaiting reboot.
+- Round 7b: Quickshell lock screen with hyprlock fallback; Super+Alt+A volume pop-up. Migration 1797196600.
+- Round 7c: splash parse fix (was black), lock/idle fixes, all re-verified. Snapshot rice-round7c-fixes.
+- Round 8: live dripping blood (streams, beads, drops, pools) in splash, login and lock via shared BloodLogo; screensavers bleed / blood rain / tte (Super+Ctrl+S, 3 min idle, menu, monarch-toggle screensaver). hypridle restarted (was on its old config). Migration 1797197800. Snapshot rice-round8-done.
+- Round 9: hyprlock fallback restyled (12h, bleeding logo), Kanagawa accent red, bar probe + tray fixes, tte saver fullscreen, monarch-fetch mid-width logo. Migration 1797198900.
+- Round 10: GTK 3/4 apps take the theme colours (libadwaita CSS variables), GTK light/dark follows the theme, red Papirus folder icons (monarch-icons). Migration 1797199900.
+- Round 11: keyboard MonARCH menu (Left = back), elephant no longer kills launched apps, GNOME Keyring for GitHub Desktop, PC speaker off + silent sound theme. Migration 1797200900 (admin steps).

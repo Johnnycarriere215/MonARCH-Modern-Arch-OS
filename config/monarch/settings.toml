@@ -17,7 +17,11 @@ mode = "tiling"
 
 # The active theme. Names match directories under themes/.
 # Implemented in T3.
-theme = "midnight"
+# Bar: "waybar" or "rise". See bin/monarch-bar-start.
+bar = "rise"
+rise_layout = "v2"
+# rise_layout = "v2"   # Rise layout when bar = "rise": "v1" classic, "v2" compact
+theme = "monarch"
 
 # balanced | powersave | performance
 # Drives CPU governor and the animation budget. Implemented in T6.
