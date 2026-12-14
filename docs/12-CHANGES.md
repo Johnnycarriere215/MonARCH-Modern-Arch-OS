@@ -49,6 +49,7 @@ before the change, or `monarch snapshot restore <number>`.
 | **Launcher**: Delete on an app asks "Are you sure?" and uninstalls it (MonARCH's own packages are refused); typos never web-search (`@` still does) | `bin/monarch-app`, `config/elephant/menus/monarch-apps.lua`, `brand/app-remove/` |
 | **Super+K** searches every keybinding, including in-app keys; Super+/ shows them | `bin/monarch-keys-show` |
 | **Super+Alt+A** volume pop-up: arrows ±5 %, Shift ±1 %, M mute, 0-9 set, Tab speakers/mic | `brand/volume/`, `bin/monarch-volume` |
+| **Caps Lock** on, off or as a second Escape: MonARCH menu > Setup > Caps Lock, or `monarch-capslock off` | `bin/monarch-capslock`, `~/.config/hypr/keyboard.conf` |
 | **Super+Shift+S** MonARCH Snip: region, window or full screen, timer, edit in satty | `bin/monarch-snip`, `brand/snip/` |
 | Toggles: night light, keep awake, screen recording, colour picker, Do Not Disturb, power profile, OCR, emoji picker, file search, Alt+Tab window switcher | `bin/monarch-toggle`, `schema/keybinds.toml` |
 | Low-battery warnings at 20 %, 10 %, 5 % | `bin/monarch-battery-watch`, `config/systemd/user/monarch-battery.*` |
@@ -64,6 +65,8 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | System beeps and event sounds | PC-speaker driver loaded; GTK/GNOME sounds on | `/etc/modprobe.d/monarch-nobeep.conf`, silent sound theme `monarch-silent`, all sound switches off (kept off by `monarch-gtk-sync`) |
 | No bar / blurry apps after the first boot | `~/.local/bin` and Wayland variables missing from the session | `config/hypr/hyprland.lua` sets PATH and the session environment |
 | Black wallpaper at login | hyprpaper 0.8 changed its config format | `bin/monarch-background-set` writes the new block format |
+| **Closing the lid did nothing; battery drained** | Sleep had been switched off by hand (`systemctl mask sleep.target suspend.target …`) during the original CachyOS setup | Unmasked; lid = sleep (deep/S3), docked = stay on. Fresh installs never had the mask. If yours does: `sudo systemctl unmask sleep.target suspend.target` |
+| Screen never turned off when idle; wake command failed | `hyprctl dispatch dpms on/off` is old syntax that Hyprland 0.57 rejects | `hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'` in `config/hypr/hypridle.conf` |
 | Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
 
 ## Migrations
@@ -81,3 +84,4 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797198900` | 9: hyprlock fallback, kanagawa red, bar fixes |
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
+| `1797201900` | 12: Caps Lock setting, screen-off/on fix |

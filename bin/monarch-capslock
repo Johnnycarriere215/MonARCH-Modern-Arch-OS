@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+#DESC: Caps Lock on, off, or as an extra Escape (saved in settings.toml)
+#
+#   monarch-capslock            show the current setting
+#   monarch-capslock off        Caps Lock does nothing
+#   monarch-capslock on         normal Caps Lock
+#   monarch-capslock escape     Caps Lock is a second Escape key
+#   monarch-capslock toggle     off <-> on
+#
+# Writes ~/.config/hypr/keyboard.conf (sourced after input.conf, so it wins),
+# remembers the choice as caps_lock in ~/.config/monarch/settings.toml, and
+# reloads Hyprland. If Caps Lock was ON when you turn it off, it is switched
+# off first, so you are not left stuck in capitals.
+set -euo pipefail
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+settings=$cfg/monarch/settings.toml
+kb=$cfg/hypr/keyboard.conf
+
+current() { sed -n 's/^[[:space:]]*caps_lock[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' "$settings" 2>/dev/null | head -1; }
+cur=$(current); cur=${cur:-on}
+want=${1:-}
+case $want in
+  "")     echo "Caps Lock: $cur"; exit 0 ;;
+  toggle) [[ $cur == on ]] && want=off || want=on ;;
+  on|off|escape) ;;
+  *) echo "usage: monarch-capslock [on|off|escape|toggle]" >&2; exit 2 ;;
+esac
+
+# If capitals are locked right now, unlock before the key stops working.
+if [[ $want != on ]] && grep -q 1 /sys/class/leds/input*::capslock/brightness 2>/dev/null; then
+  command -v wtype >/dev/null && wtype -k Caps_Lock 2>/dev/null || true
+fi
+
+case $want in
+  off)    opt="caps:none" ;;
+  escape) opt="caps:escape" ;;
+  on)     opt="" ;;
+esac
+mkdir -p "$(dirname "$kb")"
+cat > "$kb" <<CONF
+# MonARCH — Caps Lock ($want). Written by monarch-capslock; change it with
+# MonARCH menu > Setup > Caps Lock, or: monarch-capslock on|off|escape
+input {
+  kb_options = $opt
+}
+CONF
+
+mkdir -p "$(dirname "$settings")"; touch "$settings"
+if grep -qE '^[[:space:]]*caps_lock[[:space:]]*=' "$settings"; then
+  sed -i "s/^[[:space:]]*caps_lock[[:space:]]*=.*/caps_lock = \"$want\"   # on | off | escape (monarch-capslock)/" "$settings"
+else
+  awk -v line="caps_lock = \"$want\"   # on | off | escape (monarch-capslock)" \
+    'BEGIN{done=0} /^\[/ && !done {print line; print ""; done=1} {print} END{if(!done) print line}' "$settings" > "$settings.tmp" \
+    && mv "$settings.tmp" "$settings"
+fi
+
+[[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && hyprctl reload >/dev/null 2>&1 || true
+command -v notify-send >/dev/null && [[ -n ${WAYLAND_DISPLAY:-} ]] && \
+  notify-send -a MonARCH "Caps Lock: $want" "$( [[ $want == off ]] && echo 'The key does nothing now.' || { [[ $want == escape ]] && echo 'The key is a second Escape.' || echo 'Normal Caps Lock.'; } )" 2>/dev/null || true
+echo "Caps Lock: $want"

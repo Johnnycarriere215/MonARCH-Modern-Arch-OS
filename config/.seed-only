@@ -43,3 +43,6 @@ hypr/bindings.conf
 # updates precisely because your apps are not mixed into it.
 hypr/autostart-user.conf
 hypr/user.lua
+
+# Written by monarch-capslock (MonARCH menu > Setup > Caps Lock).
+hypr/keyboard.conf

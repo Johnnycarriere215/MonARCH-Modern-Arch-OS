@@ -241,7 +241,7 @@ menu_style() {
 
 menu_setup() {
   local hypr="$HOME/.config/hypr"
-  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰖲  Window look (gaps, borders)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar settings" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
+  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖲  Window look (gaps, borders)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar settings" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
     Power*)
       local pp; pp=$(powerprofilesctl list 2>/dev/null | grep -oE '^[ *]+[a-z-]+:' | tr -d ' *:' | walker --dmenu --theme monarch -p "Power profile (now: $(powerprofilesctl get 2>/dev/null))…" -H -N --width 380 2>/dev/null)
       [[ -n "$pp" ]] && powerprofilesctl set "$pp" && notify "Power profile" "$pp" ;;
@@ -253,6 +253,9 @@ menu_setup() {
     Bluetooth*) if command -v blueman-manager >/dev/null; then blueman-manager & else present "Bluetooth" bluetoothctl; fi ;;
     Wi-Fi*)     "$TERM_CMD" --class "$FLOAT_CLASS" -e nmtui & ;;
     Audio*)     if command -v pavucontrol >/dev/null; then pavucontrol & else present "Audio" wpctl status; fi ;;
+    Caps*)
+      local c; c=$(pick "Caps Lock (now: $(monarch-capslock | sed 's/^Caps Lock: //'))" "󰅖  Off (the key does nothing)" "󰌑  Escape (a second Esc key)" "󰘲  On (normal Caps Lock)" | strip)
+      case $c in Off*) monarch-capslock off ;; Escape*) monarch-capslock escape ;; On*) monarch-capslock on ;; esac >/dev/null ;;
     Keyboard*)  present "Input — saved on quit, applies on save" "\${EDITOR:-nano} $hypr/input.conf" ;;
     Window*)    present "Look and feel — applies on save" "\${EDITOR:-nano} $hypr/looknfeel.conf" ;;
     Startup*)
