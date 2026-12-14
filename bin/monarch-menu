@@ -323,7 +323,7 @@ menu_trigger() {
     "Stop a running"*) setsid monarch-running >/dev/null 2>&1 & ;;
     Clipboard*)      walker -m clipboard & ;;
     "Keep awake"*)   pkill -x hypridle; notify "Keep awake" "The screen will not lock or sleep on its own." ;;
-    "Allow auto"*)   setsid hypridle >/dev/null 2>&1 & notify "Auto-lock is back on" ;;
+    "Allow auto"*)   hyprctl dispatch 'hl.dsp.exec_cmd("hypridle")' >/dev/null 2>&1; notify "Auto-lock is back on" ;;
     Toggle*)         hyprctl dispatch 'hl.dsp.window.float({action = "toggle"})' >/dev/null 2>&1 ;;
   esac
 }

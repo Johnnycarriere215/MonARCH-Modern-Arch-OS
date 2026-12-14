@@ -31,7 +31,9 @@ case "${1:-}" in
     else touch "$f"; notify "󰔎  Screensaver off" "The screen just dims and locks as before"; fi ;;
   idle)
     if pgrep -x hypridle >/dev/null; then pkill -x hypridle; notify "󰅶  Keep awake on" "No screen lock or suspend until toggled back"
-    else setsid hypridle >/dev/null 2>&1 & notify "󰾪  Keep awake off" "Lock at 10 min, suspend at 30 min"; fi ;;
+    # Started by Hyprland so it is in the login session: "lock this session"
+    # from outside it locks nothing.
+    else hyprctl dispatch 'hl.dsp.exec_cmd("hypridle")' >/dev/null 2>&1; notify "󰾪  Keep awake off" "Lock at 10 min, suspend at 30 min"; fi ;;
   record)
     if pgrep -f '^gpu-screen-recorder' >/dev/null; then
       pkill -INT -f '^gpu-screen-recorder'; notify "󰻃  Recording saved" "~/Videos/Recordings"
