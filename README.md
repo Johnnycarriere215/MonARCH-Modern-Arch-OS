@@ -200,8 +200,9 @@ at the top of that file.
   screen and the lock screen; drops fall and a tide rises.
 - **Screensavers**: bleed, blood rain, and terminal text effects, random by
   default. Pick one or turn them off in MonARCH menu > Screensaver.
-- **12 themes**: monarch (default), kanagawa, ember, sakura, glacier, moss,
-  midnight, vantablack, harbor, harbor-dark, harbor-light, parchment. One
+- **13 themes**: monarch (default), monarch-ash (semi-light), kanagawa, ember,
+  sakura, glacier, moss, midnight, vantablack, harbor, harbor-dark,
+  harbor-light, parchment. One
   command restyles Hyprland, the bar, terminal, launcher, lock screen,
   notifications, GTK/Qt apps and the folder icons, light or dark.
 - **Windows-size cursor** (Windows-10 style, 32 px), 12-hour clock.

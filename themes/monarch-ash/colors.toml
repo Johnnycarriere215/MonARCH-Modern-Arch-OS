@@ -1,0 +1,51 @@
+# monarch-ash — MonARCH, semi-light
+#
+# Not paper-white: warm ash grey, a few steps darker than parchment, so the
+# screen is light without glaring in a dim room. Crimson and crown gold from
+# the dark MonARCH theme, pulled darker so they keep their contrast on a
+# light background. Terminal colours are dark for the same reason.
+#
+# Fields and filters: schema/theme.toml.
+
+[meta]
+name = "monarch-ash"
+author = "MonARCH (MIT)"
+light = true
+description = "MonARCH, semi-light: warm ash grey, crimson and crown gold."
+
+vscode_ui = "vs"
+
+[ui]
+bg       = "#d9d3cc"
+bg_alt   = "#cdc6be"
+surface  = "#c2bab1"
+overlay  = "#aca298"
+
+fg       = "#221b20"
+fg_dim   = "#4d4248"
+fg_faint = "#776b70"
+
+accent     = "#a3212f"
+accent_alt = "#77530f"
+
+selection_bg = "#e2b3b7"
+selection_fg = "#221b20"
+
+[term]
+black   = "#221b20"
+red     = "#a3212f"
+green   = "#36612a"
+yellow  = "#77530f"
+blue    = "#2f4f8f"
+magenta = "#7a345a"
+cyan    = "#1d5e61"
+white   = "#c2bab1"
+
+bright_black   = "#776b70"
+bright_red     = "#c23340"
+bright_green   = "#55863f"
+bright_yellow  = "#a0741c"
+bright_blue    = "#4569b0"
+bright_magenta = "#9a4a76"
+bright_cyan    = "#2f8589"
+bright_white   = "#ece7e1"

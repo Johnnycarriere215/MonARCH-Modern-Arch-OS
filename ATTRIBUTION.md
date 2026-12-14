@@ -52,3 +52,7 @@ Full license texts ship with their respective packages.
 ## MonARCH
 
 MonARCH itself is MIT licensed. See `LICENSE`.
+
+The scenic wallpapers (moon, aurora, dust, dunes, minimal, mist, wings,
+contour, petals) are drawn by `brand/wallpapers/scenes.py` from each theme's
+colours, so they are MonARCH's own and MIT as well.

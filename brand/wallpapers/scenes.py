@@ -5,6 +5,8 @@
 
 Scenes: moon (moon over layered ridges), aurora (ribbons over stars),
 dust (bokeh drift), dunes (soft layered waves), minimal (diagonal light).
+For light themes: mist (hills in fog, low sun), wings (a faint monarch
+butterfly), contour (topographic lines), petals (drifting petals).
 Rendered by rsvg-convert at 3840x2160; used by brand/wallpapers/*.sh.
 """
 import argparse, math, random
@@ -137,9 +139,107 @@ def minimal(o, rng):
     return "".join(s) + "</svg>"
 
 
+# ── Scenes drawn for light themes (monarch-ash) ─────────────────────────────
+
+def mist(o, rng):
+    """Pale hills fading into fog, a low crimson sun."""
+    d = f'''<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{mix(o.bg, "#ffffff", .35)}"/>
+      <stop offset=".7" stop-color="{o.bg}"/><stop offset="1" stop-color="{o.bg2}"/></linearGradient>
+    <radialGradient id="sun"><stop offset="0" stop-color="{o.accent}" stop-opacity=".9"/>
+      <stop offset=".55" stop-color="{o.accent}" stop-opacity=".75"/><stop offset="1" stop-color="{o.accent}" stop-opacity="0"/></radialGradient>
+    <filter id="fog" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation="40"/></filter>'''
+    s = [head(d), f'<rect width="{W}" height="{H}" fill="url(#sky)"/>',
+         f'<circle cx="{W * .30:.0f}" cy="{H * .40:.0f}" r="240" fill="url(#sun)"/>']
+    layers = 7
+    for i in range(layers):
+        t = i / (layers - 1)
+        col = mix(mix(o.bg, "#ffffff", .25), mix(o.fg, o.accent, .25), .10 + .55 * t ** 1.4)
+        base = H * (.52 + .065 * i)
+        s.append(f'<path d="{ridge(rng, base, 260 - 25 * i, 1.0)}" fill="{col}"/>')
+        s.append(f'<rect y="{base - 10:.0f}" width="{W}" height="150" fill="{mix(o.bg, "#ffffff", .4)}" opacity=".55" filter="url(#fog)"/>')
+    return "".join(s) + "</svg>"
+
+
+def wings(o, rng):
+    """A monarch butterfly drawn large and faint: two wing pairs, veins, edge dots."""
+    d = f'''<radialGradient id="bg" cx=".5" cy=".45" r=".8"><stop offset="0" stop-color="{mix(o.bg, "#ffffff", .30)}"/>
+      <stop offset="1" stop-color="{o.bg2}"/></radialGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{o.accent}" stop-opacity=".26"/>
+      <stop offset="1" stop-color="{o.accent2}" stop-opacity=".18"/></linearGradient>'''
+    s = [head(d), f'<rect width="{W}" height="{H}" fill="url(#bg)"/>']
+    cx, cy, k = W * .62, H * .50, 1.0
+    vein = mix(o.fg, o.accent, .35)
+    for side in (1, -1):
+        g = f'<g transform="translate({cx:.0f},{cy:.0f}) scale({side * k},{k})">'
+        fore = "M0,-40 C220,-520 760,-760 1120,-640 C1220,-420 1000,-120 640,-20 C380,40 120,30 0,10 Z"
+        hind = "M0,20 C200,60 620,120 820,340 C860,600 560,760 300,700 C120,640 30,380 0,60 Z"
+        g += f'<path d="{fore}" fill="url(#wing)" stroke="{vein}" stroke-opacity=".55" stroke-width="10"/>'
+        g += f'<path d="{hind}" fill="url(#wing)" stroke="{vein}" stroke-opacity=".55" stroke-width="10"/>'
+        for a, b in ((("0,-20"), "C300,-260 700,-520 1080,-600"), ("0,-10", "C320,-180 700,-300 980,-330"),
+                     ("0,0", "C320,-90 560,-80 760,-90"), ("0,40", "C220,200 520,380 760,420"), ("0,50", "C160,260 300,520 380,660")):
+            g += f'<path d="M{a} {b}" fill="none" stroke="{vein}" stroke-opacity=".35" stroke-width="6"/>'
+        for j in range(18):   # white edge dots, like the real wing
+            u = j / 17
+            x, y = 1120 - 900 * u * .4 + 0, -640 + 620 * u
+            s_ = rng.uniform(9, 16)
+            g += f'<circle cx="{1080 - 520 * u * u:.0f}" cy="{-600 + 560 * u:.0f}" r="{s_:.0f}" fill="{mix(o.bg, "#ffffff", .7)}" opacity=".8"/>'
+        s.append(g + "</g>")
+    s.append(f'<ellipse cx="{cx:.0f}" cy="{cy + 40:.0f}" rx="26" ry="360" fill="{mix(o.fg, o.accent, .2)}" opacity=".55"/>')
+    return "".join(s) + "</svg>"
+
+
+def contour(o, rng):
+    """Topographic map lines around two summits."""
+    s = [head(), f'<rect width="{W}" height="{H}" fill="{mix(o.bg, "#ffffff", .12)}"/>']
+    peaks = [(W * .34, H * .60, 1.0)]
+    for (px, py, sc) in peaks:
+        ph = [rng.uniform(0, 6.28) for _ in range(4)]
+        for r in range(1, 40):
+            R = r * 62 * sc
+            pts = []
+            for i in range(181):
+                a = 6.2832 * i / 180
+                w = 1 + .18 * math.sin(3 * a + ph[0]) + .10 * math.sin(5 * a + ph[1] + r * .08) + .06 * math.sin(9 * a + ph[2])
+                pts.append(f"{px + R * w * 1.35 * math.cos(a):.0f},{py + R * w * math.sin(a):.0f}")
+            major = r % 5 == 0
+            col = o.accent if major else mix(o.fg, o.bg, .55)
+            s.append(f'<path d="M{" L".join(pts)} Z" fill="none" stroke="{col}" '
+                     f'stroke-opacity="{.55 if major else .28}" stroke-width="{4.5 if major else 2.5}"/>')
+    s.append(f'<circle cx="{peaks[0][0]:.0f}" cy="{peaks[0][1]:.0f}" r="14" fill="{o.accent}"/>')
+    return "".join(s) + "</svg>"
+
+
+def petals(o, rng):
+    """Crimson and gold petals drifting across ash, near ones soft."""
+    d = f'''<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{mix(o.bg, "#ffffff", .30)}"/>
+      <stop offset="1" stop-color="{o.bg2}"/></linearGradient>
+    <filter id="near" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="mid" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>'''
+    s = [head(d), f'<rect width="{W}" height="{H}" fill="url(#bg)"/>']
+    for f, n, size, op in (("", 55, (34, 56), (.45, .75)), ("mid", 28, (70, 110), (.40, .65)), ("near", 9, (170, 250), (.25, .40))):
+        for _ in range(n):
+            t = rng.random()
+            x = W * t + rng.gauss(0, 420)
+            y = H * (.15 + .75 * t) + rng.gauss(0, 300)
+            r = rng.uniform(*size)
+            col = o.accent if rng.random() < .7 else o.accent2
+            ang = rng.uniform(0, 360)
+            # a teardrop petal: round end, pointed tip, a slight curl
+            petal = (f"M0,{-r:.0f} C{r * .55:.0f},{-r * .7:.0f} {r * .62:.0f},{r * .25:.0f} {r * .08:.0f},{r:.0f} "
+                     f"C{-r * .1:.0f},{r * .55:.0f} {-r * .5:.0f},{r * .15:.0f} {-r * .42:.0f},{-r * .35:.0f} "
+                     f"C{-r * .36:.0f},{-r * .7:.0f} {-r * .2:.0f},{-r * .95:.0f} 0,{-r:.0f} Z")
+            flt = f' filter="url(#{f})"' if f else ""
+            s.append(f'<path d="{petal}" transform="translate({x:.0f},{y:.0f}) rotate({ang:.0f})" '
+                     f'fill="{col}" opacity="{rng.uniform(*op):.2f}"{flt}/>')
+            if not f:   # a midrib on the sharp ones
+                s.append(f'<path d="M0,{-r * .8:.0f} Q{r * .12:.0f},0 {r * .06:.0f},{r * .85:.0f}" transform="translate({x:.0f},{y:.0f}) rotate({ang:.0f})" '
+                         f'fill="none" stroke="{mix(col, "#ffffff", .35)}" stroke-opacity=".5" stroke-width="2"/>')
+    return "".join(s) + "</svg>"
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("scene", choices=["moon", "aurora", "dust", "dunes", "minimal"])
+    ap.add_argument("scene", choices=["moon", "aurora", "dust", "dunes", "minimal", "mist", "wings", "contour", "petals"])
     ap.add_argument("out")
     for k in ("bg", "bg2", "accent", "accent2"):
         ap.add_argument("--" + k, required=True)

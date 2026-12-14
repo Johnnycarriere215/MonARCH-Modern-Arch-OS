@@ -82,6 +82,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | Move or remove bar widgets | MonARCH menu → Setup → **Bar widgets**: Rise's panel, click a widget to turn it on/off, **Edit slots** then drag widgets to move them, Esc when done | **Default layout** in the same panel |
 | Games keep running on another workspace | Hyprland keeps a fullscreen game on its workspace; switch away with `Super+1-9` and back | — |
 | Game sound mutes when you leave it | `monarch-gamemute` (started at login) mutes a game's sound streams while none of its windows is on a shown workspace, and unmutes on return. Games = `steam_app_*`, `gamescope`, or a regex in `games = "..."` in `~/.config/monarch/settings.toml`. It never unmutes something you muted yourself | `monarch-gamemute --off`, and remove its line from `config/hypr/autostart.conf` |
+| Semi-light theme | **monarch-ash**: warm ash grey (not white), MonARCH crimson and gold darkened to stay readable (all text 4.5:1 or better). Six wallpapers drawn for it: misty hills, a monarch butterfly, drifting petals, dunes, topographic lines, minimal. MonARCH menu → Style → Theme, or `monarch theme apply monarch-ash` | `monarch theme apply monarch` |
 
 ## Migrations
 
@@ -99,4 +100,4 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
-| `1797202900` | 13: faster launcher, screen zoom, performance mode, bar widgets, game mute |
+| `1797202900` | 13: faster launcher, screen zoom, performance mode, bar widgets, game mute (the monarch-ash theme needs no migration) |
