@@ -51,7 +51,7 @@ before the change, or `monarch snapshot restore <number>`.
 | **Super+Alt+A** volume pop-up: arrows ±5 %, Shift ±1 %, M mute, 0-9 set, Tab speakers/mic | `brand/volume/`, `bin/monarch-volume` |
 | **Caps Lock** on, off or as a second Escape: MonARCH menu > Setup > Caps Lock, or `monarch-capslock off` | `bin/monarch-capslock`, `~/.config/hypr/keyboard.conf` |
 | **Super+Shift+S** MonARCH Snip: region, window or full screen, timer, edit in satty | `bin/monarch-snip`, `brand/snip/` |
-| Toggles: night light, keep awake, screen recording, colour picker, Do Not Disturb, power profile, OCR, emoji picker, file search, Alt+Tab window switcher | `bin/monarch-toggle`, `schema/keybinds.toml` |
+| Toggles: keep awake, screen recording, colour picker, Do Not Disturb, power profile, OCR, emoji picker, file search, Alt+Tab window switcher | `bin/monarch-toggle`, `schema/keybinds.toml` |
 | Low-battery warnings at 20 %, 10 %, 5 % | `bin/monarch-battery-watch`, `config/systemd/user/monarch-battery.*` |
 
 All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
@@ -69,6 +69,9 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | Screen never turned off when idle; wake command failed | `hyprctl dispatch dpms on/off` is old syntax that Hyprland 0.57 rejects | `hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'` in `config/hypr/hypridle.conf` |
 | "You are using 1 deprecated config option" banner at every login | The dropdown terminal used the `on-created-empty` workspace rule, deprecated in Hyprland 0.57 | A Lua `workspace.created` handler in `config/hypr/hyprland.lua` starts it instead |
 | Wallpaper picker showed the previous theme's wallpapers after a theme switch | The picker's folder link was repointed only at the end of the ~4 s switch, and the picker cached the old list | `monarch-theme-apply` repoints it first and clears the cache; Rise re-scans when the theme changes (`monarch-rise-brand`) |
+| Night light removed | Not wanted: the Trigger menu entry, `monarch-toggle nightlight`, Super+Ctrl+N and the `hyprsunset` package are gone | `sudo pacman -S hyprsunset`, then `hyprsunset -t 4000` |
+| **Opening the lid showed a black screen for a while; battery drained while closed** | logind waits only 5 s for the lock screen before sleeping, and the lock could take longer, so the laptop slept unlocked. USB, Thunderbolt and the network card could wake it in a bag | `monarch-sleep-setup` (installer stage 47, migration `1797204900`): 10 s wait for the lock, deep sleep, only the lid and power button wake it. `monarch-sleep-log` shows battery used per sleep and what woke it. Undo: delete `/etc/systemd/logind.conf.d/monarch-lid.conf` and `/etc/udev/rules.d/90-monarch-wakeup.rules` |
+| No menu entry for the window style | Tiling / windows / performance were only on Super+Shift+D or `monarch mode set` | MonARCH menu → Setup → **Window style** |
 | Idle lock used the old lock | hypridle kept its old config until restarted | migrations restart it |
 
 ## Speed, zoom, games (round 13)
@@ -101,5 +104,6 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
+| `1797204900` | 14: lid and sleep (asks for your password), night light removed, Window style menu |
 | `1797203900` | 13b: wallpaper picker follows theme switches |
 | `1797202900` | 13: faster launcher, screen zoom, performance mode, bar widgets, game mute (the monarch-ash theme needs no migration) |

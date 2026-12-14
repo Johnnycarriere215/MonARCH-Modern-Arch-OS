@@ -916,14 +916,6 @@ label = "Move window to workspace 10"
 # ═══════════════════════════════════════════════════════════════════ toggles ══
 
 [[bind]]
-id = "toggle-nightlight"
-keys = "SUPER CTRL, N"
-dispatcher = "exec"
-action = "monarch-toggle nightlight"
-group = "Toggles"
-label = "Night light on / off"
-
-[[bind]]
 id = "toggle-idle"
 keys = "SUPER CTRL, I"
 dispatcher = "exec"

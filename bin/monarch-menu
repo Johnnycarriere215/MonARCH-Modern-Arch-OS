@@ -241,7 +241,7 @@ menu_style() {
 
 menu_setup() {
   local hypr="$HOME/.config/hypr"
-  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰍉  Screen zoom: $(monarch-zoom 2>/dev/null | sed -E 's/^Zoom: ([0-9]+%).*/\1/')" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖲  Window look (gaps, borders)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar widgets (move, add, remove)" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
+  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰍉  Screen zoom: $(monarch-zoom 2>/dev/null | sed -E 's/^Zoom: ([0-9]+%).*/\1/')" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖯  Window style: $(monarch-mode-current 2>/dev/null)" "󰖲  Window look (gaps, borders)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar widgets (move, add, remove)" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
     Power*)
       local pp; pp=$(powerprofilesctl list 2>/dev/null | grep -oE '^[ *]+[a-z-]+:' | tr -d ' *:' | walker --dmenu --theme monarch -p "Power profile (now: $(powerprofilesctl get 2>/dev/null))…" -H -N --width 380 2>/dev/null)
       [[ -n "$pp" ]] && powerprofilesctl set "$pp" && notify "Power profile" "$pp" ;;
@@ -258,6 +258,14 @@ menu_setup() {
       local -a zs=(); for p in $(monarch-zoom --list); do [[ $p == "$cur" ]] && zs+=("󰄬  $p%  (now)") || zs+=("󰍉  $p%"); done
       z=$(pick "Screen zoom (every app, Chrome too)" "${zs[@]}" | strip | grep -oE '^[0-9]+')
       [[ -n $z && $z != "$cur" ]] && monarch-zoom "$z" >/dev/null ;;
+    "Window style"*)
+      local m; m=$(pick "Window style (now: $(monarch-mode-current))" \
+        "󰕰  Tiling (windows fill the screen side by side, keyboard first)" \
+        "󰖯  Windows (title bars, close buttons, floating windows)" \
+        "󰓅  Performance (tiling with effects off, lightest)" | strip | awk '{print tolower($1)}')
+      [[ -n $m && $m != "$(monarch-mode-current)" ]] || return 0
+      if monarch-mode-set "$m" >/dev/null 2>&1; then notify "Window style: $m" "Change it back in Setup → Window style."
+      else notify "Window style" "Could not switch to $m. Windows style needs the hyprbars plugin: run 'monarch mode set $m' in a terminal to see why."; fi ;;
     Caps*)
       local c; c=$(pick "Caps Lock (now: $(monarch-capslock | sed 's/^Caps Lock: //'))" "󰅖  Off (the key does nothing)" "󰌑  Escape (a second Esc key)" "󰘲  On (normal Caps Lock)" | strip)
       case $c in Off*) monarch-capslock off ;; Escape*) monarch-capslock escape ;; On*) monarch-capslock on ;; esac >/dev/null ;;
@@ -293,10 +301,9 @@ menu_trigger() {
   local shots="$HOME/Pictures/Screenshots" vids="$HOME/Videos/Recordings"
   mkdir -p "$shots" "$vids"
   local rec="󰑋  Screen record (region)"; pgrep -x gpu-screen-recorder >/dev/null && rec="󰓛  Stop recording"
-  local night="󰖔  Night light on"; pgrep -x hyprsunset >/dev/null && night="󰖨  Night light off"
   local idle="󰒲  Keep awake (stop auto-lock)"; pgrep -x hypridle >/dev/null || idle="󰒳  Allow auto-lock again"
   local perf="󰓅  Performance mode on"; [[ $(monarch-mode-current 2>/dev/null) == performance ]] && perf="󰾆  Performance mode off"
-  case $(pick "Trigger" "󰩭  Snip (Super+Shift+S)" "󰹑  Screenshot (region)" "󰍹  Screenshot (full screen)" "$rec" "󰈊  Color picker" "󰅌  Clipboard history" "$night" "$idle" "󰊄  Copy text from screen (OCR)" "󰞅  Emoji picker" "󰂛  Do Not Disturb on / off" "$perf" "󰾅  Power profile: next" "󰍉  Find a file" "󰖯  Switch window" "󰒲  Stop a running app" "󰖲  Toggle floating window" | strip) in
+  case $(pick "Trigger" "󰩭  Snip (Super+Shift+S)" "󰹑  Screenshot (region)" "󰍹  Screenshot (full screen)" "$rec" "󰈊  Color picker" "󰅌  Clipboard history" "$idle" "󰊄  Copy text from screen (OCR)" "󰞅  Emoji picker" "󰂛  Do Not Disturb on / off" "$perf" "󰾅  Power profile: next" "󰍉  Find a file" "󰖯  Switch window" "󰒲  Stop a running app" "󰖲  Toggle floating window" | strip) in
     "Snip"*) setsid monarch-snip >/dev/null 2>&1 & ;;
     "Screenshot (region)"*) local f="$shots/$(date +%F_%H-%M-%S).png"; sleep 0.2; grim -g "$(slurp)" "$f" && wl-copy <"$f" && notify -i "$f" "Screenshot copied" "$f" ;;
     "Screenshot (full"*)    local f="$shots/$(date +%F_%H-%M-%S).png"; sleep 0.3; grim "$f" && wl-copy <"$f" && notify -i "$f" "Screenshot copied" "$f" ;;
@@ -315,8 +322,6 @@ menu_trigger() {
     "Switch window"*) setsid walker -m menus:monarchwindows >/dev/null 2>&1 & ;;
     "Stop a running"*) setsid monarch-running >/dev/null 2>&1 & ;;
     Clipboard*)      walker -m clipboard & ;;
-    "Night light on"*)  setsid hyprsunset -t 4200 >/dev/null 2>&1 & notify "Night light on" ;;
-    "Night light off"*) pkill -x hyprsunset; notify "Night light off" ;;
     "Keep awake"*)   pkill -x hypridle; notify "Keep awake" "The screen will not lock or sleep on its own." ;;
     "Allow auto"*)   setsid hypridle >/dev/null 2>&1 & notify "Auto-lock is back on" ;;
     Toggle*)         hyprctl dispatch 'hl.dsp.window.float({action = "toggle"})' >/dev/null 2>&1 ;;

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-#DESC: Quick toggles: nightlight, idle (keep awake), screen recording, colour picker
+#DESC: Quick toggles: idle (keep awake), screen recording, colour picker
 #
-#   monarch-toggle nightlight   warm the screen (hyprsunset 4000K) / back to normal
 #   monarch-toggle idle         stop / restart hypridle (screen lock and suspend)
 #   monarch-toggle record       start / stop a screen recording to ~/Videos
 #   monarch-toggle picker       pick a colour on screen, copy its hex
@@ -30,9 +29,6 @@ case "${1:-}" in
     f=${XDG_STATE_HOME:-$HOME/.local/state}/monarch/screensaver-off; mkdir -p "${f%/*}"
     if [[ -f $f ]]; then rm -f "$f"; notify "󱄄  Screensaver on" "Starts after 3 minutes idle"
     else touch "$f"; notify "󰔎  Screensaver off" "The screen just dims and locks as before"; fi ;;
-  nightlight)
-    if pgrep -x hyprsunset >/dev/null; then pkill -x hyprsunset; notify "󰖨  Night light off"
-    else setsid hyprsunset -t 4000 >/dev/null 2>&1 & notify "󰖔  Night light on" "4000 K until you turn it off"; fi ;;
   idle)
     if pgrep -x hypridle >/dev/null; then pkill -x hypridle; notify "󰅶  Keep awake on" "No screen lock or suspend until toggled back"
     else setsid hypridle >/dev/null 2>&1 & notify "󰾪  Keep awake off" "Lock at 10 min, suspend at 30 min"; fi ;;

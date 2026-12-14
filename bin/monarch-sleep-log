@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#DESC: How much battery each sleep used, and what woke the laptop
+#
+#   monarch-sleep-log           the last 15 sleeps
+#   monarch-sleep-log before    (hypridle, before sleep) note the time and charge
+#   monarch-sleep-log after     (hypridle, after wake)   write one line to the log
+#
+# Log: ~/.local/state/monarch/sleep.log
+set -uo pipefail
+dir=${XDG_STATE_HOME:-$HOME/.local/state}/monarch; mkdir -p "$dir"
+log=$dir/sleep.log; mark=$dir/sleep.before
+
+battery() {   # prints "<now> <full>" in any unit, or nothing without a battery
+  local b
+  for b in /sys/class/power_supply/BAT*; do
+    [[ -r $b/charge_now ]] && { echo "$(<"$b/charge_now") $(<"$b/charge_full")"; return; }
+    [[ -r $b/energy_now ]] && { echo "$(<"$b/energy_now") $(<"$b/energy_full")"; return; }
+  done
+}
+
+wake_reason() {
+  local irq; irq=$(cat /sys/power/pm_wakeup_irq 2>/dev/null) || { echo "lid/power button"; return; }
+  awk -v i="$irq:" '$1 == i { $1 = ""; for (k = 2; k <= NF; k++) if ($k !~ /^[0-9]+$/) { s = s " " $k }; print "irq" i s; exit }' /proc/interrupts
+}
+
+case ${1:-} in
+  before)
+    echo "$(date +%s) $(battery)" > "$mark" ;;
+  after)
+    [[ -f $mark ]] || exit 0
+    read -r t0 c0 full < "$mark"; rm -f "$mark"
+    t1=$(date +%s); read -r c1 _ < <(battery)
+    secs=$(( t1 - t0 )); (( secs > 5 )) || exit 0
+    line="$(date '+%F %H:%M')  slept $(( secs / 3600 ))h$(printf '%02d' $(( secs % 3600 / 60 )))m"
+    if [[ -n ${c0:-} && -n ${c1:-} && ${full:-0} -gt 0 ]]; then
+      line+=$(awk -v a="$c0" -v b="$c1" -v f="$full" -v s="$secs" 'BEGIN {
+        u = (a - b) * 100 / f; printf "  battery %.1f%%  (%.2f%%/h)", u, (s > 0 ? u * 3600 / s : 0) }')
+    fi
+    line+="  woke: $(wake_reason)"
+    echo "$line" >> "$log" ;;
+  ""|--show)
+    [[ -s $log ]] && tail -n 15 "$log" || echo "No sleeps logged yet. Close the lid for a minute, then run this again." ;;
+  *) echo "usage: monarch-sleep-log [before|after]" >&2; exit 2 ;;
+esac

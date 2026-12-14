@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+#DESC: Lid = lock, then sleep (deep), woken only by the lid or power button
+#
+#   monarch-sleep-setup           write the settings (asks for your password)
+#   monarch-sleep-setup --check   show what is in effect, change nothing
+#
+# What it writes (each existing, different file is backed up to .monarch-*.bak):
+#   /etc/systemd/logind.conf.d/monarch-lid.conf
+#       lid closed = sleep, on battery and on power; docked = stay on.
+#       InhibitDelayMaxSec=10: logind waits up to 10 s for the lock screen to
+#       be drawn before sleeping. The default 5 s ran out before the lock
+#       finished, so the laptop slept unlocked and woke to a black screen.
+#   /etc/systemd/sleep.conf.d/monarch-sleep.conf
+#       deep sleep (S3: RAM only, ~1 %/hour) where the firmware has it,
+#       s2idle otherwise.
+#   /etc/udev/rules.d/90-monarch-wakeup.rules
+#       USB controllers, wired and Wi-Fi network cards may not wake the
+#       laptop: a mouse bump or network packet in a bag drains the battery.
+#       The lid and the power button still wake it.
+set -euo pipefail
+
+logind=/etc/systemd/logind.conf.d/monarch-lid.conf
+sleepc=/etc/systemd/sleep.conf.d/monarch-sleep.conf
+udev=/etc/udev/rules.d/90-monarch-wakeup.rules
+
+wake_devices() {   # PCI USB controllers (0c03xx), ethernet (0200xx), wireless (0280xx)
+  local d c
+  for d in /sys/bus/pci/devices/*; do
+    [[ -f $d/power/wakeup ]] || continue
+    c=$(<"$d/class")
+    case $c in 0x0c03*|0x0200*|0x0280*) echo "$d" ;; esac
+  done
+}
+
+if [[ ${1:-} == --check ]]; then
+  for f in "$logind" "$sleepc" "$udev"; do [[ -f $f ]] && echo "ok   $f" || echo "--   $f (missing)"; done
+  echo "sleep mode: $(cat /sys/power/mem_sleep)"
+  echo "logind waits for the lock: $(( $(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager InhibitDelayMaxUSec | awk '{print $2}') / 1000000 )) s"
+  for d in $(wake_devices); do printf 'wake %-8s %s\n' "$(<"$d/power/wakeup")" "$(lspci -s "${d##*/0000:}" 2>/dev/null | cut -d' ' -f2- | cut -c1-60)"; done
+  exit 0
+fi
+
+put() {   # put <dest>  (content on stdin)
+  local dest=$1 tmp; tmp=$(mktemp); cat > "$tmp"
+  if [[ -f $dest ]] && cmp -s "$tmp" "$dest"; then rm -f "$tmp"; echo "  $dest already correct"; return; fi
+  [[ -f $dest ]] && sudo cp -a "$dest" "$dest.monarch-$(date +%Y%m%d%H%M%S).bak"
+  sudo install -D -m 0644 "$tmp" "$dest"; rm -f "$tmp"; echo "  wrote $dest"
+}
+
+put "$logind" <<'EOF'
+# MonARCH (monarch-sleep-setup): close the lid = lock, then sleep.
+[Login]
+HandleLidSwitch=suspend
+HandleLidSwitchExternalPower=suspend
+HandleLidSwitchDocked=ignore
+# Wait up to 10 s for the lock screen before sleeping (default 5 s was too short).
+InhibitDelayMaxSec=10
+EOF
+
+put "$sleepc" <<'EOF'
+# MonARCH (monarch-sleep-setup): deep sleep (S3) where the firmware has it,
+# s2idle where it does not. Deep keeps only RAM powered: about 1 % an hour.
+[Sleep]
+MemorySleepMode=deep s2idle
+EOF
+
+put "$udev" <<'EOF'
+# MonARCH (monarch-sleep-setup): only the lid and the power button wake the
+# laptop. USB controllers and network cards may not (a bumped mouse or a
+# network packet in a bag would wake it and drain the battery).
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x0c03*", ATTR{power/wakeup}="disabled"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x0200*", ATTR{power/wakeup}="disabled"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x0280*", ATTR{power/wakeup}="disabled"
+EOF
+
+# Take effect now, without a reboot.
+for d in $(wake_devices); do echo disabled | sudo tee "$d/power/wakeup" >/dev/null; done
+sudo udevadm control --reload 2>/dev/null || true
+# SIGHUP makes logind re-read its config; restarting it could end the session.
+sudo systemctl kill -s HUP systemd-logind
+sleep 0.5
+echo "Done. Close the lid to try it; 'monarch-sleep-log' shows battery use per sleep."

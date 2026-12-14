@@ -108,7 +108,6 @@ ttf-material-symbols-variable # icons in the Rise bar
 swayosd                       # volume/brightness on-screen display
 satty                         # screenshot editor (Snip)
 hyprpicker                    # colour picker
-hyprsunset                    # night light
 tesseract                     # copy text from the screen (OCR)
 tesseract-data-eng
 libnotify                     # notify-send

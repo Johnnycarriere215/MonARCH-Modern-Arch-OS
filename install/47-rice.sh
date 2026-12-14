@@ -80,6 +80,12 @@ EOF
   ok "no system beeps"
 }
 
+# Lid = lock, then deep sleep; only the lid and power button wake it.
+stage_47_sleep() {
+  info "Lid and sleep"
+  "$MONARCH_HOME/bin/monarch-sleep-setup" || warn "sleep settings not applied; run monarch-sleep-setup later"
+}
+
 stage_47_rice() {
   stage_47_rise
   stage_47_cursor
@@ -87,6 +93,7 @@ stage_47_rice() {
   stage_47_lock_and_apps
   stage_47_keyring
   stage_47_silence
+  stage_47_sleep
 }
 
 stage_47_rice
