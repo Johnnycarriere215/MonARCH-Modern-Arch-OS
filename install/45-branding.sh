@@ -63,11 +63,16 @@ stage_45_os_release() {
   # ID_LIKE ahead of arch: its own tools (chwd, kernel manager, mirror
   # rankers) look for it. Read from the pre-MonARCH backup on a re-run.
   local base_id="" prior
-  prior=$(ls -1 /etc/os-release.monarch-*.bak 2>/dev/null | head -n1)
+  prior=$(ls -1 /etc/os-release.monarch-*.bak 2>/dev/null | head -n1 || true)
   [[ -n "$prior" ]] || prior=/etc/os-release
   base_id=$(. "$prior" 2>/dev/null && printf '%s' "${ID:-}")
   local id_like="arch"
   [[ -n "$base_id" && "$base_id" != arch && "$base_id" != monarch ]] && id_like="$base_id arch"
+  # Already MonARCH (the USB installer names the system first): keep its base.
+  if [[ $base_id == monarch ]]; then
+    local prior_like; prior_like=$(. "$prior" 2>/dev/null && printf '%s' "${ID_LIKE:-}")
+    [[ $prior_like == *arch* ]] && id_like=$prior_like
+  fi
 
   if [[ -L /etc/os-release ]]; then
     step "replacing the symlink to /usr/lib/os-release with our own file"
@@ -87,7 +92,7 @@ ID=monarch
 ID_LIKE="${id_like}"
 BUILD_ID=rolling
 VERSION_ID="${version}"
-ANSI_COLOR="38;2;124;109;242"
+ANSI_COLOR="38;2;200;50;63"
 HOME_URL="https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS"
 DOCUMENTATION_URL="https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/tree/main/docs"
 SUPPORT_URL="https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/issues"

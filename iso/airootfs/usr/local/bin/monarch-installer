@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Two warnings before the installer opens, then Calamares (as root).
+z() { zenity --width=560 "$@" 2>/dev/null; }
+
+if [[ ! -d /sys/firmware/efi ]]; then
+  z --error --title="Can't install on this boot" --text="<b>This computer started the USB stick in old BIOS mode.</b>
+
+MonARCH needs UEFI to install. Restart, open your computer's boot menu (often F12, F9 or Esc), and pick the entry that starts with <b>UEFI</b> for the USB stick.
+
+You can keep trying MonARCH in this mode; only installing needs UEFI."
+  exit 1
+fi
+
+z --question --icon=dialog-warning --title="Installing erases a drive" --ok-label="I understand" --cancel-label="Go back" --text="<big><b>Installing MonARCH ERASES the drive you choose.</b></big>
+
+Everything on that drive is deleted: your files, photos, games, and any other operating system on it (Windows included).
+<b>This can't be undone.</b>
+
+Before you go on:
+  •  Back up anything you want to keep to another drive or the cloud.
+  •  Plug in the charger and connect to the internet. Installing downloads about 3 GB." || exit 0
+
+z --question --title="Last check" --ok-label="Open the installer" --cancel-label="Go back" --text="<b>Have you backed up everything on the drive you're going to install to?</b>
+
+The installer asks you to pick the drive next, and asks once more before it erases anything." || exit 0
+
+exec sudo -E calamares -style Fusion "$@"

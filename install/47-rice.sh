@@ -19,8 +19,11 @@ stage_47_rise() {
       git clone --depth 1 https://github.com/HANCORE-linux/quickshell-dots.git "$dots" \
         || { warn "could not clone the Rise bar — Waybar will be used"; return 0; }
     fi
-    bash "$dots/install.sh" V2 --no-autostart </dev/null \
-      || { warn "Rise installer failed — Waybar will be used"; return 0; }
+    # Rise verifies itself by starting the bar, which needs a running desktop.
+    # Inside the USB installer there is none: monarch-bar-start finishes it at
+    # the first login instead.
+    bash "$dots/install.sh" V2 --no-autostart --no-claude-backend </dev/null \
+      || { warn "Rise bar finishes setting up at the first login (Waybar until then)"; return 0; }
   fi
   "$MONARCH_HOME/bin/monarch-rise-brand" >/dev/null 2>&1 || warn "could not brand the Rise bar"
   ok "Rise bar"
@@ -100,7 +103,7 @@ stage_47_rice() {
   stage_47_keyring
   stage_47_silence
   stage_47_sleep
-  stage_47_snapshot_names
+  [[ ${MONARCH_LIVE:-0} == 1 ]] || stage_47_snapshot_names
 }
 
 stage_47_rice

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# MonARCH live USB, run once at login.
+# The boot menu already asked "Try" or "Install", so nothing asks again here:
+#   - "Install MonARCH" (monarch.install=1) goes straight to the erase warning
+#   - "Try MonARCH" just shows a quiet note saying where the installer is
+grep -qw 'monarch.install=1' /proc/cmdline && exec monarch-installer
+sleep 3
+command -v notify-send >/dev/null && notify-send -a MonARCH -t 15000 "Trying MonARCH from the USB stick" \
+  "Nothing on this computer has been changed. To install, open the app launcher (Super + Space) and type install."
+exit 0

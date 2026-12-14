@@ -27,3 +27,4 @@ windows-10-cursor             # Windows-style pointer; rebuilt bigger as Windows
 #               Set up in T6 (Windows mode), which owns its failure handling.
 #   google-chrome, spotify, typora — never bundled. Shipped as one-click
 #               installers (monarch-install-*), per golden rule 7.
+python-terminaltexteffects    # tte: the "text effects" screensaver (monarch-screensaver). AUR: only Omarchy's repo had it

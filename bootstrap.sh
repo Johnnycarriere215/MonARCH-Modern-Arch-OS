@@ -105,12 +105,17 @@ check_arch_x86_64() {
 }
 
 check_btrfs_root() {
-  local fs; fs=$(findmnt -no FSTYPE / 2>/dev/null || printf 'unknown')
+  # The live USB is built in a chroot on the build machine: no disk of its own.
+  [[ ${MONARCH_LIVE:-0} == 1 ]] && return 0
+  # stat asks the filesystem itself; findmnt needs /proc, which an installer's
+  # chroot may not have mounted (it then said 'unknown' and stopped the install).
+  local fs; fs=$(stat -f -c %T / 2>/dev/null || findmnt -no FSTYPE / 2>/dev/null || printf 'unknown')
   [[ "$fs" == "btrfs" ]] \
     || die "Root filesystem is '$fs', not btrfs. MonARCH requires Btrfs for bootable Snapper snapshots."
 }
 
 check_uefi() {
+  [[ ${MONARCH_LIVE:-0} == 1 ]] && return 0
   [[ -d /sys/firmware/efi ]] \
     || die "System is booted in BIOS/legacy mode. MonARCH requires UEFI (Limine + Secure Boot off)."
 }

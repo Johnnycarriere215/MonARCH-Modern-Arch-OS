@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The system's name, as every program that asks sees it (/usr/lib/os-release). Re-run by a pacman
+# hook whenever the filesystem/lsb-release packages put the old one back.
+cat > /usr/lib/os-release <<'REL'
+NAME="MonARCH"
+PRETTY_NAME="MonARCH"
+ID=monarch
+ID_LIKE="cachyos arch"
+BUILD_ID=rolling
+ANSI_COLOR="38;2;200;50;63"
+HOME_URL="https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS"
+BUG_REPORT_URL="https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/issues"
+LOGO=monarch
+REL
+# /etc/os-release: MonARCH's installer (stage 45) writes its own; until then
+# it points here.
+[[ -e /etc/os-release ]] || ln -s ../usr/lib/os-release /etc/os-release
+[[ -f /etc/lsb-release ]] && cat > /etc/lsb-release <<'LSB'
+DISTRIB_ID="MonARCH"
+DISTRIB_RELEASE="rolling"
+DISTRIB_DESCRIPTION="MonARCH"
+LSB
+exit 0

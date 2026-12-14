@@ -13,8 +13,10 @@ stage_10_recheck_guards() {
   # own should not assume that.
   [[ $EUID -ne 0 ]]                            || die "Do not run install stages as root."
   [[ "$(uname -m)" == "x86_64" ]]              || die "MonARCH is x86_64 only."
-  [[ "$(findmnt -no FSTYPE /)" == "btrfs" ]]   || die "Root filesystem is not btrfs."
-  [[ -d /sys/firmware/efi ]]                   || die "Not booted via UEFI."
+  if [[ ${MONARCH_LIVE:-0} != 1 ]]; then
+    [[ "$(findmnt -no FSTYPE /)" == "btrfs" ]] || die "Root filesystem is not btrfs."
+    [[ -d /sys/firmware/efi ]]                 || die "Not booted via UEFI."
+  fi
   ok "guards re-checked"
 }
 
@@ -42,6 +44,9 @@ stage_10_pacman_conf() {
 }
 
 stage_10_keyring() {
+  # The MonARCH USB installer has just installed a fresh, current system and
+  # runs bootstrap with MONARCH_SKIP_UPGRADE=1: nothing to refresh.
+  [[ ${MONARCH_SKIP_UPGRADE:-0} == 1 ]] && { ok "keyring: fresh install, skipped"; return 0; }
   # Keyring first and on its own. A stale keyring on an old ISO makes every
   # later package fail signature verification with a confusing error.
   info "Refreshing the Arch keyring"
@@ -52,6 +57,7 @@ stage_10_keyring() {
 }
 
 stage_10_upgrade() {
+  [[ ${MONARCH_SKIP_UPGRADE:-0} == 1 ]] && { ok "upgrade: fresh install, skipped"; return 0; }
   info "Full system upgrade (this is the long one)"
   sudo_refresh
   sudo pacman -Syu --noconfirm \

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install MonARCH
+Comment=Install MonARCH on this computer (erases the drive you pick)
+Exec=monarch-installer
+Icon=system-software-install
+Terminal=false
+Categories=System;
+Keywords=install;installer;setup;

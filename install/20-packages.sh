@@ -65,6 +65,8 @@ stage_20_aur() {
   local failed=()
   local p
   for p in "${pkgs[@]}"; do
+    # Already installed (the ISO ships them prebuilt): no AUR round-trip.
+    if pacman -Q "$p" >/dev/null 2>&1; then step "aur: $p (installed)"; continue; fi
     step "aur: $p"
     sudo_refresh
     if ! paru -S --needed --noconfirm --skipreview "$p"; then

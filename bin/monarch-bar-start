@@ -15,6 +15,25 @@ bar=$(get bar)
 layout=$(get rise_layout); layout=${layout:-v2}
 rise="$HOME/.config/quickshell/bar/shell.qml"
 
+# First login on a new install (or the live USB): Rise's installer has to start
+# the bar to verify it, which it cannot do from inside the installer, so it
+# finishes here, once. It installs from the local copy MonARCH brought along
+# (no internet needed), then stops its own instance so the normal start below
+# runs the branded bar.
+dots="$HOME/.local/share/quickshell-dots"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/monarch"
+if [[ "$bar" == rise && ! -f "$rise" && -f "$dots/install.sh" && ! -e "$state/rise-firstrun" ]] \
+   && command -v qs >/dev/null; then
+  mkdir -p "$state"; touch "$state/rise-firstrun"
+  inst=$(mktemp); sed "s|^REPO_URL=.*|REPO_URL=\"file://$dots\"|" "$dots/install.sh" > "$inst"
+  if bash "$inst" "${layout^^}" --no-autostart --no-claude-backend </dev/null >"$state/rise-firstrun.log" 2>&1; then
+    "$HOME/.config/quickshell/bin/qs-barctl" stop-wait >/dev/null 2>&1 || true
+    bindir=$(dirname "$(readlink -f "$0")")
+    "$bindir/monarch-rise-brand" >/dev/null 2>&1 || true
+  fi
+  rm -f "$inst"
+fi
+
 if [[ "$bar" == rise && -f "$rise" ]] && command -v qs >/dev/null; then
   qs -n -p "$rise" &
   pid=$!

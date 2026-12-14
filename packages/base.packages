@@ -23,7 +23,6 @@ qt6-wayland
 
 # ---------------------------------------------------------- terminal + shell
 kitty                         # terminal (Alacritty removed 2026-12-13: kitty is the one)
-python-terminaltexteffects    # tte: the "text effects" screensaver (monarch-screensaver)
 papirus-icon-theme            # base for MonARCH-Papirus: folders in the theme colour (monarch-icons)
 gnome-keyring                 # password store (org.freedesktop.secrets) unlocked at login: GitHub Desktop, browsers
 bash

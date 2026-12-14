@@ -95,6 +95,15 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | Game sound mutes when you leave it | `monarch-gamemute` (started at login) mutes a game's sound streams while none of its windows is on a shown workspace, and unmutes on return. Games = `steam_app_*`, `gamescope`, or a regex in `games = "..."` in `~/.config/monarch/settings.toml`. It never unmutes something you muted yourself | `monarch-gamemute --off`, and remove its line from `config/hypr/autostart.conf` |
 | Semi-light theme | **monarch-ash**: warm ash grey (not white), MonARCH crimson and gold darkened to stay readable (all text 4.5:1 or better). Six wallpapers drawn for it: misty hills, a monarch butterfly, drifting petals, dunes, topographic lines, minimal. MonARCH menu → Style → Theme, or `monarch theme apply monarch-ash` | `monarch theme apply monarch` |
 
+## USB stick (round 16)
+
+| What | Where | Undo |
+|---|---|---|
+| Bootable MonARCH USB stick | `iso/build.sh` builds `~/MonARCH-iso/out/monarch-<date>-x86_64.iso` (`sudo bash iso/build.sh`). Write it to a stick with any image writer | — |
+| Two boot entries | **Try MonARCH** runs it from the stick and changes nothing on the computer. **Install MonARCH** goes to two warnings ("Installing erases a drive", "Last check"), then the installer. The installer asks once more before it erases anything | — |
+| Point-and-click installer | Language, keyboard, drive (Erase disk, Btrfs only), user, then it installs MonARCH with snapshots and the MonARCH boot menu. Needs UEFI and internet | — |
+| Fixes found by the stick | stage 45 failed on fresh systems (no old os-release backup); snapper in the installer talked to the USB's snapshot service instead of the new system's; the screensaver package came from a repo fresh systems don't have (now from the AUR); the login screen showed the USB's computer name; the boot menu lost its artwork on screens narrower than ~1400 px (margin 380 → 180, run `monarch-brand-boot` to apply) | — |
+
 ## Migrations
 
 | Migration | Round |

@@ -50,6 +50,14 @@ stage_40_snapper() {
     warn "snapper not installed — skipping snapshot setup"
     return 0
   fi
+  [[ ${MONARCH_LIVE:-0} == 1 ]] && { ok "snapper: live USB, skipped"; return 0; }
+  # Inside the installer's chroot, talk to the config files directly: either
+  # there is no D-Bus, or the live USB's is visible and its snapper service
+  # knows nothing of the new system's "root" config.
+  local snapper=(snapper)
+  if [[ ! -S /run/dbus/system_bus_socket ]] || systemd-detect-virt -q --chroot 2>/dev/null; then
+    snapper+=(--no-dbus)
+  fi
 
   if [[ -f /etc/snapper/configs/root ]]; then
     ok "snapper root config already exists"
@@ -57,7 +65,7 @@ stage_40_snapper() {
     # Btrfs layouts vary enough that this legitimately fails on some installs
     # (a pre-existing /.snapshots subvolume is the usual cause). Warn, do not
     # abort: an install without snapshots still boots.
-    if sudo snapper -c root create-config /; then
+    if sudo "${snapper[@]}" -c root create-config /; then
       ok "snapper root config created"
     else
       warn "Could not create the snapper root config."
@@ -71,7 +79,7 @@ stage_40_snapper() {
   # as the desktop user to check the config exists. Snapper refuses non-root
   # users not in ALLOW_USERS, which made every update die with "no snapshot,
   # no update". Found on the first real install (CachyOS, 2026-12-12).
-  if sudo snapper -c root set-config "ALLOW_USERS=$USER" SYNC_ACL=yes; then
+  if sudo "${snapper[@]}" -c root set-config "ALLOW_USERS=$USER" SYNC_ACL=yes; then
     ok "snapper: $USER may list and create snapshots"
   else
     warn "could not add $USER to snapper ALLOW_USERS; monarch update will refuse to run"

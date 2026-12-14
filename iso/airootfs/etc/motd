@@ -1,6 +1,4 @@
 
-  MonARCH live installer.  Run:  monarch-install
-
-  Wi-Fi first? iwctl  ->  station wlan0 connect "Network name"
-  Plain Arch installer: archinstall      Help: https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS
+  MonARCH live USB. Nothing on this computer has been changed.
+  To install, open "Install MonARCH" from the app launcher (Super + Space).
 

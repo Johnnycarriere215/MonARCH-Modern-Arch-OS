@@ -66,6 +66,6 @@ if [[ -f $lss ]]; then
 fi
 
 echo "  renaming existing pacman snapshots..."
-sudo "$lib" all
+sudo "$lib" all || echo "  (could not list snapshots yet; new ones will be named)"
 command -v limine-snapper-sync >/dev/null && { sudo limine-snapper-sync >/dev/null 2>&1 && echo "  boot menu refreshed" || echo "  (boot menu refresh reported a problem; it updates on the next snapshot)"; }
 echo "Done."

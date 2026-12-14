@@ -72,6 +72,9 @@ sudo head -n $((n - 1)) "$conf" | awk '
   {print}' > "$tmp/head"
 # Trim trailing blank lines, then add ours.
 sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$tmp/head"
+# term_margin: Limine needs about 80 text columns between the margins, or it
+# drops to a plain text menu with no artwork. 380 only fit screens wider than
+# ~1400 px (found in a 1280x800 test VM); 180 fits from ~1000 px up.
 cat >> "$tmp/head" <<'LIM'
 
 # MonARCH boot menu (monarch-brand-boot). MonARCH crimson on obsidian.
@@ -85,7 +88,7 @@ interface_branding: MonARCH
 interface_branding_colour: C8323F
 wallpaper: boot():/monarch-splash.png
 wallpaper_style: stretched
-term_margin: 380
+term_margin: 180
 term_margin_gradient: 0
 
 LIM

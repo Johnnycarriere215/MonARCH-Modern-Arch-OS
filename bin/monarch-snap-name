@@ -12,14 +12,20 @@ which is what the Limine boot menu showed under Snapshots. This turns them
 into "Before: Install steam" / "After: Install steam". Runs as root from
 /etc/pacman.d/hooks/; an installed copy lives in /usr/local/lib/monarch/.
 """
-import json, shlex, subprocess, sys
+import json, os, shlex, subprocess, sys
 
 CONFIG = "root"
+# In the installer's chroot the live USB's D-Bus is visible, and snapper would
+# ask the USB's snapper service (which has no "root" config). Read the files.
+SNAPPER = ["snapper"]
+if not os.path.exists("/run/dbus/system_bus_socket") or \
+        subprocess.run(["systemd-detect-virt", "-q", "--chroot"], stderr=subprocess.DEVNULL).returncode == 0:
+    SNAPPER.append("--no-dbus")
 PREFIXES = ("Before: ", "After: ")
 
 
 def snapshots():
-    out = subprocess.run(["snapper", "-c", CONFIG, "--jsonout", "list", "--columns",
+    out = subprocess.run([*SNAPPER, "-c", CONFIG, "--jsonout", "list", "--columns",
                           "number,type,pre-number,description"],
                          capture_output=True, text=True, check=True).stdout
     return json.loads(out)[CONFIG]
@@ -92,7 +98,7 @@ def main():
         desc = desc[:72]
         if arg == "--dry":
             print(f"{num:>5}  {desc}"); continue
-        subprocess.run(["snapper", "-c", CONFIG, "modify", "-d", desc, str(num)], check=False)
+        subprocess.run([*SNAPPER, "-c", CONFIG, "modify", "-d", desc, str(num)], check=False)
     return 0
 
 

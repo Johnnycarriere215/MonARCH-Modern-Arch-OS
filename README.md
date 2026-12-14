@@ -147,13 +147,19 @@ MonARCH menu (Super+Alt+Space, arrow keys, Left goes back), the lock screen
 and screensavers, a password keyring for apps like GitHub Desktop, and no
 system beeps. Super+K lists every key.
 
-**Or from the MonARCH USB installer (ISO).** Download `monarch-*.iso` from
+**Or from the MonARCH USB stick (ISO).** Download `monarch-*.iso` from
 [Releases](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases),
-write it to a USB stick (balenaEtcher, Ventoy, or `dd`), boot it and type
-`monarch-install`. It walks you through the Arch installer (pick **btrfs**,
-**Limine**, a **sudo** user), and after the restart MonARCH installs itself at
-your first login. The ISO is new and has not been tested on real hardware yet.
-Build it yourself with `sudo bash iso/build.sh`.
+write it to a USB stick (balenaEtcher, Ventoy, or `dd`) and boot it. The boot
+menu has two entries:
+
+- **Try MonARCH**: the full desktop runs from the stick. Nothing on the
+  computer changes.
+- **Install MonARCH**: opens the installer. It **erases the drive you pick**,
+  and warns you twice before it opens and once more before it erases.
+
+The installer is point-and-click: language, keyboard, drive, your name and
+password, then 10 to 30 minutes of downloading. Restart, and you're at the MonARCH login screen. It needs UEFI and
+the internet. Build the ISO yourself with `sudo bash iso/build.sh`.
 
 Plain Arch works too: a fresh install with a **Btrfs root**, UEFI and a user
 with sudo, then the same command. Without Limine the boot splash and boot menu

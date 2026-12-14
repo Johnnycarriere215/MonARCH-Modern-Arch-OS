@@ -25,7 +25,12 @@ cursor=$(sed -n 's/.*XCURSOR_THEME[", =]*\([A-Za-z0-9_-]*\).*/\1/p' "$HOME/.conf
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 "$MONARCH_HOME/brand/plymouth/build.sh" "$tmp/ply" >/dev/null
-sed -e "s|@USER@|$USER|" -e "s|@CMD@|$cmd|" -e "s|@HOST@|$(hostnamectl --pretty 2>/dev/null || hostname)|" \
+# /etc/hostname before `hostname`: inside the USB installer's chroot the
+# running kernel's name is the USB stick's, not the new computer's
+host=$(hostnamectl --pretty 2>/dev/null || true)
+[[ -n $host ]] || host=$(tr -d '[:space:]' </etc/hostname 2>/dev/null || true)
+[[ -n $host ]] || host=$(hostname)
+sed -e "s|@USER@|$USER|" -e "s|@CMD@|$cmd|" -e "s|@HOST@|$host|" \
     -e "s|@CURSOR@|${cursor:-Adwaita}|" "$src/monarch-greeter" > "$tmp/monarch-greeter"
 bash -n "$tmp/monarch-greeter"
 

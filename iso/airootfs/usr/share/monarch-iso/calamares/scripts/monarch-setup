@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Last installer step, run inside the new system (Calamares chroot): MonARCH's
+# own installer (bootstrap.sh) as the new user, with the packages the USB stick
+# brought along. If it fails, the system still boots, and the first login
+# finishes the job (see the fallback at the bottom).
+set -uo pipefail
+src=/usr/share/monarch-iso
+log=/var/log/monarch-install.log
+user=$(awk -F: '$3>=1000 && $3<60000 {print $1; exit}' /etc/passwd)
+[[ -n $user ]] || { echo "no user account found"; exit 1; }
+H=$(getent passwd "$user" | cut -d: -f6)
+echo "MonARCH setup for $user ($(date))" | tee -a "$log"
+
+# the AUR packages, prebuilt on the stick
+pacman -U --needed --noconfirm "$src"/repo/*.pkg.tar.zst 2>&1 | tee -a "$log"
+pacman -S --needed --noconfirm paru 2>&1 | tee -a "$log" || true
+
+install -d -o "$user" -g "$user" "$H/.local" "$H/.local/share"
+[[ -d $H/.local/share/monarch ]] || cp -a "$src/source" "$H/.local/share/monarch"
+[[ -d $H/.local/share/quickshell-dots ]] || cp -a "$src/quickshell-dots" "$H/.local/share/quickshell-dots"
+chown -R "$user:" "$H/.local"
+
+# The MonARCH name first, so the boot menu and everything bootstrap generates
+# says MonARCH (the base packages ship CachyOS's os-release).
+install -Dm755 "$src/calamares/scripts/monarch-os-release" /usr/local/lib/monarch/monarch-os-release
+/usr/local/lib/monarch/monarch-os-release
+if [[ -f /etc/default/limine ]]; then
+  if grep -qE '^#?TARGET_OS_NAME=' /etc/default/limine; then
+    sed -i -E 's/^#?TARGET_OS_NAME=.*/TARGET_OS_NAME="MonARCH"/' /etc/default/limine
+  else echo 'TARGET_OS_NAME="MonARCH"' >> /etc/default/limine; fi
+fi
+command -v limine-update >/dev/null && limine-update 2>&1 | tee -a "$log"
+# The installer's boot-menu step wrote the same system once more under the old
+# name, before the rename above. Only the MonARCH entry is kept up to date, so
+# that one would go stale and refuse to boot. Remove it (the kernel files it
+# shares with the MonARCH entry stay).
+command -v limine-entry-tool >/dev/null && limine-entry-tool --remove-entry CachyOS 0 2>&1 | tee -a "$log" || true
+
+# networking first: if the setup below stops, the first login finishes it,
+# and that needs the internet
+pacman -S --needed --noconfirm networkmanager 2>&1 | tee -a "$log"
+systemctl enable NetworkManager.service 2>&1 | tee -a "$log"
+
+# sudo without a password for this one run only. "zz" so it is read after the
+# installer's own wheel rule (the last match wins). !use_pty: the installer's
+# chroot has no /dev/pts, and sudo's default pty would fail every call
+# ("unable to allocate pty"), which stopped the whole setup.
+printf 'Defaults:%s !use_pty\n%s ALL=(ALL) NOPASSWD: ALL\n' "$user" "$user" \
+  | install -m 0440 /dev/stdin /etc/sudoers.d/zz-monarch-install
+visudo -cf /etc/sudoers.d/zz-monarch-install >/dev/null || echo "warning: temporary sudo rule rejected" | tee -a "$log"
+# its output goes into the log too: a check that stops it before it opens its
+# own log would otherwise leave no trace once the installer closes
+# env -i: the installer runs with the live USB user's environment (XDG_*,
+# MONARCH_HOME... all under /home/monarch), which sent files to the wrong home
+runuser -u "$user" -- env -i HOME="$H" USER="$user" LOGNAME="$user" SHELL=/bin/bash \
+  PATH=/usr/local/sbin:/usr/local/bin:/usr/bin LANG="${LANG:-C.UTF-8}" TERM=dumb \
+  MONARCH_SKIP_UPGRADE=1 MONARCH_NO_REBOOT_PROMPT=1 MONARCH_LOG="$log" \
+  bash "$H/.local/share/monarch/bootstrap.sh" </dev/null 2>&1 | tee -a "$log.setup"
+rc=${PIPESTATUS[0]}
+rm -f /etc/sudoers.d/zz-monarch-install
+
+# the name, kept after updates
+install -Dm644 /dev/stdin /etc/pacman.d/hooks/zz-monarch-os-release.hook <<'HOOK'
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = lsb-release
+
+[Action]
+Description = Keeping the MonARCH name...
+When = PostTransaction
+Exec = /usr/local/lib/monarch/monarch-os-release
+HOOK
+# CachyOS's welcome app and wallpapers are not part of MonARCH
+for p in cachyos-hello cachyos-wallpapers cachyos-plymouth-bootanimation cachyos-fish-config cachyos-zsh-config; do
+  pacman -Q "$p" &>/dev/null && pacman -Rdd --noconfirm "$p" 2>&1 | tee -a "$log"
+done
+
+if [[ $rc -ne 0 ]]; then
+  echo "MonARCH setup stopped (exit $rc); the first login will finish it." | tee -a "$log"
+  install -Dm644 /dev/stdin /etc/profile.d/zz-monarch-finish.sh <<FIN
+# MonARCH: finish the setup the installer could not (see $log).
+if [ "\$(id -u)" -ne 0 ] && [ -t 0 ] && [ -z "\${WAYLAND_DISPLAY:-}" ] && [ ! -e /var/lib/monarch/setup-done ]; then
+  echo; echo "  MonARCH didn't finish setting up during the install. Finishing now (needs the internet)."
+  MONARCH_SKIP_UPGRADE=1 bash "\$HOME/.local/share/monarch/bootstrap.sh" && sudo sh -c 'mkdir -p /var/lib/monarch; touch /var/lib/monarch/setup-done; rm -f /etc/profile.d/zz-monarch-finish.sh'
+fi
+FIN
+fi
+rm -rf "$src"
+exit 0

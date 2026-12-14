@@ -1,0 +1,36 @@
+---
+componentName:  monarch
+welcomeStyleCalamares:   false
+welcomeExpandingLogo:   true
+windowExpanding:    normal
+windowSize: 1100px,620px
+windowPlacement: center
+sidebar: qml,bottom
+navigation: widget
+strings:
+    productName:         MonARCH
+    shortProductName:    MonARCH
+    version:             rolling
+    shortVersion:        rolling
+    versionedName:       MonARCH
+    shortVersionedName:  MonARCH
+    bootloaderEntryName: MonARCH
+    productUrl:          https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS
+    supportUrl:          https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/issues
+    knownIssuesUrl:      https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/issues
+    releaseNotesUrl:     https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/blob/main/docs/12-CHANGES.md
+images:
+    productLogo:         "logo.png"
+    productIcon:         "icon.png"
+    productWelcome:      "welcome.png"
+style:
+   SidebarBackground:        "#0e0c10"
+   SidebarText:              "#e8e0d4"
+   SidebarTextCurrent:       "#0e0c10"
+   SidebarBackgroundCurrent: "#c8323f"
+   SidebarTextSelect:        "#0e0c10"
+   SidebarTextHighlight:     "#d9a54a"
+slideshow:               "show.qml"
+slideshowAPI: 2
+uploadServer :
+    type :    "none"
