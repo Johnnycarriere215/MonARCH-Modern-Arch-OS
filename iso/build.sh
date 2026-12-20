@@ -90,12 +90,13 @@ done < <(manifest "$repo/packages/aur.packages")
 # MonARCH's own apps (MonARCH Code, Suite, Notes), packaged from their GitHub
 # releases (packages/pkgbuilds), go on the stick the same way.
 # (built as you into a folder of yours: makepkg refuses to run as root)
-apps=$(sudo -u "$owner" mktemp -d)
+apps=$(sudo -u "$owner" mktemp -d); built_apps=()
 while read -r p; do
   sudo -u "$owner" env MONARCH_HOME="$repo" bash "$repo/bin/monarch-app-build" "$p" --out "$apps" \
-    || { echo "Could not package $p"; exit 1; }
+    && built_apps+=("$p") \
+    || echo "  skipped $p: its release could not be downloaded (a private repo?); the installed system retries it"
 done < <(manifest "$repo/packages/monarch-apps.packages")
-cp "$apps"/*.pkg.tar.zst "$base/repo/"; rm -rf "$apps"
+cp "$apps"/*.pkg.tar.zst "$base/repo/" 2>/dev/null; rm -rf "$apps"
 
 # The installer (cachyos-calamares) is linked against one exact version of the
 # partitioning library kpmcore. When Arch moves kpmcore on before CachyOS
@@ -152,7 +153,7 @@ CONF
   echo; echo "# ---- MonARCH ----"
   manifest "$repo/packages/base.packages"
   manifest "$repo/packages/aur.packages"
-  manifest "$repo/packages/monarch-apps.packages"
+  printf '%s\n' "${built_apps[@]}"
   # the installer and what it needs on the live system
   printf '%s\n' cachyos-calamares cachyos-keyring cachyos-mirrorlist \
     cachyos-v3-mirrorlist cachyos-v4-mirrorlist cachyos-rate-mirrors chwd \
