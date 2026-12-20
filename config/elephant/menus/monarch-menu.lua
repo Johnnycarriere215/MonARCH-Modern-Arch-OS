@@ -11,7 +11,7 @@ SearchName = false
 
 function GetEntries()
     return {
-        { Text = "󰀻  Apps", Actions = { run = "setsid walker >/dev/null 2>&1 &" } },
+        { Text = "󰀻  Apps", Actions = { run = "monarch-launcher" } },
         { Text = "󰧑  Learn", SubMenu = "monarch-learn" },
         { Text = "󱓞  Trigger", SubMenu = "monarch-trigger" },
         { Text = "󱄄  Screensaver", SubMenu = "monarch-screensaver" },

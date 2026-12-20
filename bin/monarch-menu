@@ -436,17 +436,17 @@ menu_trigger() {
     "Stop recording"*) pkill -INT -x gpu-screen-recorder && notify "Recording saved" "$vids" ;;
     "Color picker"*) hyprpicker -a -f hex & ;;
     "Copy text"*)    setsid monarch-toggle ocr >/dev/null 2>&1 & ;;
-    "Emoji"*)        setsid walker -m symbols >/dev/null 2>&1 & ;;
+    "Emoji"*)        monarch-launcher -m symbols ;;
     "Do Not"*)       monarch-toggle dnd ;;
     "Focus timer: start"*) menu_focus ;;
     "Focus timer: stop"*)  monarch-focus stop >/dev/null ;;
     "Workspace sets"*) menu_sets ;;
     "Performance mode"*) monarch-toggle performance ;;
     "Power profile"*) monarch-toggle power ;;
-    "Find a file"*)  setsid walker -m files >/dev/null 2>&1 & ;;
-    "Switch window"*) setsid walker -m menus:monarchwindows >/dev/null 2>&1 & ;;
+    "Find a file"*)  monarch-launcher -m files ;;
+    "Switch window"*) monarch-launcher -m menus:monarchwindows ;;
     "Stop a running"*) setsid monarch-running >/dev/null 2>&1 & ;;
-    Clipboard*)      walker -m clipboard & ;;
+    Clipboard*)      monarch-launcher -m clipboard ;;
     "Keep awake"*)   pkill -x hypridle; notify "Keep awake" "The screen will not lock or sleep on its own." ;;
     "Allow auto"*)   hyprctl dispatch 'hl.dsp.exec_cmd("hypridle")' >/dev/null 2>&1; notify "Auto-lock is back on" ;;
     Toggle*)         hyprctl dispatch 'hl.dsp.window.float({action = "toggle"})' >/dev/null 2>&1 ;;
@@ -548,6 +548,19 @@ search_list() {
     done < <(list_items "$sec")
   done
 }
+# walker_run <walker args…>: hand the running Walker service a command line
+# over D-Bus, the message `walker <args>` would send, without starting a whole
+# GTK program first (~150 ms saved on every menu open). Falls back to walker.
+walker_run() {
+  local -a a=(); local s b
+  for s in walker "$@"; do
+    b=$(printf '%s' "$s" | od -An -tu1 -v); a+=("$(( ${#s} + 1 ))" $b 0)
+  done
+  busctl --user call dev.benz.walker /dev/benz/walker org.gtk.Application CommandLine \
+    'oaaya{sv}' /dev/benz/walker/monarch $(( $# + 1 )) "${a[@]}" 0 >/dev/null 2>&1 \
+    || { walker "$@" >/dev/null 2>&1 & }
+}
+
 open_menu() {   # open_menu <elephant menu name>
   [[ -z ${MONARCH_MENU_CLASSIC:-} && -f ${XDG_CONFIG_HOME:-$HOME/.config}/elephant/menus/monarch-menu.lua ]] || return 1
   if ! pgrep -f 'walker --gapplication-service' >/dev/null; then
@@ -556,9 +569,9 @@ open_menu() {   # open_menu <elephant menu name>
     local i; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f 'walker --gapplication-service' >/dev/null && break; sleep 0.1; done
   fi
   if [[ $1 == monarch ]]; then   # the top level also searches every item as you type
-    walker -s monarchmenu --theme monarch -H -N --width 420 --maxheight 520 >/dev/null 2>&1 &
+    walker_run -s monarchmenu --theme monarch -H -N --width 420 --maxheight 520
   else
-    walker -m "menus:$1" --theme monarch -H -N --width 380 --maxheight 520 >/dev/null 2>&1 &
+    walker_run -m "menus:$1" --theme monarch -H -N --width 380 --maxheight 520
   fi
 }
 
@@ -597,7 +610,7 @@ main() {
     -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; return ;;
   esac
   case $(pick "Menu" "󰀻  Apps" "󰧑  Learn" "󱓞  Trigger" "󱄄  Screensaver" "󰒗  Share" "󰏘  Style" "󰒓  Setup" "󰏗  Install" "󰆴  Remove" "󰌌  Keybindings" "󰚰  Update" "󰆓  Snapshots" "󰋼  About" "󰐥  System" | strip) in
-    Apps)        walker & ;;
+    Apps)        monarch-launcher ;;
     Learn)       menu_learn ;;
     Trigger)     menu_trigger ;;
     Screensaver) menu_screensaver ;;

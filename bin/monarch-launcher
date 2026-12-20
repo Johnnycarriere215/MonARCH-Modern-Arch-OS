@@ -1,12 +1,25 @@
-#!/bin/sh
-#DESC: Open (or close) the launcher fast: one D-Bus call to the running Walker
-# `walker` starts a whole GTK program just to pass the request on (~200-300 ms);
-# calling the background service directly takes ~20 ms. If the service is not
-# running, fall back to plain walker (which also starts it).
-call() { busctl --user call dev.benz.walker /dev/benz/walker org.freedesktop.Application Activate 'a{sv}' 0 >/dev/null 2>&1; }
-call && exit 0
-# The service is down: bring it back (it stays up for next time) and use it.
+#!/usr/bin/env bash
+#DESC: Open (or close) the launcher fast, by D-Bus to the running Walker
+#
+#   monarch-launcher              the app launcher (Super+Space)
+#   monarch-launcher <walker args> e.g. -m files, -m symbols, -m menus:monarchwindows
+#
+# `walker` starts a whole GTK program just to pass the request on (~150-300
+# ms); talking to the background service directly takes a few ms. If the
+# service is down it is started (it stays up for next time).
+activate() { busctl --user call dev.benz.walker /dev/benz/walker org.freedesktop.Application Activate 'a{sv}' 0 >/dev/null 2>&1; }
+cmdline() {   # the message `walker <args>` would send
+  local -a a=(); local s b
+  for s in walker "$@"; do
+    b=$(printf '%s' "$s" | od -An -tu1 -v); a+=("$(( ${#s} + 1 ))" $b 0)
+  done
+  busctl --user call dev.benz.walker /dev/benz/walker org.gtk.Application CommandLine \
+    'oaaya{sv}' /dev/benz/walker/monarch $(( $# + 1 )) "${a[@]}" 0 >/dev/null 2>&1
+}
+go() { if (( $# )); then cmdline "$@"; else activate; fi; }
+
+go "$@" && exit 0
 if systemctl --user start walker.service >/dev/null 2>&1; then
-  for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; call && exit 0; done
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; go "$@" && exit 0; done
 fi
 exec walker "$@"
