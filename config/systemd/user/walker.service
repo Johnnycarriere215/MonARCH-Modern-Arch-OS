@@ -1,0 +1,19 @@
+# MonARCH — the launcher (Walker) kept running in the background, so
+# Super+Space and the menu open at once instead of starting Walker from
+# scratch every time. Walker quits when its data service (elephant)
+# restarts; Restart=always brings it straight back.
+[Unit]
+Description=Walker launcher (MonARCH)
+After=graphical-session.target elephant.service
+Wants=elephant.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/walker --gapplication-service
+Restart=always
+KillMode=process   # apps opened from the launcher keep running if it restarts
+RestartSec=1
+
+[Install]
+WantedBy=graphical-session.target

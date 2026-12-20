@@ -50,6 +50,7 @@ stage_47_lock_and_apps() {
   systemctl --user daemon-reload 2>/dev/null || true
   enable_user_unit monarch-battery.timer
   enable_user_unit elephant.service   # the launcher's data service
+  enable_user_unit walker.service     # the launcher itself, kept running so it opens at once
   ok "lock screen, app colours, icons"
 }
 

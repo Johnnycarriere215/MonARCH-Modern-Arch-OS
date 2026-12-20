@@ -204,8 +204,9 @@ reload_for() {
       pkill -x hypridle 2>/dev/null; sleep 0.3
       hyprctl dispatch 'hl.dsp.exec_cmd("hypridle")' >/dev/null 2>&1 || true ;;
     file_search)
-      pkill -f 'walker --gapplication-service' 2>/dev/null; sleep 0.3
-      hyprctl dispatch 'hl.dsp.exec_cmd("walker --gapplication-service")' >/dev/null 2>&1 || true ;;
+      systemctl --user restart walker.service >/dev/null 2>&1 || {
+        pkill -f 'walker --gapplication-service' 2>/dev/null; sleep 0.3
+        hyprctl dispatch 'hl.dsp.exec_cmd("walker --gapplication-service")' >/dev/null 2>&1; } ;;
     clock)
       if monarch-shell status >/dev/null 2>&1; then monarch-shell stop; write_clock; monarch-shell start; else write_clock; fi ;;
     *) hyprctl reload >/dev/null 2>&1 || true ;;
@@ -223,6 +224,7 @@ case "${1:-}" in
     save "$k" "$v"
     case $k in lock_after|sleep_after) write_idle ;; clock) ;; file_search) write_file_search ;; *) write_hypr ;; esac
     reload_for "$k"
+    (monarch-menu --search-cache </dev/null >/dev/null 2>&1 &)   # the menu search shows the new value
     echo "$k = $v" ;;
   list) for k in $ORDER; do printf '%-15s %-8s (%s)\n' "$k" "$(get "$k")" "${CHOICES[$k]}"; done ;;
   apply) write_hypr; write_idle; write_clock; write_file_search ;;

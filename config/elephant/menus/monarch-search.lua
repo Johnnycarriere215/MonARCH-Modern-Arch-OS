@@ -5,6 +5,10 @@
 -- result says where it lives, e.g. "Menu › System".
 --
 -- The items come from bin/monarch-menu --search, so there is one source of truth.
+-- Building that list takes a second or two, and this runs on every key press,
+-- so it reads a cached copy (~/.cache/monarch/menu-search.tsv) instead. The
+-- cache is rebuilt in the background after every menu choice and at most every
+-- few minutes while you type; only the very first search ever waits for it.
 Name = "monarch-search"
 NamePretty = "Menu"
 Cache = false
@@ -22,9 +26,20 @@ local function split(line)
     return t
 end
 
+local cache = (os.getenv("XDG_CACHE_HOME") or ((os.getenv("HOME") or "") .. "/.cache")) .. "/monarch/menu-search.tsv"
+local lastRefresh = 0
+
 function GetEntries()
     local entries = {}
-    local h = io.popen("monarch-menu --search 2>/dev/null")
+    local h = io.open(cache, "r")
+    if not h then
+        os.execute("monarch-menu --search-cache >/dev/null 2>&1")   -- first time only
+        h = io.open(cache, "r")
+        lastRefresh = os.time()
+    elseif os.time() - lastRefresh > 300 then
+        os.execute("setsid monarch-menu --search-cache >/dev/null 2>&1 &")
+        lastRefresh = os.time()
+    end
     if not h then return entries end
     for line in h:lines() do
         local f = split(line)

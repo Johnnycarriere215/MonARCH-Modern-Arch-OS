@@ -3,4 +3,10 @@
 # `walker` starts a whole GTK program just to pass the request on (~200-300 ms);
 # calling the background service directly takes ~20 ms. If the service is not
 # running, fall back to plain walker (which also starts it).
-busctl --user call dev.benz.walker /dev/benz/walker org.freedesktop.Application Activate 'a{sv}' 0 >/dev/null 2>&1 || exec walker "$@"
+call() { busctl --user call dev.benz.walker /dev/benz/walker org.freedesktop.Application Activate 'a{sv}' 0 >/dev/null 2>&1; }
+call && exit 0
+# The service is down: bring it back (it stays up for next time) and use it.
+if systemctl --user start walker.service >/dev/null 2>&1; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; call && exit 0; done
+fi
+exec walker "$@"

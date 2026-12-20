@@ -550,7 +550,11 @@ search_list() {
 }
 open_menu() {   # open_menu <elephant menu name>
   [[ -z ${MONARCH_MENU_CLASSIC:-} && -f ${XDG_CONFIG_HOME:-$HOME/.config}/elephant/menus/monarch-menu.lua ]] || return 1
-  pgrep -f 'walker --gapplication-service' >/dev/null || return 1
+  if ! pgrep -f 'walker --gapplication-service' >/dev/null; then
+    # the launcher service is down: start it rather than fall back to the slow pickers
+    systemctl --user start walker.service >/dev/null 2>&1 || return 1
+    local i; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f 'walker --gapplication-service' >/dev/null && break; sleep 0.1; done
+  fi
   if [[ $1 == monarch ]]; then   # the top level also searches every item as you type
     walker -s monarchmenu --theme monarch -H -N --width 420 --maxheight 520 >/dev/null 2>&1 &
   else
@@ -564,11 +568,17 @@ main() {
       [[ " $SECTIONS " == *" ${2:-} "* ]] || return 1
       list_items "${@:2}"; return ;;
     --search) search_list; return ;;
+    --search-cache)   # write the search list to a file the menu reads instantly
+      local c=${XDG_CACHE_HOME:-$HOME/.cache}/monarch/menu-search.tsv
+      mkdir -p "${c%/*}"; exec 9>"$c.lock"; flock -n 9 || return 0
+      search_list > "$c.tmp" && mv -f "$c.tmp" "$c"; return ;;
     --do)
       [[ " $SECTIONS " == *" ${2:-} "* && -n ${3:-} ]] || return 1
       MONARCH_MENU_CHOICE=$(mktemp); printf '%s\n' "${@:3}" > "$MONARCH_MENU_CHOICE"; export MONARCH_MENU_CHOICE
       sleep 0.15   # let the menu finish closing before anything else opens
-      "menu_$2"; rm -f "$MONARCH_MENU_CHOICE"; return ;;
+      "menu_$2"; rm -f "$MONARCH_MENU_CHOICE"
+      # values in the search list ("Gaps: large") may have changed
+      (sleep 2; "$0" --search-cache) </dev/null >/dev/null 2>&1 & disown; return ;;
   esac
   case "${1:-}" in
     "") open_menu monarch && return ;;
