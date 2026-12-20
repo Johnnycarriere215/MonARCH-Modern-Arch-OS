@@ -15,6 +15,8 @@ stage_47_shell() {
   # monarch-bar-start runs it at login; this stages its plugins for the user.
   "$MONARCH_HOME/bin/monarch-shell" setup >/dev/null \
     || { warn "the MonARCH shell is not set up — Waybar will be used"; return 0; }
+  # round or square corners, as settings.toml says (round unless changed)
+  "$MONARCH_HOME/bin/monarch-corners" apply >/dev/null 2>&1 || true
   ok "MonARCH shell (bar)"
 }
 

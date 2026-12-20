@@ -382,7 +382,7 @@ function normalizePresentation(value) {
     result.panelBorder = value.panelBorder
   if (typeof value.shadow === "boolean") result.shadow = value.shadow
   if (typeof value.frost === "boolean") result.frost = value.frost
-  if (["large", "small"].indexOf(String(value.radius || "")) !== -1)
+  if (["large", "small", "none"].indexOf(String(value.radius || "")) !== -1)
     result.radius = String(value.radius)
   if (paletteIdValid(value.accent))
     result.accent = normalizedPaletteId(value.accent)

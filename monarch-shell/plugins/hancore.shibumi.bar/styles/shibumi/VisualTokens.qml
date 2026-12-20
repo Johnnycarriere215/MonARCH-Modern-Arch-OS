@@ -29,11 +29,13 @@ Item {
   readonly property int islandOffsetY: Commons.Style.space(3)
   readonly property int slotHeight: Commons.Style.space(28)
   readonly property int pillHeight: Commons.Style.space(24)
-  readonly property int pillRadius: Commons.Style.space(
+  // radius "none" is MonARCH's square corners (monarch-corners)
+  readonly property bool squareCorners: presentation.radius === "none"
+  readonly property int pillRadius: squareCorners ? 0 : Commons.Style.space(
     presentation.radius === "small" ? 6 : 12)
-  readonly property int islandRadius: Commons.Style.space(
+  readonly property int islandRadius: squareCorners ? 0 : Commons.Style.space(
     presentation.radius === "small" ? 8 : 16)
-  readonly property int tileRadius: v2Shell
+  readonly property int tileRadius: squareCorners ? 0 : v2Shell
     ? Commons.Style.space(10)
     : Math.max(1, pillRadius - Commons.Style.space(2))
   readonly property int pillPaddingX: Commons.Style.space(9)

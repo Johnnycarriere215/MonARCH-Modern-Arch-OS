@@ -50,11 +50,17 @@ Column {
           fallback: false
         }
       ]
+  // "none" is MonARCH's square corners (Menu > Style > Corners squares the
+  // windows and menus as well)
   readonly property var radiusOptions: v2Active
-    ? []
+    ? [
+        { value: "large", label: "Round" },
+        { value: "none", label: "Square" }
+      ]
     : [
         { value: "large", label: "Radius 12" },
-        { value: "small", label: "Radius 6" }
+        { value: "small", label: "Radius 6" },
+        { value: "none", label: "Square" }
       ]
   readonly property var colorOptions: [
     { value: "color01", label: "01" },
@@ -156,7 +162,8 @@ Column {
 
       delegate: CompactSettingChoice {
         required property var modelData
-        width: (parent.width - parent.spacing) / 2
+        width: (parent.width - parent.spacing * (root.radiusOptions.length - 1))
+          / root.radiusOptions.length
         controller: root.controller
         label: modelData.label
         selected: String(root.controller.barPresentation.radius || "large")

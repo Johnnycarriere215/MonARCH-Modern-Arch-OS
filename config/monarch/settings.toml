@@ -22,6 +22,9 @@ mode = "tiling"
 bar = "shell"
 rise_layout = "v2"   # only for bar = "rise": "v1" classic, "v2" compact
 theme = "monarch"
+# Corners of windows, the bar, menus and notifications: "round" or "square".
+# Change it with Menu > Style > Corners or `monarch-corners toggle`.
+corners = "round"
 
 # balanced | powersave | performance
 # Drives CPU governor and the animation budget. Implemented in T6.

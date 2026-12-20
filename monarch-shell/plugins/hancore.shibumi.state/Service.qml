@@ -504,7 +504,8 @@ Item {
     if (["border", "panelBorder", "shadow", "frost"].indexOf(name) >= 0) {
       if (typeof value !== "boolean") return false
     } else if (name === "radius") {
-      if (["large", "small"].indexOf(String(value || "")) < 0) return false
+      // "none": MonARCH's square corners (monarch-corners)
+      if (["large", "small", "none"].indexOf(String(value || "")) < 0) return false
     } else if (name === "accent") {
       if (!ShibumiConfig.paletteIdValid(value)) return false
       normalizedValue = ShibumiConfig.normalizedPaletteId(value)

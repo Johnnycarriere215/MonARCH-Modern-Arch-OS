@@ -112,6 +112,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | **Own apps as packages**: MonARCH Code, MonARCH Suite, Notes preinstalled; SoundCraft and MonARCH Film in Menu › Install (`monarch-install-soundcraft`, `monarch-install-film`) | `packages/pkgbuilds/`, `packages/monarch-apps.packages`, `bin/monarch-app-build` | `sudo pacman -R <name>` |
 | **Menu search**: typing in the MonARCH menu searches every entry of every submenu; the line under each result shows where it lives (Menu › System) | `bin/monarch-menu` (`--search`), `config/elephant/menus/monarch-search.lua`, `config/walker/config.toml` | — |
 | **Omarchy themes**: `monarch theme install <repo>` and `omarchy-theme-install <repo>` accept Omarchy theme repos and convert their colours | `bin/monarch-theme-from-omarchy`, `bin/monarch-theme-install`, `bin/omarchy-theme-*` | `monarch theme remove <name>` |
+| **Corners toggle**: Menu › Style › Corners (or `monarch-corners toggle`) switches windows, the bar, the Control Center, menus and notifications between round (the default) and square | `bin/monarch-corners`, `corners` in `settings.toml`, `~/.config/hypr/corners.conf`, `bin/monarch-theme-apply` | Menu › Style › Corners › Round |
 | **Fix: "Waiting for elephant"** on the USB stick and fresh installs: the launcher's data service is now enabled even where the installer runs without a user session | `install/_common.sh` (`enable_user_unit`) | — |
 
 ## Migrations

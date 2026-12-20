@@ -53,12 +53,14 @@ Ui.Panel {
     : displayMode === "text" ? "numbers" : workspaceStyle
   // V1 keeps the original QS Rise radius contract. The later V2 renderer has
   // fixed marker geometry and must not inherit the V1 Radius 12/6 setting.
-  readonly property real numberMarkerRadius: v2Mode
+  readonly property bool squareCorners: !!(tokens && tokens.presentation
+    && tokens.presentation.radius === "none")
+  readonly property real numberMarkerRadius: squareCorners ? 0 : v2Mode
     ? Commons.Style.space(10)
     : tokens && tokens.presentation
       && tokens.presentation.radius === "small"
         ? Commons.Style.space(5) : Commons.Style.space(10)
-  readonly property real frameMarkerRadius: v2Mode
+  readonly property real frameMarkerRadius: squareCorners ? 0 : v2Mode
     ? Commons.Style.space(5)
     : tokens && tokens.presentation
       && tokens.presentation.radius === "small"
@@ -533,7 +535,7 @@ Ui.Panel {
             anchors.centerIn: parent
             width: cell.defaultHaloWidth
             height: Commons.Style.space(16)
-            radius: height / 2
+            radius: root.squareCorners ? 0 : height / 2
             color: Qt.rgba(root.widgetInk.r, root.widgetInk.g,
               root.widgetInk.b,
               cell.focused ? 0.20 : cell.occupied ? 0.18 : 0.06)
@@ -549,7 +551,7 @@ Ui.Panel {
             anchors.centerIn: parent
             width: cell.defaultMarkerWidth
             height: Commons.Style.space(8)
-            radius: height / 2
+            radius: root.squareCorners ? 0 : height / 2
             color: cell.tintColor(cell.focused || cell.occupied
               ? root.widgetInk : Qt.rgba(root.widgetInk.r,
                 root.widgetInk.g, root.widgetInk.b, 0.25))
@@ -691,7 +693,7 @@ Ui.Panel {
               x: surfaceInk.rasterExtent((parent.width - width) / 2)
               width: surfaceInk.rasterExtent(cell.auroraMarkerWidth)
               height: cell.auroraMarkerHeight
-              radius: height / 2
+              radius: root.squareCorners ? 0 : height / 2
               color: cell.tintColor(root.widgetInk)
               opacity: cell.auroraOpacity + (1 - cell.auroraOpacity) * cell.hoverPhase
               antialiasing: true

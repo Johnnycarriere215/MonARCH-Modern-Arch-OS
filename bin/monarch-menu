@@ -216,7 +216,13 @@ menu_keys() {
 }
 
 menu_style() {
-  case $(pick "Style" "󰏘  Theme" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰔡  Bar: MonARCH shell or Waybar" "󰑓  Reload bar" | strip) in
+  case $(pick "Style" "󰏘  Theme" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰹞  Corners: round or square" "󰔡  Bar: MonARCH shell or Waybar" "󰑓  Reload bar" | strip) in
+    "Corners:"*)
+      local now c r="Round (default)" q="Square"
+      now=$(monarch-corners status 2>/dev/null)
+      if [[ $now == square ]]; then q+="  ✓"; else r+="  ✓"; fi
+      c=$(pick "Corners" "󰢡  $r" "󰹞  $q" | strip) || return
+      case "$c" in Round*) monarch-corners round ;; Square*) monarch-corners square ;; esac ;;
     "Terminal font"*)
       local f; f=$(fc-list : family | grep -i 'nerd font$' | sort -u | walker --dmenu --theme monarch -p "Font…" -H -N --width 420 2>/dev/null)
       [[ -n "$f" ]] || return

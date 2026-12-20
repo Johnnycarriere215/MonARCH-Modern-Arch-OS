@@ -50,6 +50,10 @@ NAME=""
 declare -A RENDERED=()
 RELOAD_CMDS=()
 
+SQUARE=false
+[[ $(sed -n 's/^[[:space:]]*corners[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
+     "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml" 2>/dev/null | head -n1) == square ]] && SQUARE=true
+
 render_all() {
   local template target rendered cmd
   local count=0
@@ -74,6 +78,8 @@ render_all() {
     fi
 
     rendered=$(template_render "$template") || die "could not render $(basename "$template")"
+    # Square corners (monarch-corners): every radius in the theme files is 0.
+    [[ $SQUARE == true ]] && rendered=$(sed -E 's/(border-radius[[:space:]]*[:=][[:space:]]*)[0-9]+(px)?/\10\2/g' <<<"$rendered")
     RENDERED["$target"]=$rendered
     count=$((count + 1))
 
