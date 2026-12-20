@@ -148,9 +148,12 @@ and screensavers, a password keyring for apps like GitHub Desktop, and no
 system beeps. Super+K lists every key.
 
 **Or from the MonARCH USB stick (ISO).** Download the latest stick,
-[MonARCH installer ISO 2026.12.16](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases/tag/iso-2026.12.16).
-GitHub allows 2 GB per file, so it comes in two parts: the release page shows
-the one-line command that joins them into `monarch-2026.12.16-x86_64.iso`.
+`monarch-2026.12.16-x86_64.iso`, as one file from
+[Google Drive](https://drive.google.com/file/d/1bCpE-iq1W8xPf9KA7GGLKkjDXb7bBcX_/view?usp=sharing),
+or from the [GitHub release](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases/tag/iso-2026.12.16)
+in two parts (GitHub allows 2 GB per file; the release page shows how to join them).
+The [**Install Guide (PDF)**](docs/MonARCH-Install-Guide.pdf) walks through every
+step with screenshots, from download to first login.
 Write it to a USB stick of 4 GB or more (balenaEtcher, Ventoy, or `dd`) and boot it. The boot
 menu has two entries:
 
@@ -268,6 +271,7 @@ Other hardware is untested. NVIDIA is not supported yet.
 | [`docs/05-CHECKLIST.md`](docs/05-CHECKLIST.md) | Human-only actions |
 | [`docs/06-RELEASE.md`](docs/06-RELEASE.md) | ISO and release process |
 | [`docs/12-CHANGES.md`](docs/12-CHANGES.md) | **Everything changed on the reference machine, and how to undo each part** |
+| [`docs/MonARCH-Install-Guide.pdf`](docs/MonARCH-Install-Guide.pdf) | **Install guide** for the USB stick: download, BIOS, installer, first login, with screenshots |
 | [`docs/MonARCH-install-card.pdf`](docs/MonARCH-install-card.pdf) | **Two-page printable card** — BIOS, archinstall answers, first keys, what to do when it breaks |
 
 ## Credit where it's due
