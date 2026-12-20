@@ -147,9 +147,11 @@ MonARCH menu (Super+Alt+Space, arrow keys, Left goes back), the lock screen
 and screensavers, a password keyring for apps like GitHub Desktop, and no
 system beeps. Super+K lists every key.
 
-**Or from the MonARCH USB stick (ISO).** Download `monarch-*.iso` from
-[Releases](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases),
-write it to a USB stick (balenaEtcher, Ventoy, or `dd`) and boot it. The boot
+**Or from the MonARCH USB stick (ISO).** Download the latest stick,
+[MonARCH installer ISO 2026.12.16](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases/tag/iso-2026.12.16).
+GitHub allows 2 GB per file, so it comes in two parts: the release page shows
+the one-line command that joins them into `monarch-2026.12.16-x86_64.iso`.
+Write it to a USB stick of 4 GB or more (balenaEtcher, Ventoy, or `dd`) and boot it. The boot
 menu has two entries:
 
 - **Try MonARCH**: the full desktop runs from the stick. Nothing on the
@@ -237,7 +239,7 @@ without changing the default.
 | 2 | Themes, keys, bar, modes, updates, installers | **done**; the "break an update, roll it back" drill is still to do |
 | 2b | The look: boot, login, lock, screensavers, Rise bar, keyboard menu | **done** (rounds 4-11, see [`docs/12-CHANGES.md`](docs/12-CHANGES.md)) |
 | 3 | Settings GUI, first-run wizard | not started |
-| 4 | The ISO | first build: live installer (`iso/`), untested on hardware |
+| 4 | The ISO | graphical installer (`iso/`), full install tested in a VM, untested on hardware |
 
 `PROGRESS.md` is the real answer — updated every session, with per-task notes
 on every decision and why it was made.
