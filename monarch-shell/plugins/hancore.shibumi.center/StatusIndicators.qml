@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
+import Quickshell.Io
 import qs.Commons as Commons
 import qs.Ui as Ui
 import "../hancore.shibumi.state/lib/presentation" as Presentation
@@ -17,7 +19,14 @@ Item {
   readonly property var stateService: bar && "shell" in bar && bar.shell
     && typeof bar.shell.serviceFor === "function"
     ? bar.shell.serviceFor("hancore.shibumi.state") : null
-  readonly property bool hasActive: statusService
+  // MonARCH focus timer (bin/monarch-focus): "<focus|break> <end epoch>"
+  property string focusPhase: ""
+  property double focusEnd: 0
+  property double nowMs: Date.now()
+  readonly property bool focusActive: focusPhase !== "" && focusEnd * 1000 > nowMs
+  readonly property real focusWidth: focusIcon.implicitWidth + focusText.implicitWidth
+    + Commons.Style.space(5) + 6
+  readonly property bool hasActive: focusActive || statusService
     && (statusService.stayAwake || statusService.notificationsSilenced
       || statusService.recording || statusService.voxtypeActive)
   readonly property string idleIconFamily: idleIcon.font.family
@@ -31,14 +40,14 @@ Item {
       : bar ? bar.urgent : Commons.Color.urgent
   readonly property string voxtypeIconFamily: voxtypeIcon.font.family
   readonly property real dndOpticalCenterOffset: 1
-  readonly property int activeCount: (statusService && statusService.stayAwake ? 1 : 0)
+  readonly property int activeCount: (focusActive ? 1 : 0) + (statusService && statusService.stayAwake ? 1 : 0)
     + (statusService && statusService.notificationsSilenced ? 1 : 0)
     + (statusService && statusService.recording ? 1 : 0)
     + (statusService && statusService.voxtypeActive ? 1 : 0)
   readonly property real recordingWidth: recordingIcon.width
     + recordingText.implicitWidth + Commons.Style.space(5) + 6
-  readonly property real activeWidth:
-    (statusService && statusService.stayAwake ? 20 : 0)
+  readonly property real activeWidth: (focusActive ? focusWidth : 0)
+    +    (statusService && statusService.stayAwake ? 20 : 0)
     + (statusService && statusService.notificationsSilenced ? 20 : 0)
     + (statusService && statusService.recording ? recordingWidth : 0)
     + (statusService && statusService.voxtypeActive ? 20 : 0)
@@ -60,6 +69,34 @@ Item {
     return hours > 0
       ? hours + ":" + pad(minutes) + ":" + pad(seconds)
       : pad(minutes) + ":" + pad(seconds)
+  }
+
+  function focusText() {
+    const left = Math.max(0, Math.round(focusEnd - nowMs / 1000))
+    return Math.floor(left / 60) + ":" + pad(left % 60)
+  }
+
+  FileView {
+    id: focusFile
+    path: (Quickshell.env("XDG_STATE_HOME")
+      || (Quickshell.env("HOME") || "") + "/.local/state") + "/monarch/focus"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      const f = text().trim().split(/\s+/)
+      root.focusPhase = f.length === 2 ? f[0] : ""
+      root.focusEnd = f.length === 2 ? Number(f[1]) : 0
+      root.nowMs = Date.now()
+    }
+    onLoadFailed: { root.focusPhase = ""; root.focusEnd = 0 }
+  }
+
+  Timer {   // ticks only while a timer runs; also notices the file going away
+    interval: 1000
+    repeat: true
+    running: root.focusPhase !== ""
+    onTriggered: { root.nowMs = Date.now(); focusFile.reload() }
   }
 
   function toggleStayAwake() {
@@ -91,6 +128,49 @@ Item {
     id: indicatorRow
     anchors.centerIn: parent
     spacing: Commons.Style.space(8)
+
+    Item {
+      id: focusIndicator
+      visible: root.focusActive
+      implicitWidth: visible ? root.focusWidth : 0
+      implicitHeight: root.implicitHeight
+      width: implicitWidth
+      height: implicitHeight
+
+      Row {
+        anchors.centerIn: parent
+        spacing: Commons.Style.space(5)
+        Text {
+          id: focusIcon
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.focusPhase === "break" ? "󰾪" : "󰔟"
+          color: root.contentColor
+          font.family: root.bar ? root.bar.fontFamily : Commons.Style.font.family
+          font.pixelSize: 13
+        }
+        Text {
+          id: focusText
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.focusText()
+          color: root.contentColor
+          font.family: root.bar ? root.bar.fontFamily : Commons.Style.font.family
+          font.pixelSize: 11
+        }
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onEntered: if (root.bar) root.bar.showTooltip(focusIndicator,
+          (root.focusPhase === "break" ? "Break" : "Focus") + " · " + root.focusText() + " left\nClick to stop")
+        onExited: if (root.bar) root.bar.hideTooltip(focusIndicator)
+        onClicked: {
+          if (root.bar) root.bar.hideTooltip(focusIndicator)
+          if (root.bar && typeof root.bar.run === "function") root.bar.run("monarch-focus stop")
+        }
+      }
+    }
 
     Item {
       id: idleIndicator

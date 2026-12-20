@@ -262,7 +262,7 @@ menu_style() {
 
 menu_setup() {
   local hypr="$HOME/.config/hypr"
-  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰍉  Screen zoom: $(monarch-zoom 2>/dev/null | sed -E 's/^Zoom: ([0-9]+%).*/\1/')" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖯  Window style: $(monarch-mode-current 2>/dev/null)" "󰖲  Window look (gaps, borders, blur)" "󰌾  Lock and sleep" "󰥔  Clock: $(monarch-setting get clock 2>/dev/null)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar widgets (move, add, remove)" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
+  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰍉  Screen zoom: $(monarch-zoom 2>/dev/null | sed -E 's/^Zoom: ([0-9]+%).*/\1/')" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖯  Window style: $(monarch-mode-current 2>/dev/null)" "󰖲  Window look (gaps, borders, blur)" "󰌾  Lock and sleep" "󰥔  Clock: $(monarch-setting get clock 2>/dev/null)" "󰖔  Night light: $(monarch-setting get night_light 2>/dev/null)" "󰍉  File search in the menu: $(monarch-setting get file_search 2>/dev/null)" "󰄜  Phone link" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar widgets (move, add, remove)" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
     Power*)
       local pp; pp=$(powerprofilesctl list 2>/dev/null | grep -oE '^[ *]+[a-z-]+:' | tr -d ' *:' | walker --dmenu --theme monarch -p "Power profile (now: $(powerprofilesctl get 2>/dev/null))…" -H -N --width 380 2>/dev/null)
       [[ -n "$pp" ]] && powerprofilesctl set "$pp" && notify "Power profile" "$pp" ;;
@@ -295,6 +295,12 @@ menu_setup() {
     Lock*)      menu_lock ;;
     Clock*)
       local c; c=$(choose_setting "Clock" clock "24h:24-hour (16:30)" "12h:12-hour (4:30 PM)") && monarch-setting set clock "$c" >/dev/null ;;
+    Night*)
+      local c t; t=$(monarch-nightlight times 2>/dev/null | awk '{print $1" to "$2}')
+      c=$(choose_setting "Night light (a warmer screen in the evening)" night_light "off:Off (default)" "sunset:Sunset to sunrise (tonight: $t)" "always:Always on") && monarch-nightlight "$c" >/dev/null ;;
+    "File search"*)
+      set_from file_search "File search in the menu" "on:On: matching files show under the settings (at most 6)" "off:Off: the menu only finds settings and apps" ;;
+    Phone*) menu_phone ;;
     Startup*)
       case $(pick "Startup apps" "󰐕  Add" "󰍴  Remove" "󰋼  List" | strip) in
         Add*)    local c; c=$(ask "Command to run at login") && [[ -n "$c" ]] && monarch startup add "$c" && notify "Will start at login" "$c" ;;
@@ -364,6 +370,43 @@ menu_lock() {
   esac
 }
 
+menu_focus() {
+  case $(pick "Focus timer (Do Not Disturb while it runs)" "󰔟  25 minutes, 5 minute break" "󰔟  50 minutes, 10 minute break" "󰔟  15 minutes, 3 minute break" | strip) in
+    25*) monarch-focus start 25 5 >/dev/null ;;
+    50*) monarch-focus start 50 10 >/dev/null ;;
+    15*) monarch-focus start 15 3 >/dev/null ;;
+  esac
+}
+
+menu_sets() {
+  local -a items=(); local s
+  while IFS= read -r s; do [[ -n $s ]] && items+=("󰕰  Open: $s"); done < <(monarch-sets list)
+  local got; got=$(pick "Workspace sets" "${items[@]}" "󰆓  Save what's open now as a set" "󰍴  Remove a set" | strip) || return 0
+  case $got in
+    "Open: "*) monarch-sets open "${got#Open: }" >/dev/null ;;
+    Save*) local n; n=$(ask "Name for this set (e.g. School, Work)") && [[ -n $n ]] && monarch-sets save "$n" >/dev/null ;;
+    Remove*)
+      local r; r=$(monarch-sets list | walker --dmenu --theme monarch -p "Remove which set…" -H -N --width 380 2>/dev/null)
+      [[ -n $r ]] && monarch-sets remove "$r" >/dev/null && notify "Removed set" "$r" ;;
+  esac
+}
+
+menu_phone() {
+  if ! command -v kdeconnect-cli >/dev/null; then
+    case $(pick "Phone link (not set up yet)" "󰄜  Set up Phone link (asks for your password)" "󰋼  What does it do?" | strip) in
+      Set*)  present "Phone link setup" "monarch-phone setup" ;;
+      What*) present "Phone link" "monarch-phone help" ;;
+    esac
+    return 0
+  fi
+  case $(pick "Phone link" "󰄜  Open Phone link (pair, texts, files)" "󰄜  Send a file to my phone" "󰂞  Ring my phone (find it)" "󰋼  Paired phones" | strip) in
+    Open*)   monarch-phone open ;;
+    Send*)   setsid monarch-phone send >/dev/null 2>&1 & ;;
+    Ring*)   monarch-phone ring >/dev/null ;;
+    Paired*) present "Phone link" "monarch-phone status" ;;
+  esac
+}
+
 menu_learn() {
   case $(pick "Learn" "󰌌  Keybindings" "󰈙  MonARCH notes and rollback" "󰣇  Arch Wiki" "  Hyprland Wiki" "󰊠  Omarchy Manual" "󰆍  Bash cheatsheet" | strip) in
     Keybindings*) setsid monarch-keys-show >/dev/null 2>&1 & ;;
@@ -380,8 +423,9 @@ menu_trigger() {
   mkdir -p "$shots" "$vids"
   local rec="󰑋  Screen record (region)"; pgrep -x gpu-screen-recorder >/dev/null && rec="󰓛  Stop recording"
   local idle="󰒲  Keep awake (stop auto-lock)"; pgrep -x hypridle >/dev/null || idle="󰒳  Allow auto-lock again"
+  local focus="󰔟  Focus timer: start (25 min)"; [[ $(monarch-focus status 2>/dev/null) != off ]] && focus="󰔟  Focus timer: stop ($(monarch-focus status | sed 's/^[a-z]* //'))"
   local perf="󰓅  Performance mode on"; [[ $(monarch-mode-current 2>/dev/null) == performance ]] && perf="󰾆  Performance mode off"
-  case $(pick "Trigger" "󰩭  Snip (Super+Shift+S)" "󰹑  Screenshot (region)" "󰍹  Screenshot (full screen)" "$rec" "󰈊  Color picker" "󰅌  Clipboard history" "$idle" "󰊄  Copy text from screen (OCR)" "󰞅  Emoji picker" "󰂛  Do Not Disturb on / off" "$perf" "󰾅  Power profile: next" "󰍉  Find a file" "󰖯  Switch window" "󰒲  Stop a running app" "󰖲  Toggle floating window" | strip) in
+  case $(pick "Trigger" "󰩭  Snip (Super+Shift+S)" "󰹑  Screenshot (region)" "󰍹  Screenshot (full screen)" "$rec" "󰈊  Color picker" "󰅌  Clipboard history" "$idle" "󰊄  Copy text from screen (OCR)" "󰞅  Emoji picker" "󰂛  Do Not Disturb on / off" "$focus" "󰕰  Workspace sets" "$perf" "󰾅  Power profile: next" "󰍉  Find a file" "󰖯  Switch window" "󰒲  Stop a running app" "󰖲  Toggle floating window" | strip) in
     "Snip"*) setsid monarch-snip >/dev/null 2>&1 & ;;
     "Screenshot (region)"*) local f="$shots/$(date +%F_%H-%M-%S).png"; sleep 0.2; grim -g "$(slurp)" "$f" && wl-copy <"$f" && notify -i "$f" "Screenshot copied" "$f" ;;
     "Screenshot (full"*)    local f="$shots/$(date +%F_%H-%M-%S).png"; sleep 0.3; grim "$f" && wl-copy <"$f" && notify -i "$f" "Screenshot copied" "$f" ;;
@@ -394,6 +438,9 @@ menu_trigger() {
     "Copy text"*)    setsid monarch-toggle ocr >/dev/null 2>&1 & ;;
     "Emoji"*)        setsid walker -m symbols >/dev/null 2>&1 & ;;
     "Do Not"*)       monarch-toggle dnd ;;
+    "Focus timer: start"*) menu_focus ;;
+    "Focus timer: stop"*)  monarch-focus stop >/dev/null ;;
+    "Workspace sets"*) menu_sets ;;
     "Performance mode"*) monarch-toggle performance ;;
     "Power profile"*) monarch-toggle power ;;
     "Find a file"*)  setsid walker -m files >/dev/null 2>&1 & ;;
@@ -407,7 +454,8 @@ menu_trigger() {
 }
 
 menu_share() {
-  case $(pick "Share" "󰅌  Clipboard text as file" "󰉋  File (LocalSend)" | strip) in
+  case $(pick "Share" "󰄜  Send a file to my phone" "󰅌  Clipboard text as file" "󰉋  File (LocalSend)" | strip) in
+    Send*) if command -v kdeconnect-cli >/dev/null; then setsid monarch-phone send >/dev/null 2>&1 & else menu_phone; fi ;;
     Clipboard*) local f="$HOME/Downloads/clipboard-$(date +%s).txt"; wl-paste >"$f" && notify "Saved" "$f" ;;
     File*) if command -v localsend >/dev/null; then localsend & else inst "LocalSend" localsend-bin; fi ;;
   esac
@@ -477,7 +525,7 @@ list_items() {
 
 # Items one more level down that are lists too (never an action, never a
 # yes/no question), so search finds "Discord" under Install → Popular apps.
-DEEP_LIST="install:Popular apps|install:Development|install:Editor|install:Terminal|install:AI|install:Gaming|install:Service|install:Font|install:Web app|install:Terminal app (TUI)|style:Theme|setup:Startup apps|setup:Window look (gaps, borders, blur)|setup:Keyboard, mouse, touchpad|setup:Lock and sleep|keys:Reset to defaults"
+DEEP_LIST="install:Popular apps|install:Development|install:Editor|install:Terminal|install:AI|install:Gaming|install:Service|install:Font|install:Web app|install:Terminal app (TUI)|style:Theme|setup:Startup apps|setup:Window look (gaps, borders, blur)|setup:Keyboard, mouse, touchpad|setup:Lock and sleep|setup:Phone link|trigger:Workspace sets|keys:Reset to defaults"
 DEEP_SKIP="keys:Reset to defaults"
 
 # Every item in every section, for typing in the menu: one line each,

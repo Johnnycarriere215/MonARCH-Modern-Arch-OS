@@ -26,12 +26,15 @@ labels = "asdfghjkl"
 [providers]
 default = ["menus:monarchapps", "calc"]
 empty = ["menus:monarchapps"]
+ignore_preview = ["files"]   # the menu keeps its size when a file is picked
 
 # The MonARCH menu (Super+Alt+Space) opens with this set: its sections while
 # the search box is empty, every item of every section once you type
 # (config/elephant/menus/monarch-search.lua), each with where it lives.
+# "files" adds up to 6 matching files under the settings; turn it off in
+# Menu > Setup > File search (monarch-setting file_search off).
 [providers.sets.monarchmenu]
-default = ["menus:monarch-search"]
+default = ["menus:monarch-search", "files"]
 empty = ["menus:monarch"]
 
 [providers.actions]
@@ -127,3 +130,7 @@ empty = ["menus:monarch"]
   { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
   { action = "menus:parent", label = "back", bind = "Left", after = "Nothing" },
 ]
+
+# File results stay few, so they never bury the menu's own items.
+[providers.max_results_provider]
+files = 6

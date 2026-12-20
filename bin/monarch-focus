@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#DESC: Focus timer: work for 25 minutes with Do Not Disturb on, then a 5-minute break
+#
+#   monarch-focus start [minutes] [break]   default 25 and 5
+#   monarch-focus stop
+#   monarch-focus toggle                    start, or stop if running
+#   monarch-focus status                    "focus 12:04 left", "break 3:10 left" or "off"
+#
+# While it runs, the bar shows the time left (click it to stop) and
+# notifications are held back (critical alerts still show). A soft chime and
+# a notification mark the break and its end. Your own Do Not Disturb choice
+# is put back afterwards.
+set -uo pipefail
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/monarch
+state=$state_dir/focus          # "<focus|break> <end epoch>", read by the bar
+pidf=$state_dir/focus.pid
+dndf=$state_dir/focus.dnd-before
+mkdir -p "$state_dir"
+
+notify() { notify-send -a "MonARCH" -i alarm "$@" 2>/dev/null || true; }
+chime() {
+  local s
+  for s in /usr/share/sounds/freedesktop/stereo/complete.oga /usr/share/sounds/freedesktop/stereo/bell.oga; do
+    [[ -f $s ]] && { pw-play "$s" >/dev/null 2>&1 || paplay "$s" >/dev/null 2>&1; } & break
+  done
+}
+dnd_on()  { makoctl mode 2>/dev/null | grep -qx do-not-disturb && echo on > "$dndf" || echo off > "$dndf"; makoctl mode -a do-not-disturb >/dev/null 2>&1 || true; }
+dnd_put_back() {
+  [[ -f $dndf ]] || return 0
+  [[ $(cat "$dndf") == on ]] || makoctl mode -r do-not-disturb >/dev/null 2>&1 || true
+  rm -f "$dndf"
+}
+running() { [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
+
+stop() {
+  if running; then kill "$(cat "$pidf")" 2>/dev/null; fi
+  rm -f "$pidf" "$state"; dnd_put_back
+}
+
+run() {   # the timer itself, in the background
+  local work=$1 rest=$2
+  trap 'rm -f "$state" "$pidf"; dnd_put_back; exit 0' TERM INT
+  dnd_on
+  echo "focus $(( $(date +%s) + work * 60 ))" > "$state"
+  sleep $(( work * 60 ))
+  dnd_put_back
+  chime; notify "Focus done: take a break" "$work minutes done. Back in $rest minutes."
+  echo "break $(( $(date +%s) + rest * 60 ))" > "$state"
+  sleep $(( rest * 60 ))
+  rm -f "$state" "$pidf"
+  chime; notify "Break over" "Start another focus session from Menu › Trigger › Focus timer."
+}
+
+case "${1:-status}" in
+  start)
+    work=${2:-25} rest=${3:-5}
+    [[ $work =~ ^[0-9]+$ && $rest =~ ^[0-9]+$ && $work -gt 0 ]] || { echo "usage: monarch-focus start [minutes] [break minutes]" >&2; exit 2; }
+    stop
+    notify "Focus: $work minutes" "Notifications are held until the break. Click the timer in the bar to stop."
+    sleep 0.5   # let that one show before Do Not Disturb starts
+    "$0" _run "$work" "$rest" </dev/null >/dev/null 2>&1 &
+    echo $! > "$pidf"; disown
+    echo "focus started: $work min, then a $rest min break" ;;
+  _run) run "$2" "$3" ;;
+  stop) was=false; running && was=true; stop; [[ $was == true ]] && notify "Focus stopped"; echo off ;;
+  toggle) if running; then "$0" stop; else "$0" start; fi ;;
+  status)
+    if running && [[ -f $state ]]; then
+      read -r phase end < "$state"; left=$(( end - $(date +%s) )); (( left < 0 )) && left=0
+      printf '%s %d:%02d left\n' "$phase" $(( left / 60 )) $(( left % 60 ))
+    else echo off; fi ;;
+  *) sed -n '4,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

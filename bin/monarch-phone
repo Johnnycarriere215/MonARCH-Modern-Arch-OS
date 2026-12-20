@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#DESC: Phone link (KDE Connect): files, notifications, texts and clipboard with your phone
+#
+#   monarch-phone setup         install KDE Connect, open its ports in the firewall, pair
+#   monarch-phone open          the KDE Connect window (pair, browse, settings)
+#   monarch-phone send [file]   send a file to your phone (asks which when no file)
+#   monarch-phone ring          make your phone ring (find it)
+#   monarch-phone status        installed? paired phones and whether they are reachable
+#   monarch-phone daemon        start the background service if installed (login)
+#   monarch-phone help          what it does, in plain words
+#
+# On the phone: install "KDE Connect" from the Play Store or F-Droid, be on
+# the same Wi-Fi, and accept the pairing request. Phone notifications then show
+# here, texts can be read and answered from the KDE Connect window, and copied
+# text goes both ways.
+set -uo pipefail
+notify() { notify-send -a MonARCH -i smartphone "$@" 2>/dev/null || true; }
+daemon_bin() { local d; for d in /usr/lib/kdeconnectd /usr/bin/kdeconnectd /usr/lib/x86_64-linux-gnu/libexec/kdeconnectd; do [[ -x $d ]] && { echo "$d"; return 0; }; done; return 1; }
+installed() { command -v kdeconnect-cli >/dev/null; }
+start_daemon() {
+  local d; d=$(daemon_bin) || return 1
+  pgrep -f kdeconnectd >/dev/null || { setsid "$d" >/dev/null 2>&1 < /dev/null & disown; sleep 1; }
+}
+need() { installed || { notify "Phone link is not set up" "Menu › Setup › Phone link sets it up."; echo "not set up: run monarch-phone setup" >&2; exit 1; }; }
+device() {   # the first reachable paired phone's id
+  kdeconnect-cli -a --id-only 2>/dev/null | head -n1
+}
+
+case "${1:-status}" in
+  setup)
+    # Runs in a terminal: the two sudo steps ask for your password there.
+    if ! installed; then
+      echo "Installing KDE Connect (asks for your password)…"
+      sudo pacman -S --needed --noconfirm kdeconnect || { echo "Install failed."; exit 1; }
+    fi
+    if command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -q '^Status: active'; then
+      echo "Letting your phone through the firewall (ports 1714-1764, local network only)…"
+      sudo ufw allow from 192.168.0.0/16 to any port 1714:1764 proto udp comment 'KDE Connect' >/dev/null
+      sudo ufw allow from 192.168.0.0/16 to any port 1714:1764 proto tcp comment 'KDE Connect' >/dev/null
+      sudo ufw allow from 10.0.0.0/8 to any port 1714:1764 proto udp comment 'KDE Connect' >/dev/null
+      sudo ufw allow from 10.0.0.0/8 to any port 1714:1764 proto tcp comment 'KDE Connect' >/dev/null
+    fi
+    start_daemon
+    echo
+    echo "Done. On your phone: install \"KDE Connect\" (Play Store or F-Droid),"
+    echo "join the same Wi-Fi, open it and tap this computer, then accept here."
+    setsid kdeconnect-app >/dev/null 2>&1 < /dev/null & disown ;;
+  open)   need; start_daemon; setsid kdeconnect-app >/dev/null 2>&1 < /dev/null & disown ;;
+  send)
+    need; start_daemon
+    f=${2:-}
+    [[ -n $f ]] || f=$(zenity --file-selection --title="Send to your phone" 2>/dev/null) || exit 0
+    [[ -f $f ]] || { echo "no such file: $f" >&2; exit 2; }
+    id=$(device); [[ -n $id ]] || { notify "Phone not found" "Is it on the same Wi-Fi with KDE Connect open?"; exit 1; }
+    kdeconnect-cli -d "$id" --share "$f" >/dev/null 2>&1 && notify "Sent to your phone" "$(basename "$f")" ;;
+  ring)
+    need; start_daemon; id=$(device); [[ -n $id ]] || { notify "Phone not found" "Is it on the same Wi-Fi with KDE Connect open?"; exit 1; }
+    kdeconnect-cli -d "$id" --ring >/dev/null 2>&1 && notify "Ringing your phone" ;;
+  status)
+    installed || { echo "not set up (monarch-phone setup)"; exit 0; }
+    start_daemon; out=$(kdeconnect-cli -l 2>&1); [[ $out == *"0 devices"* || -z $out ]] && echo "No phone paired yet. Open Phone link and pair from the phone." || echo "$out" ;;
+  daemon) installed && start_daemon; true ;;
+  help)
+    cat <<'TXT'
+Phone link connects your Android phone to this computer over your Wi-Fi:
+
+  - your phone's notifications show up here
+  - read and answer texts from the computer
+  - copy on one, paste on the other
+  - send files both ways (Menu > Share > Send a file to my phone)
+  - make the phone ring when you can't find it
+
+Set it up: Menu > Setup > Phone link > Set up. Then on the phone install
+"KDE Connect" (Play Store or F-Droid), join the same Wi-Fi, open it, tap
+this computer and accept the pairing request here.
+TXT
+    ;;
+  *) sed -n '4,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

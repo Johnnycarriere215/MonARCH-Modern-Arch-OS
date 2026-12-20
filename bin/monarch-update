@@ -252,6 +252,11 @@ step_config() {
   # tells you. That is why this can run unattended at the end of an update.
   "$MONARCH_HOME/bin/monarch-config-apply" "${args[@]}" \
     || warn "config apply had problems — run it by hand to see them"
+  # put back the choices from Menu > Setup that live in shipped files
+  if [[ "$DRY_RUN" == false ]]; then
+    "$MONARCH_HOME/bin/monarch-setting" apply >/dev/null 2>&1 || true
+    "$MONARCH_HOME/bin/monarch-nightlight" apply >/dev/null 2>&1 || true
+  fi
 }
 
 # --------------------------------------------------------------- 8. restart ---

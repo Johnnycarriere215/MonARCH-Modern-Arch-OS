@@ -108,6 +108,8 @@ ttf-material-symbols-variable # icons in the bar
 swayosd                       # volume/brightness on-screen display
 satty                         # screenshot editor (Snip)
 hyprpicker                    # colour picker
+hyprsunset                    # night light (bin/monarch-nightlight)
+zenity                        # file picker for "Send a file to my phone"
 tesseract                     # copy text from the screen (OCR)
 tesseract-data-eng
 libnotify                     # notify-send

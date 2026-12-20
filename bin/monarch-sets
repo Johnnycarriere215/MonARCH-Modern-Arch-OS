@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+#DESC: Workspace sets: save the apps you have open and open them all again later
+#
+#   monarch-sets save <name>     remember every open app and its workspace
+#   monarch-sets open <name>     start them again, each on its own workspace
+#   monarch-sets list            the saved sets
+#   monarch-sets show <name>     what a set opens
+#   monarch-sets remove <name>
+#
+# Apps already running are left alone, so opening a set twice does not double
+# it. Sets are plain text in ~/.config/monarch/sets/<name>.set, one app a line:
+#   <workspace> TAB <command>
+set -uo pipefail
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/monarch/sets
+mkdir -p "$dir"
+die() { echo "monarch-sets: $*" >&2; exit 2; }
+notify() { notify-send -a MonARCH -i view-grid "$@" 2>/dev/null || true; }
+clean() { local n; n=$(tr -cs 'A-Za-z0-9 _.-' ' ' <<<"$1" | sed -E 's/^ +| +$//g'); [[ -n $n ]] || die "give the set a name"; echo "$n"; }
+
+save() {
+  local name; name=$(clean "$1")
+  hyprctl clients -j 2>/dev/null | python3 -c '
+import json, os, shlex, sys
+skip_class = ("monarch-", "org.quickshell", "walker", "xdg-desktop-portal")
+seen, out = set(), []
+for c in sorted(json.load(sys.stdin), key=lambda c: (c["workspace"]["id"], c["at"][0], c["at"][1])):
+    ws, pid, cls = c["workspace"]["id"], c.get("pid", 0), c.get("class", "")
+    if ws <= 0 or pid <= 0 or cls.startswith(skip_class) or pid in seen:
+        continue
+    seen.add(pid)
+    try:
+        argv = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+    except OSError:
+        continue
+    argv = [a.decode(errors="replace") for a in argv if a]
+    if not argv:
+        continue
+    # renderer / zygote helpers are never what the user started
+    argv = [a for a in argv if not a.startswith(("--type=", "--crashpad"))]
+    out.append(f"{ws}\t{shlex.join(argv)}")
+print("\n".join(out))
+' > "$dir/$name.set.tmp" || die "could not read the open windows (is Hyprland running?)"
+  [[ -s "$dir/$name.set.tmp" ]] || { rm -f "$dir/$name.set.tmp"; die "no apps are open to save"; }
+  mv -f "$dir/$name.set.tmp" "$dir/$name.set"
+  local n; n=$(wc -l < "$dir/$name.set")
+  notify "Saved set: $name" "$n app(s). Open it again from Menu › Trigger › Workspace sets."
+  echo "saved $name: $n app(s)"
+}
+
+open_set() {
+  local name; name=$(clean "$1"); local f="$dir/$name.set"
+  [[ -f $f ]] || die "no set called '$name' (try: monarch-sets list)"
+  local running ws cmd exe started=0 first=""
+  running=$(hyprctl clients -j 2>/dev/null | python3 -c '
+import json, sys
+for c in json.load(sys.stdin):
+    try: print(open(f"/proc/{c[\"pid\"]}/cmdline","rb").read().split(b"\0")[0].decode())
+    except Exception: pass' 2>/dev/null)
+  while IFS=$'\t' read -r ws cmd; do
+    [[ -n $cmd ]] || continue
+    exe=$(eval "set -- $cmd" 2>/dev/null; echo "${1:-}")
+    [[ -n $exe ]] && grep -qxF "$exe" <<<"$running" && continue
+    [[ -z $first ]] && first=$ws
+    # Lua long strings, so quotes inside the command need no escaping
+    hyprctl dispatch "hl.dsp.exec_cmd([==[$cmd]==], { workspace = \"$ws silent\" })" >/dev/null 2>&1 \
+      || hyprctl dispatch "hl.dsp.exec_cmd([==[$cmd]==])" >/dev/null 2>&1
+    started=$(( started + 1 ))
+  done < "$f"
+  [[ -n $first ]] && hyprctl dispatch "hl.dsp.focus({ workspace = $first })" >/dev/null 2>&1
+  notify "Opened set: $name" "$started app(s) started; the rest were already open."
+  echo "opened $name: $started started"
+}
+
+case "${1:-list}" in
+  save)   [[ $# -ge 2 ]] || die "usage: monarch-sets save <name>"; shift; save "$*" ;;
+  open)   [[ $# -ge 2 ]] || die "usage: monarch-sets open <name>"; shift; open_set "$*" ;;
+  list)   for f in "$dir"/*.set; do [[ -f $f ]] && basename "$f" .set; done; true ;;
+  show)   [[ $# -ge 2 ]] || die "usage: monarch-sets show <name>"; shift; n=$(clean "$*"); awk -F'\t' '{print "workspace " $1 ":  " $2}' "$dir/$n.set" ;;
+  remove) [[ $# -ge 2 ]] || die "usage: monarch-sets remove <name>"; shift; n=$(clean "$*"); rm -f "$dir/$n.set" && echo "removed $n" ;;
+  *) sed -n '4,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

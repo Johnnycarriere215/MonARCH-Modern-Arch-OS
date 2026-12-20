@@ -996,6 +996,22 @@ group = "Toggles"
 label = "Cycle power profile"
 
 [[bind]]
+id = "focus-timer"
+keys = "SUPER CTRL, O"
+dispatcher = "exec"
+action = "monarch-focus toggle"
+group = "Toggles"
+label = "Focus timer: start 25 minutes, or stop"
+
+[[bind]]
+id = "workspace-sets"
+keys = "SUPER CTRL, G"
+dispatcher = "exec"
+action = "monarch-menu --do trigger 'Workspace sets'"
+group = "Toggles"
+label = "Workspace sets: open or save a set of apps"
+
+[[bind]]
 id = "ocr"
 keys = "SUPER CTRL, T"
 dispatcher = "exec"

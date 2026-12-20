@@ -1,0 +1,16 @@
+# MonARCH — file search (typing in the menu, and Menu > Trigger > Find a file)
+#
+# Your home folder, without hidden folders (fd skips them), build output,
+# caches and package trees, so results are files you would actually open.
+# Turn file results off in the menu: Menu > Setup > File search.
+ignored_dirs = [
+  "/node_modules/",
+  "/__pycache__/",
+  "/target/",
+  "/build/",
+  "/dist/",
+  "/go/pkg/",
+  "/venv/",
+  "/MonARCH-iso/",
+  "/Steam/",
+]
