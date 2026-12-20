@@ -262,7 +262,7 @@ menu_style() {
 
 menu_setup() {
   local hypr="$HOME/.config/hypr"
-  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰍉  Screen zoom: $(monarch-zoom 2>/dev/null | sed -E 's/^Zoom: ([0-9]+%).*/\1/')" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖯  Window style: $(monarch-mode-current 2>/dev/null)" "󰖲  Window look (gaps, borders)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar widgets (move, add, remove)" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
+  case $(pick "Setup" "󰍹  Monitors" "󰂯  Bluetooth" "󰖩  Wi-Fi" "󰕾  Audio" "󰌌  Keyboard, mouse, touchpad" "󰍉  Screen zoom: $(monarch-zoom 2>/dev/null | sed -E 's/^Zoom: ([0-9]+%).*/\1/')" "󰘲  Caps Lock: $(monarch-capslock 2>/dev/null | sed 's/^Caps Lock: //')" "󰖯  Window style: $(monarch-mode-current 2>/dev/null)" "󰖲  Window look (gaps, borders, blur)" "󰌾  Lock and sleep" "󰥔  Clock: $(monarch-setting get clock 2>/dev/null)" "󰒲  Startup apps" "󰘦  My Hyprland tweaks (user.lua)" "󰏘  Bar widgets (move, add, remove)" "󰆍  MonARCH settings file" "󱐋  Power profile" "󰖟  Default browser" "󰂄  Battery charge limit" | strip) in
     Power*)
       local pp; pp=$(powerprofilesctl list 2>/dev/null | grep -oE '^[ *]+[a-z-]+:' | tr -d ' *:' | walker --dmenu --theme monarch -p "Power profile (now: $(powerprofilesctl get 2>/dev/null))…" -H -N --width 380 2>/dev/null)
       [[ -n "$pp" ]] && powerprofilesctl set "$pp" && notify "Power profile" "$pp" ;;
@@ -290,8 +290,11 @@ menu_setup() {
     Caps*)
       local c; c=$(pick "Caps Lock (now: $(monarch-capslock | sed 's/^Caps Lock: //'))" "󰅖  Off (the key does nothing)" "󰌑  Escape (a second Esc key)" "󰘲  On (normal Caps Lock)" | strip)
       case $c in Off*) monarch-capslock off ;; Escape*) monarch-capslock escape ;; On*) monarch-capslock on ;; esac >/dev/null ;;
-    Keyboard*)  present "Input — saved on quit, applies on save" "\${EDITOR:-nano} $hypr/input.conf" ;;
-    Window*)    present "Look and feel — applies on save" "\${EDITOR:-nano} $hypr/looknfeel.conf" ;;
+    Keyboard*)  menu_input ;;
+    Window*)    menu_look ;;
+    Lock*)      menu_lock ;;
+    Clock*)
+      local c; c=$(choose_setting "Clock" clock "24h:24-hour (16:30)" "12h:12-hour (4:30 PM)") && monarch-setting set clock "$c" >/dev/null ;;
     Startup*)
       case $(pick "Startup apps" "󰐕  Add" "󰍴  Remove" "󰋼  List" | strip) in
         Add*)    local c; c=$(ask "Command to run at login") && [[ -n "$c" ]] && monarch startup add "$c" && notify "Will start at login" "$c" ;;
@@ -306,6 +309,58 @@ menu_setup() {
         notify "Bar widgets" "Click a widget to turn it on or off. Edit slots, then drag widgets to move them; Esc when done."
       else notify "Bar widgets" "Click the logo on the left of the bar, then Widgets & Workspaces."; fi ;;
     MonARCH*)   present "MonARCH settings" "\${EDITOR:-nano} \${XDG_CONFIG_HOME:-\$HOME/.config}/monarch/settings.toml" ;;
+  esac
+}
+
+# choose_setting <title> <setting> "value:label"…: a list of labels, the
+# current one ticked; prints the value picked.
+choose_setting() {
+  local title=$1 key=$2 now pair v l; shift 2
+  now=$(monarch-setting get "$key" 2>/dev/null)
+  local -a items=() vals=()
+  for pair in "$@"; do
+    v=${pair%%:*}; l=${pair#*:}
+    if [[ $v == "$now" ]]; then items+=("󰄬  $l  (now)"); else items+=("󰄱  $l"); fi
+    vals+=("$v")
+  done
+  local got i; got=$(pick "$title" "${items[@]}") || return 1
+  for i in "${!items[@]}"; do [[ ${items[$i]} == "$got" ]] && { echo "${vals[$i]}"; return 0; }; done
+  return 1
+}
+
+set_from() {  # set_from <setting> <title> "value:label"…
+  local key=$1 title=$2 v; shift 2
+  v=$(choose_setting "$title" "$key" "$@") || return 0
+  monarch-setting set "$key" "$v" >/dev/null && notify "$title" "$v"
+}
+
+menu_look() {
+  case $(pick "Window look" "󰕰  Gaps: $(monarch-setting get gaps)" "󰢡  Borders: $(monarch-setting get borders)" "󰹞  Corners: $(monarch-corners status)" "󰃟  Transparency: $(monarch-setting get transparency)" "󰂵  Blur: $(monarch-setting get blur)" "󰶘  Animations: $(monarch-setting get animations)" "󰏫  Edit the file (advanced)" | strip) in
+    Gaps*)    set_from gaps "Gaps between windows" "none:None" "small:Small" "normal:Normal (default)" "large:Large" ;;
+    Borders*) set_from borders "Window borders" "none:None" "thin:Thin" "normal:Normal (default)" "thick:Thick" ;;
+    Corners*) local c; c=$(pick "Corners" "󰢡  Round (default)" "󰹞  Square" | strip)
+              case "$c" in Round*) monarch-corners round ;; Square*) monarch-corners square ;; esac ;;
+    Transp*)  set_from transparency "Transparency" "on:On: windows you're not using fade a little (default)" "off:Off: every window solid" ;;
+    Blur*)    set_from blur "Blur behind see-through windows" "on:On (default)" "off:Off (lighter on the battery)" ;;
+    Anim*)    set_from animations "Animations" "on:On (default)" "off:Off: windows appear instantly" ;;
+    Edit*)    present "Look and feel — applies on save" "\${EDITOR:-nano} $HOME/.config/hypr/looknfeel.conf" ;;
+  esac
+}
+
+menu_input() {
+  case $(pick "Keyboard, mouse, touchpad" "󰌌  Keyboard layout: $(monarch-setting get keyboard)" "󰍽  Mouse speed: $(monarch-setting get mouse_speed)" "󰟸  Natural scrolling: $(monarch-setting get natural_scroll)" "󰍽  Tap to click: $(monarch-setting get tap_to_click)" "󰏫  Edit the file (advanced)" | strip) in
+    "Keyboard layout"*) set_from keyboard "Keyboard layout" "us:English (US)" "gb:English (UK)" "de:German" "fr:French" "es:Spanish" "it:Italian" "pt:Portuguese" "br:Portuguese (Brazil)" "se:Swedish" "no:Norwegian" "dk:Danish" "fi:Finnish" "pl:Polish" "cz:Czech" "ru:Russian" "jp:Japanese" ;;
+    Mouse*)   set_from mouse_speed "Mouse and touchpad speed" "slow:Slow" "normal:Normal (default)" "fast:Fast" ;;
+    Natural*) set_from natural_scroll "Natural scrolling (touchpad)" "on:On: content follows your fingers (default)" "off:Off: like a mouse wheel" ;;
+    Tap*)     set_from tap_to_click "Tap to click (touchpad)" "on:On (default)" "off:Off: press the pad to click" ;;
+    Edit*)    present "Input — applies on save" "\${EDITOR:-nano} $HOME/.config/hypr/input.conf" ;;
+  esac
+}
+
+menu_lock() {
+  case $(pick "Lock and sleep" "󰌾  Lock the screen after: $(monarch-setting get lock_after)" "󰤄  Sleep after: $(monarch-setting get sleep_after)" | strip) in
+    Lock*)  set_from lock_after "Lock the screen after you stop using it for" "5:5 minutes" "10:10 minutes (default)" "15:15 minutes" "30:30 minutes" "never:Never" ;;
+    Sleep*) set_from sleep_after "Put the computer to sleep after" "15:15 minutes" "30:30 minutes (default)" "60:1 hour" "never:Never" ;;
   esac
 }
 
@@ -422,7 +477,7 @@ list_items() {
 
 # Items one more level down that are lists too (never an action, never a
 # yes/no question), so search finds "Discord" under Install → Popular apps.
-DEEP_LIST="install:Popular apps|install:Development|install:Editor|install:Terminal|install:AI|install:Gaming|install:Service|install:Font|install:Web app|install:Terminal app (TUI)|style:Theme|setup:Startup apps|keys:Reset to defaults"
+DEEP_LIST="install:Popular apps|install:Development|install:Editor|install:Terminal|install:AI|install:Gaming|install:Service|install:Font|install:Web app|install:Terminal app (TUI)|style:Theme|setup:Startup apps|setup:Window look (gaps, borders, blur)|setup:Keyboard, mouse, touchpad|setup:Lock and sleep|keys:Reset to defaults"
 DEEP_SKIP="keys:Reset to defaults"
 
 # Every item in every section, for typing in the menu: one line each,

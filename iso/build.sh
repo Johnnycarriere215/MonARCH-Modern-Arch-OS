@@ -25,7 +25,7 @@ mkdir -p "$base"; exec > >(tee "$base/build.log") 2>&1
 echo "==> $(date)  MonARCH live USB build"
 manifest() { sed -e 's/#.*//' -e 's/[[:space:]]\+$//' -e 's/^[[:space:]]\+//' "$1" | grep -v '^$' || true; }
 
-pacman -S --needed --noconfirm archiso git imagemagick
+pacman -S --needed --noconfirm archiso git imagemagick grub   # grub: the USB stick's UEFI boot menu (nothing is installed to this computer's boot)
 rm -rf "$work" "$prof"; mkdir -p "$out"
 cp -r /usr/share/archiso/configs/releng "$prof"
 
@@ -185,16 +185,129 @@ magick -size 256x256 xc:'#0e0c10' \( "$base/crown.png" -resize 190x190 \) -gravi
 magick -size 160x160 xc:'#0e0c10' \( "$base/crown.png" -resize 118x118 \) -gravity center -composite "$b/logo.png"
 magick "$ply/body.png" "$(ls "$ply"/drip-*.png | sort | tail -1)" -background none -append -trim +repage -resize 900x "$b/welcome.png"
 
-# ---- boot menu: two clear choices ------------------------------------------
-# UEFI (systemd-boot)
-e=$prof/efiboot/loader/entries
-sed -i -e 's/^title .*/title    Try MonARCH  (nothing on this computer is changed)/' "$e/01-archiso-linux.conf"
-sed -e 's/^title .*/title    Install MonARCH  (opens the installer, which ERASES a drive)/' \
-    -e 's/^sort-key .*/sort-key 02/' -e 's/%KERNEL_PARAMS%/%KERNEL_PARAMS% monarch.install=1/' \
-    "$e/01-archiso-linux.conf" > "$e/02-monarch-install.conf"
-sed -i -e 's/^timeout .*/timeout 10/' -e 's/^beep .*/beep off/' "$prof/efiboot/loader/loader.conf"
-# BIOS (syslinux). The live session works; installing needs UEFI, and the
-# installer says so.
+# ---- boot menu: two clear choices, under the MonARCH logo ----------------
+# UEFI boots GRUB (not systemd-boot, which is text only) with a MonARCH theme:
+# the bloody wordmark on the dark background, "Try" and "Install", a short
+# countdown, no beep. The theme folder sits in the profile's grub/ folder,
+# which archiso copies to /boot/grub on the stick.
+sed -i "s/'uefi.systemd-boot'/'uefi.grub'/" "$prof/profiledef.sh"
+t=$prof/grub/themes/monarch; mkdir -p "$t"
+magick -size 1920x1080 xc:'#0e0c10' \
+  \( -size 1920x1080 radial-gradient:'#2a0c12'-'#0e0c10' \) -compose over -composite \
+  \( "$b/welcome.png" -resize 860x \) -gravity north -geometry +0+150 -compose over -composite \
+  "$t/background.png"
+magick -size 8x8 xc:'#2a1418' "$t/select_c.png"
+magick -size 6x8 xc:'#d0343f' "$t/select_w.png"
+magick -size 1x8 xc:'#2a1418' "$t/select_e.png"
+font=$(fc-match -f '%{file}' 'Adwaita Sans:style=Regular'); [[ -f $font ]] || font=$(fc-match -f '%{file}' 'sans')
+grub-mkfont -n MonARCH -s 26 -o "$t/monarch-26.pf2" "$font"
+grub-mkfont -n MonARCH -s 18 -o "$t/monarch-18.pf2" "$font"
+cat > "$t/theme.txt" <<'THEME'
+# MonARCH USB boot menu
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#0e0c10"
+terminal-font: "MonARCH Regular 18"
+message-font: "MonARCH Regular 18"
+message-color: "#a9a1ab"
+
++ boot_menu {
+  left = 32%
+  top = 60%
+  width = 36%
+  height = 22%
+  item_font = "MonARCH Regular 26"
+  item_color = "#a9a1ab"
+  selected_item_font = "MonARCH Regular 26"
+  selected_item_color = "#ffffff"
+  item_height = 56
+  item_padding = 22
+  item_spacing = 12
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 0
+  selected_item_pixmap_style = "select_*.png"
+  scrollbar = false
+}
+
++ label {
+  id = "__timeout__"
+  left = 0
+  top = 86%
+  width = 100%
+  align = "center"
+  font = "MonARCH Regular 18"
+  color = "#6d6670"
+  text = "Trying MonARCH in %d s"
+}
+
++ label {
+  left = 0
+  top = 91%
+  width = 100%
+  align = "center"
+  font = "MonARCH Regular 18"
+  color = "#4f4852"
+  text = "Up / Down to choose, Enter to start"
+}
+THEME
+grubtheme='insmod all_video
+insmod gfxterm
+insmod png
+set gfxmode=auto
+terminal_input console
+terminal_output gfxterm
+loadfont ($root)/boot/grub/themes/monarch/monarch-18.pf2
+loadfont ($root)/boot/grub/themes/monarch/monarch-26.pf2
+set theme=($root)/boot/grub/themes/monarch/theme.txt
+set menu_color_normal=light-gray/black
+set menu_color_highlight=white/red'
+cat > "$prof/grub/grub.cfg" <<GRUB
+# MonARCH USB stick (UEFI)
+insmod part_gpt
+insmod part_msdos
+insmod fat
+insmod iso9660
+insmod udf
+$grubtheme
+
+set default=try
+set timeout=10
+set timeout_style=menu
+
+menuentry "Try MonARCH" --id try {
+    set gfxpayload=keep
+    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% %KERNEL_PARAMS%
+    initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+}
+
+menuentry "Install MonARCH" --id install {
+    set gfxpayload=keep
+    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% %KERNEL_PARAMS% monarch.install=1
+    initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+}
+GRUB
+# booting the .iso file from another GRUB (Ventoy and the like): same two choices
+cat > "$prof/grub/loopback.cfg" <<'LOOP'
+search --no-floppy --set=archiso_img_dev --file "${iso_path}"
+probe --set archiso_img_dev_uuid --fs-uuid "${archiso_img_dev}"
+set default=try
+set timeout=10
+menuentry "Try MonARCH" --id try {
+    set gfxpayload=keep
+    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% img_dev=UUID=${archiso_img_dev_uuid} img_loop="${iso_path}" %KERNEL_PARAMS%
+    initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+}
+menuentry "Install MonARCH" --id install {
+    set gfxpayload=keep
+    linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% img_dev=UUID=${archiso_img_dev_uuid} img_loop="${iso_path}" %KERNEL_PARAMS% monarch.install=1
+    initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+}
+LOOP
+# BIOS (syslinux): the same logo as its background, the same two choices.
+# The live session works; installing needs UEFI, and the installer says so.
+magick -size 640x480 xc:'#0e0c10' \( "$b/welcome.png" -resize 400x \) -gravity north -geometry +0+48 -compose over -composite "$prof/syslinux/splash.png"
 cat > "$prof/syslinux/archiso_sys-linux.cfg" <<'SYS'
 LABEL arch
 TEXT HELP

@@ -17,6 +17,8 @@ stage_47_shell() {
     || { warn "the MonARCH shell is not set up — Waybar will be used"; return 0; }
   # round or square corners, as settings.toml says (round unless changed)
   "$MONARCH_HOME/bin/monarch-corners" apply >/dev/null 2>&1 || true
+  # the everyday settings (Menu > Setup), as settings.toml says
+  "$MONARCH_HOME/bin/monarch-setting" apply >/dev/null 2>&1 || true
   ok "MonARCH shell (bar)"
 }
 
