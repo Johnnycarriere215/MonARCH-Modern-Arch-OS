@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.memory",
+  "name": "MonARCH Memory",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "MonARCH memory widget and detailed memory panel.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH memory",
+    "description": "Memory usage with compact and detailed views",
+    "category": "System",
+    "defaultSection": "left",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G4",
+    "requires": [
+      "hancore.shibumi.state",
+      "hancore.shibumi.telemetry"
+    ],
+    "recommends": []
+  }
+}

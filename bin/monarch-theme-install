@@ -21,6 +21,7 @@ Install a theme into ~/.config/monarch/themes.
 Usage:
   monarch theme install <directory>
   monarch theme install <git-url> [--name <name>] [--force]
+  monarch theme install <owner/repo>      (GitHub, e.g. an Omarchy theme)
   monarch theme install --apply <source>
 
   --name    override the name (default: the directory or repository name)
@@ -28,6 +29,8 @@ Usage:
   --apply   apply it once it is installed
 
 A theme is a directory containing colors.toml, optionally with backgrounds/.
+Omarchy themes work too (omarchy-theme-install <url> is the same command):
+their palette is converted to MonARCH's format on the way in.
 It is validated against schema/theme.toml BEFORE anything is installed, so a
 broken theme cannot land half-installed and cannot be applied by accident.
 
@@ -67,6 +70,10 @@ main() {
 
   # ---- get it onto disk ----------------------------------------------------
   local src_dir
+  # owner/repo, as Omarchy's theme list writes it, is a GitHub repo
+  if [[ ! -e "$SOURCE" && "$SOURCE" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+    SOURCE="https://github.com/$SOURCE"
+  fi
   if [[ -d "$SOURCE" ]]; then
     src_dir=$(cd -P "$SOURCE" && pwd)
   elif [[ "$SOURCE" == *://* || "$SOURCE" == git@* || "$SOURCE" == *.git ]]; then
@@ -77,18 +84,34 @@ main() {
       || die "clone failed"
     src_dir="$TMPDIR_CLONE/theme"
     [[ -z "$NAME" ]] && {
-      NAME=$(basename "$SOURCE" .git)
-      # A repo called monarch-theme-foo installs as 'foo'.
+      NAME=$(basename "${SOURCE%/}" .git)
+      # monarch-theme-foo, omarchy-foo-theme and foo-theme all install as 'foo'.
       NAME=${NAME#monarch-theme-}
+      NAME=${NAME#omarchy-}
       NAME=${NAME%-theme}
+      NAME=$(tr '[:upper:]' '[:lower:]' <<<"$NAME" | tr -c 'a-z0-9_\n-' '-')
     }
   else
     die "'$SOURCE' is neither a directory nor a git URL"
   fi
 
-  [[ -f "$src_dir/colors.toml" ]] || die "$SOURCE has no colors.toml — not a theme"
-
   [[ -z "$NAME" ]] && NAME=$(basename "$src_dir")
+
+  # An Omarchy theme: its palette is turned into a MonARCH theme first
+  # (monarch-theme-from-omarchy). A MonARCH theme has [ui] in colors.toml.
+  if ! grep -qs '^\[ui\]' "$src_dir/colors.toml"; then
+    if compgen -G "$src_dir/colors.toml" >/dev/null || compgen -G "$src_dir/alacritty.toml" >/dev/null \
+       || compgen -G "$src_dir/kitty.conf" >/dev/null || compgen -G "$src_dir/*/alacritty.toml" >/dev/null \
+       || compgen -G "$src_dir/*/colors.toml" >/dev/null || compgen -G "$src_dir/*/kitty.conf" >/dev/null; then
+      info "Omarchy theme: converting it to MonARCH's format"
+      [[ -n "${TMPDIR_CLONE:-}" ]] || TMPDIR_CLONE=$(mktemp -d)
+      "$MONARCH_HOME/bin/monarch-theme-from-omarchy" "$src_dir" "$TMPDIR_CLONE/converted" "$NAME" \
+        || die "could not read that Omarchy theme's colours — nothing installed"
+      src_dir="$TMPDIR_CLONE/converted"
+    fi
+  fi
+
+  [[ -f "$src_dir/colors.toml" ]] || die "$SOURCE has no colors.toml — not a theme"
   [[ "$NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || \
     die "'$NAME' is not a usable theme name (lower case, digits, - and _)"
   [[ "$NAME" == _* ]] && die "names starting with _ are reserved (_templates)"

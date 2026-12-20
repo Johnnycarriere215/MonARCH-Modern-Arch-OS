@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#DESC: Install MonARCH Suite
+# One click in the menu: Menu → Install. Packaged from the app's own GitHub
+# release (packages/pkgbuilds/monarch-suite), so pacman owns it and removes it cleanly.
+set -euo pipefail
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+case "${1:-}" in -h|--help) echo "Install MonARCH Suite. Usage: monarch install monarch-suite [--force]"; exit 0 ;; esac
+exec "$MONARCH_HOME/bin/monarch-app-build" monarch-suite "$@"

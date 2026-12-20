@@ -86,6 +86,19 @@ enable_unit() {
   step "enabled $unit"
 }
 
+# Enable one of the user's own units (~/.config/systemd/user). systemctl --user
+# needs a running user manager, which a chroot (the USB build, the installer)
+# does not have, so the link it would make is made by hand there.
+enable_user_unit() {
+  local unit=$1 dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user target
+  systemctl --user enable "$unit" >/dev/null 2>&1 && return 0
+  [[ -f "$dir/$unit" ]] || { warn "user unit $unit not found"; return 0; }
+  target=$(sed -n 's/^WantedBy=//p' "$dir/$unit" | head -n1)
+  [[ -n $target ]] || return 0
+  mkdir -p "$dir/$target.wants"
+  ln -sfn "../$unit" "$dir/$target.wants/$unit"
+}
+
 # ---------------------------------------------------------------- helpers ---
 
 have() { command -v "$1" >/dev/null 2>&1; }

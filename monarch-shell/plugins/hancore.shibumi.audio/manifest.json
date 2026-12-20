@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.audio",
+  "name": "MonARCH Audio",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "MonARCH audio presentation over MonARCH's PipeWire owner.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH audio",
+    "description": "Volume, mute, microphone, devices, and application streams",
+    "category": "Audio",
+    "defaultSection": "left",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G6",
+    "capabilities": [
+      "audio"
+    ],
+    "preferredRegion": "left",
+    "requires": [
+      "hancore.shibumi.state"
+    ],
+    "recommends": []
+  }
+}

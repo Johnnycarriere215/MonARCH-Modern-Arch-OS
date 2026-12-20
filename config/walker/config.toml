@@ -27,7 +27,17 @@ labels = "asdfghjkl"
 default = ["menus:monarchapps", "calc"]
 empty = ["menus:monarchapps"]
 
+# The MonARCH menu (Super+Alt+Space) opens with this set: its sections while
+# the search box is empty, every item of every section once you type
+# (config/elephant/menus/monarch-search.lua), each with where it lives.
+[providers.sets.monarchmenu]
+default = ["menus:monarch-search"]
+empty = ["menus:monarch"]
+
 [providers.actions]
+"menus:monarch-search" = [
+  { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
+]
 "menus:monarchapps" = [
   { action = "start", label = "open", default = true, bind = "Return", after = "Close" },
   { action = "delete", label = "delete", bind = "Delete", after = "Close" },

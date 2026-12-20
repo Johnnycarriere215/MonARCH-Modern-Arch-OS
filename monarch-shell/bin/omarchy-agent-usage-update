@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-agent-usage-update (the shell calls it by this name).
+exit 0

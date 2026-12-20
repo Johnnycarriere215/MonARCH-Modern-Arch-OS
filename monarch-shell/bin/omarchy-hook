@@ -1,0 +1,4 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-hook (the shell calls it by this name).
+# Omarchy user hooks: none on MonARCH.
+exit 0

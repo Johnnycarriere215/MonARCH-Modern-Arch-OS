@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-toggle-bar (the shell calls it by this name).
+exec monarch-shell toggle-bar

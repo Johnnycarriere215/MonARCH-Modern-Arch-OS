@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# Stage the MonARCH shell's plugins for this user (called by monarch-shell setup).
+# Each plugin gets the "managed" marker its runtime checks, and the install is
+# recorded in ~/.local/state/shibumi/install.json for the Control Center's
+# Health page. Digests use the same rule the health check verifies them with.
+import hashlib, json, os, shutil, stat, subprocess, sys, time
+from pathlib import Path
+
+root, plugins_dir, state_dir, monarch_home = map(Path, sys.argv[1:5])
+MARKER = ".shibumi-managed.json"
+
+def payload_digest(d: Path) -> str:
+    h = hashlib.sha256(b"shibumi-plugin-payload-v1\0")
+    for p in sorted(d.rglob("*"), key=lambda x: x.relative_to(d).as_posix()):
+        rel = p.relative_to(d).as_posix()
+        if rel == MARKER or "__pycache__" in Path(rel).parts or p.suffix in {".pyc", ".pyo"}:
+            continue
+        if p.is_symlink() or p.is_dir():
+            continue
+        mode = p.lstat().st_mode
+        h.update(b"file\0" + rel.encode() + b"\0" + (b"111" if mode & 0o100 else b"0") + b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+src = sorted(p for p in (root / "plugins").glob("hancore.shibumi.*") if p.is_dir())
+digests = {p.name: payload_digest(p) for p in src}
+suite = hashlib.sha256("".join(f"{k}={v}\n" for k, v in sorted(digests.items())).encode()).hexdigest()
+try:
+    rev = subprocess.run(["git", "-C", str(monarch_home), "rev-parse", "HEAD"],
+                         capture_output=True, text=True, timeout=5).stdout.strip()
+except Exception:
+    rev = ""
+rev = rev or "0" * 40
+version = json.loads((root / "plugins/hancore.shibumi.bar/manifest.json").read_text()).get("version", "0")
+tx = f"monarch-{int(time.time())}"
+
+plugins_dir.mkdir(parents=True, exist_ok=True)
+for p in src:
+    new = plugins_dir / (p.name + ".new")
+    shutil.rmtree(new, ignore_errors=True)
+    shutil.copytree(p, new, symlinks=True)
+    (new / MARKER).write_text(json.dumps({
+        "payloadDigest": digests[p.name], "pluginId": p.name, "schemaVersion": 1,
+        "sourceRevision": rev, "suiteId": "hancore.shibumi",
+        "suitePayloadDigest": suite, "suiteVersion": version, "transaction": tx,
+    }, indent=2, sort_keys=True) + "\n")
+    shutil.rmtree(plugins_dir / p.name, ignore_errors=True)
+    new.rename(plugins_dir / p.name)
+
+cfg = json.loads((root / "config/omarchy/shell.json").read_text())
+continuity = [i for i in cfg.get("plugins", []) if isinstance(i, str)]
+state_dir.mkdir(parents=True, exist_ok=True)
+state = {
+    "schemaVersion": 1, "settingsStorageVersion": 1, "suiteId": "hancore.shibumi",
+    "suiteVersion": version, "installOrigin": "monarch", "profile": "default",
+    "activeBar": "hancore.shibumi.bar",
+    "activation": {"activeBar": "hancore.shibumi.bar", "configuredBar": "hancore.shibumi.bar",
+                   "continuityPlugins": continuity},
+    "plugins": [p.name for p in src], "pluginDigests": digests, "payloadDigest": suite,
+    "payloadRoot": str(root / "plugins"), "sourceRoot": str(monarch_home),
+    "sourceRevision": rev, "updatedEpoch": int(time.time()),
+}
+tmp = state_dir / "install.json.tmp"
+tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n")
+tmp.replace(state_dir / "install.json")
+print(len(src))

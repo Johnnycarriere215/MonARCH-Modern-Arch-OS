@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-voxtype-model (the shell calls it by this name).
+notify-send -a MonARCH "Voice typing" "Not part of MonARCH yet."

@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-system-lock (the shell calls it by this name).
+exec monarch-lock

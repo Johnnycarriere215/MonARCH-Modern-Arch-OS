@@ -40,12 +40,11 @@ Why it is the default
 
   VS Code is still one command away: monarch install vscode
 
-Building takes a while
+How it installs
 
-  There is no Arch package yet, and the published release is a .deb, which on
-  Arch means debtap and a package pacman cannot properly own. So this builds
-  from source: Rust, Node and the Tauri toolchain. Ten to twenty minutes on
-  this hardware, most of it compiling Rust dependencies once.
+  MonARCH repackages the published release for pacman (packages/pkgbuilds/
+  monarch-code), so it takes seconds and pacman owns it. --source builds from
+  the repo instead: Rust, Node and the Tauri toolchain, ten to twenty minutes.
 END
 }
 
@@ -109,14 +108,15 @@ fi
 
 info "MonARCH Code"
 
-if have monarch-code && [[ "$SOURCE_ONLY" == false ]]; then
-  ok "already installed — $(monarch-code --version 2>/dev/null || printf 'version unknown')"
+if [[ "$SOURCE_ONLY" == false ]]; then
+  # The release, packaged for pacman (packages/pkgbuilds/monarch-code): seconds,
+  # not the 10-20 minute source build.
+  "$MONARCH_HOME/bin/monarch-app-build" monarch-code || die "MonARCH Code did not install"
   link_themes || true
   exit 0
 fi
 
 require_arch
-
 # Build dependencies. Node is a BUILD dependency for a Tauri GUI, which golden
 # rule 6 permits — the rule bars Node from the system layer, not from building
 # an application. None of this is needed at runtime.

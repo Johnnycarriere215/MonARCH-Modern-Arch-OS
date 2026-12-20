@@ -1,0 +1,4 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-menu (the shell calls it by this name).
+# The MonARCH menu (Super+Alt+Space)
+exec monarch-menu "$@"

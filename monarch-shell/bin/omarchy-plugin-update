@@ -1,0 +1,4 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-plugin-update (the shell calls it by this name).
+# Shell plugins update with MonARCH itself (monarch update).
+exit 0

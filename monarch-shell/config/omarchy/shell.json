@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "bar": {
+    "background": "opaque",
+    "id": "hancore.shibumi.bar",
+    "layout": {
+      "center": [
+        {
+          "id": "hancore.shibumi.center"
+        }
+      ],
+      "centerBegin": [],
+      "centerEnd": [],
+      "left": [
+        {
+          "id": "hancore.shibumi.control-center"
+        },
+        {
+          "id": "hancore.shibumi.workspaces"
+        },
+        {
+          "id": "hancore.shibumi.status"
+        },
+        {
+          "id": "hancore.shibumi.memory"
+        },
+        {
+          "id": "hancore.shibumi.cpu"
+        },
+        {
+          "id": "hancore.shibumi.audio"
+        },
+        {
+          "id": "hancore.shibumi.ai"
+        }
+      ],
+      "right": [
+        {
+          "id": "hancore.shibumi.media"
+        },
+        {
+          "id": "hancore.shibumi.quick-access"
+        },
+        {
+          "id": "hancore.shibumi.network"
+        },
+        {
+          "id": "hancore.shibumi.power-profile"
+        },
+        {
+          "id": "hancore.shibumi.battery"
+        },
+        {
+          "id": "hancore.shibumi.brightness"
+        },
+        {
+          "id": "hancore.shibumi.bluetooth"
+        },
+        {
+          "id": "hancore.shibumi.temperature"
+        },
+        {
+          "id": "hancore.shibumi.gpu"
+        },
+        {
+          "id": "hancore.shibumi.storage"
+        }
+      ]
+    },
+    "position": "top",
+    "style": "shibumi"
+  },
+  "plugins": [
+    {
+      "id": "hancore.shibumi.state",
+      "shibumi": {
+        "identityVersion": 3,
+        "version": 1,
+        "presentation": {
+          "shellStyle": "full"
+        }
+      },
+      "shibumiStateSchemaVersion": 1
+    },
+    {
+      "id": "hancore.shibumi.reactor"
+    },
+    {
+      "id": "hancore.shibumi.telemetry"
+    },
+    {
+      "id": "hancore.shibumi.power-state"
+    },
+    {
+      "id": "hancore.shibumi.update-center"
+    }
+  ]
+}

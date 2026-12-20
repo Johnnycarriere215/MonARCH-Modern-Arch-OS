@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-reminder (the shell calls it by this name).
+[[ ${1:-} == show ]] && echo "[]"; exit 0

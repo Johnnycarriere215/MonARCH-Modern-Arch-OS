@@ -1,0 +1,9 @@
+# MonARCH's own apps, preinstalled. Each is a PKGBUILD in packages/pkgbuilds
+# that repackages the app's GitHub release for pacman. The ISO build packages
+# them onto the stick; bootstrap.sh stage 20 builds any that are missing.
+#
+# One click away instead (Menu → Install): soundcraft (DAW), monarch-film
+# (Video Editor).
+monarch-code     # MonARCH Code, the editor
+monarch-suite    # MonARCH Suite
+monarch-notes    # Notes (Omawrite fork)

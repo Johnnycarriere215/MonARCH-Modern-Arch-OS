@@ -134,7 +134,7 @@ stage_30_link_cli() {
     # current with no reinstall step.
     ln -sfn "$script" "$bindir/$name"
     linked=$((linked + 1))
-  done < <(find "$MONARCH_HOME/bin" -maxdepth 1 -type f -name 'monarch*' | sort)
+  done < <(find "$MONARCH_HOME/bin" -maxdepth 1 -type f \( -name 'monarch*' -o -name 'omarchy-theme-*' \) | sort)
 
   [[ $linked -gt 0 ]] || die "No monarch scripts found in $MONARCH_HOME/bin"
   ok "$linked commands linked"

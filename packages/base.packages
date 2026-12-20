@@ -98,13 +98,13 @@ libva-utils                   # vainfo, for monarch-doctor
 intel-gpu-tools               # intel_gpu_top, used by the T5 Waybar GPU module
 
 # --- the MonARCH look (round 4-11): installed by stage 47 on a fresh system ---
-quickshell                    # Rise bar, login screen, lock screen, screensavers, volume pop-up
+quickshell                    # MonARCH shell (bar), Rise bar, login screen, lock screen, screensavers, volume pop-up
 cage                          # runs the Quickshell login screen under greetd
 plymouth                      # animated bloody boot splash (monarch-brand-boot)
 imagemagick                   # lock-screen and wallpaper assets
 adw-gtk-theme                 # GTK 3 apps follow the theme (monarch-gtk-sync)
 qt6ct                         # Qt apps follow the theme and icons
-ttf-material-symbols-variable # icons in the Rise bar
+ttf-material-symbols-variable # icons in the bar
 swayosd                       # volume/brightness on-screen display
 satty                         # screenshot editor (Snip)
 hyprpicker                    # colour picker
@@ -113,3 +113,12 @@ tesseract-data-eng
 libnotify                     # notify-send
 pavucontrol                   # full audio mixer
 lua                           # Walker menus run Lua
+
+# MonARCH shell (monarch-shell/: the bar, Control Center and panels)
+power-profiles-daemon         # power profile widget (balanced / performance / saver)
+upower                        # battery widget
+inotify-tools                 # the shell notices plugin and theme changes
+socat                         # fast replies from the running shell (monarch-shell ipc)
+xdg-utils                     # opening links from panels
+adwaita-fonts                 # panel text
+python                        # the shell's helper scripts

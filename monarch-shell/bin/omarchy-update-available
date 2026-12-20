@@ -1,0 +1,6 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-update-available (the shell calls it by this name).
+# Prints pending MonARCH updates, exit 0 when there are some (as Omarchy's does).
+n=$( (checkupdates 2>/dev/null; command -v paru >/dev/null && paru -Qua 2>/dev/null) | wc -l)
+(( n > 0 )) && { echo "$n updates"; exit 0; }
+echo "MonARCH is up to date"; exit 1

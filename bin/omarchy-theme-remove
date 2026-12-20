@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#DESC: Omarchy-compatible: omarchy-theme-remove <name> → monarch theme remove
+set -euo pipefail
+[[ -n "${1:-}" ]] || { echo "usage: omarchy-theme-remove <theme>" >&2; exit 2; }
+t=$(basename "$1"); t=${t#omarchy-}; t=${t%-theme}
+exec monarch theme remove "$t"

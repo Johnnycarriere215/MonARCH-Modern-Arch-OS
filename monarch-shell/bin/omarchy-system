@@ -1,0 +1,9 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-system: log out, restart or shut down.
+case ${1:-} in
+  logout)   exec hyprctl dispatch 'hl.dsp.exit()' ;;
+  reboot)   exec systemctl reboot --no-wall ;;
+  shutdown) exec systemctl poweroff --no-wall ;;
+  suspend)  exec systemctl suspend ;;
+  *)        exec monarch-menu system ;;
+esac

@@ -9,6 +9,7 @@
 #   monarch-menu <section>  jump straight in: learn trigger share install
 #                           remove keys style setup update snapshot about power
 #                           screensaver
+#   monarch-menu --search   every item, with where it lives (for typing in the menu)
 
 set -uo pipefail
 
@@ -18,12 +19,13 @@ TERM_CMD=${MONARCH_TERMINAL:-kitty}
 # One level of the menu. Prints the chosen line, nothing on Escape.
 pick() {
   local prompt=$1; shift
+  # --do / --list with a path: the first questions are already answered (by
+  # the keyboard menu or a search result), one line of the file each
+  if [[ -n ${MONARCH_MENU_CHOICE:-} && -s $MONARCH_MENU_CHOICE ]]; then
+    head -n1 "$MONARCH_MENU_CHOICE"; sed -i 1d "$MONARCH_MENU_CHOICE"; return 0
+  fi
   # --list: hand the items to the caller instead of asking (nothing is run)
   if [[ -n ${MONARCH_MENU_LIST:-} ]]; then printf '%s\n' "$@" > "$MONARCH_MENU_LIST"; return 1; fi
-  # --do: the first question is already answered (by the keyboard menu); later ones are asked
-  if [[ -n ${MONARCH_MENU_CHOICE:-} && -f $MONARCH_MENU_CHOICE ]]; then
-    cat "$MONARCH_MENU_CHOICE"; rm -f "$MONARCH_MENU_CHOICE"; return 0
-  fi
   printf '%s\n' "$@" | walker --dmenu --theme monarch -p "$prompt…" -H -N \
     --width 380 --maxheight 520 2>/dev/null
 }
@@ -67,12 +69,24 @@ catalog() {
 
 browse() { xdg-open "$1" >/dev/null 2>&1 & }
 
+# Every bar MonARCH can run, stopped (before starting the chosen one).
+stop_bars() { pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; monarch-shell stop >/dev/null 2>&1; }
+
+# MonARCH's own apps (packages/pkgbuilds): one click, built from their release.
+myapp() {
+  local title=$1 pkg=$2
+  if pacman -Qq "$pkg" >/dev/null 2>&1; then notify "$title" "Already installed. It's in the launcher (Super+Space)."; return 0; fi
+  present "Install: $title" "monarch app build $pkg"
+}
+
 # ------------------------------------------------------------------ sections
 
 menu_install() {
-  case $(pick "Install" "󰣇  Package (official repos)" "󱓞  Package (AUR)" "󰖟  Web app" "󰆍  Terminal app (TUI)" \
+  case $(pick "Install" "󰎈  DAW" "󰕧  Video Editor" "󰣇  Package (official repos)" "󱓞  Package (AUR)" "󰖟  Web app" "󰆍  Terminal app (TUI)" \
       "󰀻  Popular apps" "󰅩  Development" "󰷈  Editor" "󰞷  Terminal" "󱚤  AI" "󰊴  Gaming" "󰒋  Service" \
       "󰛖  Font" "󰏘  Theme from GitHub" "󰏗  Downloaded file (.AppImage, .pkg.tar.zst)" | strip) in
+    DAW)            myapp "SoundCraft" soundcraft ;;
+    "Video Editor") myapp "MonARCH Film" monarch-film ;;
     "Package (official"*) present "Install a package" monarch-pkg-pick install ;;
     "Package (AUR)"*)
       present "Install from the AUR" 'p=$(paru -Slqa | fzf --prompt "AUR> " --preview "paru -Si {1}" --preview-window=right:60%:wrap); [ -n "$p" ] && monarch pkg add "$p"' ;;
@@ -202,18 +216,18 @@ menu_keys() {
 }
 
 menu_style() {
-  case $(pick "Style" "󰏘  Theme" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰔡  Bar: Rise or Waybar" "󰑓  Reload bar" | strip) in
+  case $(pick "Style" "󰏘  Theme" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰔡  Bar: MonARCH shell or Waybar" "󰑓  Reload bar" | strip) in
     "Terminal font"*)
       local f; f=$(fc-list : family | grep -i 'nerd font$' | sort -u | walker --dmenu --theme monarch -p "Font…" -H -N --width 420 2>/dev/null)
       [[ -n "$f" ]] || return
       printf '# Written by monarch-menu (Style → Terminal font)\nfont_family %s\n' "$f" > "$HOME/.config/kitty/font.conf"
       pkill -USR1 -x kitty; notify "Terminal font" "$f" ;;
     "Bar:"*)
-      local b; b=$(pick "Bar" "Rise (Quickshell)" "Waybar") || return
-      case "$b" in Rise*) b=rise ;; Waybar) b=waybar ;; *) return ;; esac
+      local b; b=$(pick "Bar" "MonARCH shell (bar, Control Center)" "Waybar (plain)") || return
+      case "$b" in MonARCH*) b=shell ;; Waybar*) b=waybar ;; *) return ;; esac
       sed -i "s/^bar *=.*/bar = \"$b\"/" "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml"
-      pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; monarch-spawn monarch-bar-start; notify "Bar" "$b" ;;
-    "Reload bar"*) pkill -x waybar; pkill -f 'qs -n -p .*quickshell/bar'; monarch-spawn monarch-bar-start; ;;
+      stop_bars; monarch-spawn monarch-bar-start; notify "Bar" "$b" ;;
+    "Reload bar"*) stop_bars; monarch-spawn monarch-bar-start; ;;
     Theme*)
       # The featured themes, by display name. `monarch theme list` has
       # the rest; MONARCH_MENU_THEMES="a b c" overrides this list.
@@ -222,8 +236,9 @@ menu_style() {
       # Every theme in themes/, Kanagawa and MonARCH first. Display names come
       # from the folder: harbor-dark -> "Harbor Dark", monarch -> "MonARCH".
       local -A ids=(); local order=() id name
-      for id in kanagawa monarch $(ls "$MONARCH_HOME/themes" | grep -vxE '_templates|kanagawa|monarch'); do
-        [[ -f "$MONARCH_HOME/themes/$id/colors.toml" ]] || continue
+      local mine=${XDG_CONFIG_HOME:-$HOME/.config}/monarch/themes
+      for id in kanagawa monarch $( { ls "$MONARCH_HOME/themes"; ls "$mine" 2>/dev/null; } | sort -u | grep -vxE '_templates|kanagawa|monarch'); do
+        [[ -f "$MONARCH_HOME/themes/$id/colors.toml" || -f "$mine/$id/colors.toml" ]] || continue
         if [[ $id == monarch ]]; then name="MonARCH"
         else name=$(sed -E 's/(^|-)([a-z])/ \U\2/g; s/^ //' <<<"$id"); fi
         ids[$name]=$id; order+=("$name")
@@ -279,7 +294,9 @@ menu_setup() {
       esac ;;
     "My Hyprland"*) present "Your Hyprland Lua — applies on save" "\${EDITOR:-nano} $hypr/user.lua" ;;
     Bar*)
-      if qs -c bar ipc call layout widgets >/dev/null 2>&1; then
+      if monarch-shell status >/dev/null 2>&1; then
+        monarch-shell control-center
+      elif qs -c bar ipc call layout widgets >/dev/null 2>&1; then
         notify "Bar widgets" "Click a widget to turn it on or off. Edit slots, then drag widgets to move them; Esc when done."
       else notify "Bar widgets" "Click the logo on the left of the bar, then Widgets & Workspaces."; fi ;;
     MonARCH*)   present "MonARCH settings" "\${EDITOR:-nano} \${XDG_CONFIG_HOME:-\$HOME/.config}/monarch/settings.toml" ;;
@@ -384,22 +401,63 @@ menu_screensaver() {
 # from this script (--list) and choosing one runs it here (--do), so there is
 # one source of truth. MONARCH_MENU_CLASSIC=1 uses the old one-level pickers.
 SECTIONS="learn trigger screensaver share style setup install remove keys update snapshot power"
+
+# list_items <section> [choice…]: what the menu would offer after those
+# choices. Nothing runs: the next question is answered with the list instead.
+list_items() {
+  local section=$1; shift
+  MONARCH_MENU_LIST=$(mktemp); export MONARCH_MENU_LIST
+  if (( $# )); then MONARCH_MENU_CHOICE=$(mktemp); printf '%s\n' "$@" > "$MONARCH_MENU_CHOICE"; export MONARCH_MENU_CHOICE; fi
+  : > "$MONARCH_MENU_LIST"
+  "menu_$section" >/dev/null 2>&1 </dev/null
+  cat "$MONARCH_MENU_LIST"; rm -f "$MONARCH_MENU_LIST" ${MONARCH_MENU_CHOICE:-}
+  unset MONARCH_MENU_LIST MONARCH_MENU_CHOICE
+}
+
+# Items one more level down that are lists too (never an action, never a
+# yes/no question), so search finds "Discord" under Install → Popular apps.
+DEEP_LIST="install:Popular apps|install:Development|install:Editor|install:Terminal|install:AI|install:Gaming|install:Service|install:Font|install:Web app|install:Terminal app (TUI)|style:Theme|setup:Startup apps|keys:Reset to defaults"
+DEEP_SKIP="keys:Reset to defaults"
+
+# Every item in every section, for typing in the menu: one line each,
+#   <text> TAB <where it lives> TAB <section> TAB <choice> [TAB <choice>]
+search_list() {
+  local -A title=([learn]=Learn [trigger]=Trigger [screensaver]=Screensaver [share]=Share [style]=Style
+    [setup]=Setup [install]=Install [remove]=Remove [keys]=Keybindings [update]=Update [snapshot]=Snapshots [power]=System)
+  local sec item sub plain
+  for sec in $SECTIONS; do
+    while IFS= read -r item; do
+      [[ -n $item ]] || continue
+      plain=$(strip <<<"$item")
+      printf '%s\t%s\t%s\t%s\n' "$item" "Menu › ${title[$sec]}" "$sec" "$item"
+      if [[ "|$DEEP_LIST|" == *"|$sec:$plain|"* && "|$DEEP_SKIP|" != *"|$sec:$plain|"* ]]; then
+        while IFS= read -r sub; do
+          [[ -n $sub ]] || continue
+          printf '%s\t%s\t%s\t%s\t%s\n' "$sub" "Menu › ${title[$sec]} › $plain" "$sec" "$item" "$sub"
+        done < <(list_items "$sec" "$item")
+      fi
+    done < <(list_items "$sec")
+  done
+}
 open_menu() {   # open_menu <elephant menu name>
   [[ -z ${MONARCH_MENU_CLASSIC:-} && -f ${XDG_CONFIG_HOME:-$HOME/.config}/elephant/menus/monarch-menu.lua ]] || return 1
   pgrep -f 'walker --gapplication-service' >/dev/null || return 1
-  walker -m "menus:$1" --theme monarch -H -N --width 380 --maxheight 520 >/dev/null 2>&1 &
+  if [[ $1 == monarch ]]; then   # the top level also searches every item as you type
+    walker -s monarchmenu --theme monarch -H -N --width 420 --maxheight 520 >/dev/null 2>&1 &
+  else
+    walker -m "menus:$1" --theme monarch -H -N --width 380 --maxheight 520 >/dev/null 2>&1 &
+  fi
 }
 
 main() {
   case "${1:-}" in
-    --list)
+    --list)   # --list <section> [choice…]: the items one level below that path
       [[ " $SECTIONS " == *" ${2:-} "* ]] || return 1
-      MONARCH_MENU_LIST=$(mktemp); export MONARCH_MENU_LIST
-      "menu_$2" >/dev/null 2>&1 </dev/null
-      cat "$MONARCH_MENU_LIST"; rm -f "$MONARCH_MENU_LIST"; return ;;
+      list_items "${@:2}"; return ;;
+    --search) search_list; return ;;
     --do)
       [[ " $SECTIONS " == *" ${2:-} "* && -n ${3:-} ]] || return 1
-      MONARCH_MENU_CHOICE=$(mktemp); printf '%s\n' "$3" > "$MONARCH_MENU_CHOICE"; export MONARCH_MENU_CHOICE
+      MONARCH_MENU_CHOICE=$(mktemp); printf '%s\n' "${@:3}" > "$MONARCH_MENU_CHOICE"; export MONARCH_MENU_CHOICE
       sleep 0.15   # let the menu finish closing before anything else opens
       "menu_$2"; rm -f "$MONARCH_MENU_CHOICE"; return ;;
   esac

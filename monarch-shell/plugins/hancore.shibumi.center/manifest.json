@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.center",
+  "name": "MonARCH Center",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "MonARCH clock, calendar, weather, status, and update center.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH center",
+    "description": "Clock, date, calendar, weather, status, and updates",
+    "category": "System",
+    "defaultSection": "center",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G8",
+    "capabilities": ["clock", "weather", "system-update"],
+    "preferredRegion": "center",
+    "requires": [
+      "hancore.shibumi.state",
+      "hancore.shibumi.status"
+    ],
+    "recommends": []
+  }
+}

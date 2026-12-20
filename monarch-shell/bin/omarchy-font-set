@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-font-set (the shell calls it by this name).
+exec monarch-menu --do style "󰛖  Terminal font"

@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-menu-timezone (the shell calls it by this name).
+exec kitty --class monarch-float -e bash -lc "tz=\$(timedatectl list-timezones | fzf --prompt \"Time zone> \") && sudo timedatectl set-timezone \"\$tz\""

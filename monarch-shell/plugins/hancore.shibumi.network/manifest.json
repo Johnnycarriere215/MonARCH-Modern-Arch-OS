@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.network",
+  "name": "MonARCH Network",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "Native MonARCH NetworkManager ownership, telemetry, actions, QR, and speed testing.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH network",
+    "description": "Network status, Wi-Fi profiles, DNS, and speed test",
+    "category": "Network",
+    "defaultSection": "right",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G11",
+    "capabilities": [
+      "network"
+    ],
+    "preferredRegion": "right",
+    "requires": [
+      "hancore.shibumi.state"
+    ],
+    "recommends": []
+  }
+}

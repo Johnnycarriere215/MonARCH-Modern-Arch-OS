@@ -1,0 +1,19 @@
+# SoundCraft: the DAW (Custom-Daw repo), from its GitHub release tarball
+pkgname=soundcraft
+pkgver=0.22.0
+pkgrel=1
+pkgdesc="SoundCraft: record, edit and mix audio and MIDI"
+arch=('x86_64')
+url="https://github.com/Johnnycarriere215/Custom-Daw"
+license=('MIT' 'Apache-2.0')
+depends=('alsa-lib' 'dbus' 'vulkan-icd-loader' 'wayland' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/soundcraft-$pkgver-linux-x86_64.tar.gz")
+sha256sums=('931d4871b0241326dea26945070039d9204d240269c383a515118133633f63c1')
+
+package() {
+  cd "soundcraft-$pkgver-linux-x86_64"
+  install -Dm755 bin/soundcraft "$pkgdir/usr/bin/soundcraft"
+  install -Dm755 bin/soundcraft-cli "$pkgdir/usr/bin/soundcraft-cli"
+  cp -a share "$pkgdir/usr/"
+}

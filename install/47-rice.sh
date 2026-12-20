@@ -10,23 +10,12 @@
 : "${MONARCH_HOME:?install stages run through bootstrap.sh; set MONARCH_HOME to run one standalone}"
 source "$MONARCH_HOME/install/_common.sh"
 
-stage_47_rise() {
-  # HANCORE's Quickshell Rise bar (MIT), V2 layout; monarch-bar-start runs it.
-  local dots="$HOME/.local/share/quickshell-dots"
-  if [[ ! -f "$HOME/.config/quickshell/bar/shell.qml" ]]; then
-    info "Installing the Rise bar"
-    if [[ ! -d "$dots/.git" ]]; then
-      git clone --depth 1 https://github.com/HANCORE-linux/quickshell-dots.git "$dots" \
-        || { warn "could not clone the Rise bar — Waybar will be used"; return 0; }
-    fi
-    # Rise verifies itself by starting the bar, which needs a running desktop.
-    # Inside the USB installer there is none: monarch-bar-start finishes it at
-    # the first login instead.
-    bash "$dots/install.sh" V2 --no-autostart --no-claude-backend </dev/null \
-      || { warn "Rise bar finishes setting up at the first login (Waybar until then)"; return 0; }
-  fi
-  "$MONARCH_HOME/bin/monarch-rise-brand" >/dev/null 2>&1 || warn "could not brand the Rise bar"
-  ok "Rise bar"
+stage_47_shell() {
+  # The MonARCH shell (monarch-shell/): the bar, Control Center and panels.
+  # monarch-bar-start runs it at login; this stages its plugins for the user.
+  "$MONARCH_HOME/bin/monarch-shell" setup >/dev/null \
+    || { warn "the MonARCH shell is not set up — Waybar will be used"; return 0; }
+  ok "MonARCH shell (bar)"
 }
 
 stage_47_cursor() {
@@ -55,8 +44,8 @@ stage_47_lock_and_apps() {
   "$MONARCH_HOME/bin/monarch-gtk-sync" >/dev/null 2>&1 || warn "GTK colours/icons not synced"
   "$MONARCH_HOME/bin/monarch-omarchy-compat" >/dev/null 2>&1 || true
   systemctl --user daemon-reload 2>/dev/null || true
-  systemctl --user enable monarch-battery.timer 2>/dev/null || true
-  systemctl --user enable elephant.service 2>/dev/null || true   # the launcher's data service
+  enable_user_unit monarch-battery.timer
+  enable_user_unit elephant.service   # the launcher's data service
   ok "lock screen, app colours, icons"
 }
 
@@ -97,7 +86,7 @@ stage_47_sleep() {
 }
 
 stage_47_rice() {
-  stage_47_rise
+  stage_47_shell
   stage_47_cursor
   stage_47_boot_and_login
   stage_47_lock_and_apps

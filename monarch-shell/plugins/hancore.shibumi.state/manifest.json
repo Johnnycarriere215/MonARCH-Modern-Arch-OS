@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.state",
+  "name": "MonARCH State",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "Normalized MonARCH configuration and theme palette state.",
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml"
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "core",
+    "role": "state",
+    "requires": [],
+    "recommends": []
+  }
+}

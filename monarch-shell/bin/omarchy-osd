@@ -1,0 +1,9 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-osd (the shell calls it by this name).
+# The shell's on-screen display -> swayosd (MonARCH's OSD)
+icon="" msg="" prog=""
+while (($#)); do case $1 in -i|--icon) icon=$2; shift 2 ;; -m|--message) msg=$2; shift 2 ;; -p|--progress) prog=$2; shift 2 ;; -d|--duration) shift 2 ;; *) shift ;; esac; done
+command -v swayosd-client >/dev/null || exit 0
+if [[ -n $prog ]]; then exec swayosd-client --custom-progress "$(awk "BEGIN{print $prog/100}")" ${icon:+--custom-icon "$icon"}; fi
+[[ -n $msg ]] && exec swayosd-client --custom-message "$msg" ${icon:+--custom-icon "$icon"}
+exit 0

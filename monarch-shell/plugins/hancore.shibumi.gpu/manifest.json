@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.gpu",
+  "name": "MonARCH GPU",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "Lazy GPU load, hardware, driver, temperature, and VRAM widget.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH GPU",
+    "description": "GPU activity, hardware, driver, temperature, and VRAM details",
+    "category": "System",
+    "defaultSection": "right",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G17",
+    "requires": [
+      "hancore.shibumi.state",
+      "hancore.shibumi.cpu"
+    ],
+    "recommends": []
+  }
+}

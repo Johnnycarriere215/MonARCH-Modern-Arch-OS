@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+#DESC: MonARCH's desktop shell (the bar and its panels): start, stop, restart, setup
+#
+#   monarch-shell start        start it if it is not running (autostart uses this)
+#   monarch-shell stop         stop it
+#   monarch-shell restart      stop, start, and wait until it answers
+#   monarch-shell run          run it in the foreground, relaunching after a crash
+#   monarch-shell setup        install its plugins for this user (bootstrap does this)
+#   monarch-shell status       is it running?
+#   monarch-shell toggle-bar   hide / show the bar
+#   monarch-shell control-center   open the Control Center (bar, widgets, logo)
+#   monarch-shell ipc <target> <method> [args…]   talk to the running shell
+#
+# The shell is monarch-shell/ in the MonARCH tree: a Quickshell host forked
+# from Omarchy's shell (MIT) running the Shibumi bar suite (MIT), both
+# reworked for MonARCH. See monarch-shell/README.md.
+set -uo pipefail
+
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+
+ROOT="$MONARCH_HOME/monarch-shell"
+# The host and its plugins find each other through OMARCHY_PATH (the name the
+# forked code uses internally); its helper commands come first on PATH.
+export OMARCHY_PATH="$ROOT"
+export PATH="$ROOT/bin:$MONARCH_HOME/bin:$HOME/.local/bin:$PATH"
+CONFIG_DIR="$ROOT/shell"
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+PLUGINS="$cfg/omarchy/plugins"
+USER_CONFIG="$cfg/omarchy/shell.json"
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}
+
+running() { quickshell list -a -j 2>/dev/null | grep -q "\"config_path\": *\"$CONFIG_DIR/"; }
+ping()    { OMARCHY_SHELL_IPC_TIMEOUT=1s "$ROOT/bin/omarchy-shell" shell ping >/dev/null 2>&1; }
+
+# ------------------------------------------------------------------ setup ---
+# Stage the Shibumi plugins where the host looks for plugins, each with the
+# "managed" marker Shibumi's runtime checks before it shows anything, and give
+# the user the MonARCH defaults if they have no shell config yet. Run again
+# after `monarch update`: plugin files are refreshed, settings are kept.
+setup() {
+  [[ -d "$ROOT/plugins" ]] || { echo "monarch-shell: $ROOT/plugins is missing" >&2; return 1; }
+  mkdir -p "$cfg/omarchy"
+  local n
+  n=$(python3 "$ROOT/bin/monarch-shell-stage" "$ROOT" "$PLUGINS" "$STATE/shibumi" "$MONARCH_HOME") || return 1
+  if [[ ! -f "$USER_CONFIG" ]] || ! grep -q '"hancore.shibumi.bar"' "$USER_CONFIG"; then
+    [[ -f "$USER_CONFIG" ]] && mv "$USER_CONFIG" "$USER_CONFIG.before-monarch.$(date +%s)"
+    cp "$ROOT/config/omarchy/shell.json" "$USER_CONFIG"
+  fi
+  echo "monarch-shell: plugins ready ($n)"
+}
+
+# -------------------------------------------------------------------- run ---
+run() {
+  [[ -d "$PLUGINS/hancore.shibumi.bar" ]] || setup >/dev/null
+  local attempts=0 started=$SECONDS status
+  while :; do
+    QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 quickshell -n -p "$CONFIG_DIR"
+    status=$?
+    (( status == 0 )) && exit 0                       # a deliberate stop
+    hyprctl -j monitors >/dev/null 2>&1 || exit 0     # the session is ending
+    (( SECONDS - started > 60 )) && { attempts=0; started=$SECONDS; }
+    (( ++attempts > 5 )) && { logger -t monarch-shell "giving up after $attempts crashes"; exit 1; }
+    logger -t monarch-shell "shell exited ($status); relaunching"
+    sleep 1
+  done
+}
+
+start() {
+  running && return 0
+  setsid "$0" run >/dev/null 2>&1 < /dev/null &
+}
+
+stop() {
+  while timeout 30 quickshell kill -p "$CONFIG_DIR" --any-display >/dev/null 2>&1; do :; done
+  pkill -f "monarch-shell run" 2>/dev/null || true
+  local deadline=$((SECONDS + 15))
+  while (( SECONDS < deadline )) && running; do sleep 0.1; done
+}
+
+restart() {
+  stop
+  hyprctl dispatch "hl.dsp.exec_cmd(\"$0 start\")" >/dev/null 2>&1 || start
+  local deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do ping && return 0; sleep 0.2; done
+  echo "monarch-shell: did not come back within a minute" >&2
+  return 1
+}
+
+case "${1:-}" in
+  start)      start ;;
+  stop)       stop ;;
+  restart)    restart ;;
+  run)        run ;;
+  setup)      setup ;;
+  status)     if running; then echo running; else echo stopped; exit 1; fi ;;
+  toggle-bar) # the bar hides while this flag file exists
+              flag="$STATE/omarchy/toggles/bar-off"
+              if [[ -f $flag ]]; then rm -f "$flag"; else mkdir -p "${flag%/*}"; touch "$flag"; fi
+              "$ROOT/bin/omarchy-shell" -q omarchy.bar syncHidden ;;
+  control-center) "$ROOT/bin/omarchy-shell" shibumi-suite openControlCenter >/dev/null ;;
+  ipc)        shift; exec "$ROOT/bin/omarchy-shell" "$@" ;;
+  -h|--help|"") sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "monarch-shell: unknown command '$1' (try --help)" >&2; exit 2 ;;
+esac

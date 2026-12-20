@@ -1,0 +1,4 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-language (the shell calls it by this name).
+# MonARCH is English for now.
+echo en

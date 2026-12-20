@@ -40,8 +40,8 @@ stage_50_summary() {
    Super+Return    terminal
    Super+/         every keybinding
 
-   The editor is not installed yet — it builds from source:
-     monarch install monarch-code
+   Apps: MonARCH Code, MonARCH Suite and Notes are in the launcher.
+   SoundCraft (DAW) and MonARCH Film (video editor): Menu → Install.
 
 EOF
 }

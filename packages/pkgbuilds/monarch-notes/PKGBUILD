@@ -1,0 +1,34 @@
+# Notes: the Omawrite fork, from its GitHub release (one Qt binary)
+pkgname=monarch-notes
+pkgver=0.9.0
+pkgrel=1
+pkgdesc="Notes: a calm Markdown notes app for MonARCH (Omawrite fork)"
+arch=('x86_64')
+url="https://github.com/Johnnycarriere215/omawrite"
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative')
+provides=('omawrite')
+conflicts=('omawrite')
+source=("omawrite-$pkgver::$url/releases/download/v$pkgver/omawrite-linux-x86_64"
+        "omawrite-$pkgver.svg::https://raw.githubusercontent.com/Johnnycarriere215/omawrite/v$pkgver/pkgbuild/omawrite.svg")
+sha256sums=('55ed8961e7325ea138dab7d33ce1e4385179d85639606c23082f10569badf4ce'
+            'SKIP')
+
+package() {
+  install -Dm755 "$srcdir/omawrite-$pkgver" "$pkgdir/usr/bin/omawrite"
+  install -Dm644 "$srcdir/omawrite-$pkgver.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/omawrite.svg"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/monarch-notes.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=Notes
+GenericName=Markdown Notes
+Comment=Write and study in Markdown, with images
+Exec=omawrite %f
+Icon=omawrite
+Terminal=false
+StartupWMClass=omawrite
+Categories=Office;WordProcessor;TextEditor;
+MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;write;notes;study;omawrite;
+DESK
+}

@@ -1,0 +1,17 @@
+# MonARCH Code: the editor, from its GitHub release (.deb repackaged for pacman)
+pkgname=monarch-code
+pkgver=2.1.0
+pkgrel=1
+pkgdesc="MonARCH Code: MonARCH's lightweight editor, follows the desktop theme"
+arch=('x86_64')
+url="https://github.com/Johnnycarriere215/MonARCH-Code"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator')
+source=("$pkgname-$pkgver.deb::$url/releases/download/v$pkgver/Monarch-Code.deb")
+sha256sums=('5f621ef3f4316fe962c30d336953b702680e6ac04990d08dfd13ae51a1d14ed4')
+noextract=("$pkgname-$pkgver.deb")
+
+package() {
+  bsdtar -xOf "$srcdir/$pkgname-$pkgver.deb" 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+  chmod 755 "$pkgdir/usr/bin/monarch-code"
+}

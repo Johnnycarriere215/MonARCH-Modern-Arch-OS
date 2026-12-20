@@ -83,10 +83,31 @@ stage_20_aur() {
   fi
 }
 
+# MonARCH's own apps (packages/monarch-apps.packages). On the ISO they are
+# already installed from the stick; otherwise each is packaged from its GitHub
+# release here. A failure is reported, never fatal.
+stage_20_monarch_apps() {
+  local manifest="$MONARCH_HOME/packages/monarch-apps.packages" p failed=()
+  [[ -f $manifest ]] || return 0
+  info "MonARCH apps"
+  while IFS= read -r p; do
+    if pacman -Q "$p" >/dev/null 2>&1; then step "$p (installed)"; continue; fi
+    step "$p"
+    sudo_refresh
+    MONARCH_HOME="$MONARCH_HOME" bash "$MONARCH_HOME/bin/monarch-app-build" "$p" || failed+=("$p")
+  done < <(parse_packages "$manifest")
+  if [[ ${#failed[@]} -gt 0 ]]; then
+    warn "Not installed: ${failed[*]}. Retry later with: monarch app build <name>"
+  else
+    ok "MonARCH apps installed"
+  fi
+}
+
 stage_20_packages() {
   stage_20_base
   stage_20_paru
   stage_20_aur
+  stage_20_monarch_apps
 }
 
 stage_20_packages

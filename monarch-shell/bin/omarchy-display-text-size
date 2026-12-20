@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-display-text-size (the shell calls it by this name).
+exec monarch-menu --do setup "󰍉  Screen zoom"

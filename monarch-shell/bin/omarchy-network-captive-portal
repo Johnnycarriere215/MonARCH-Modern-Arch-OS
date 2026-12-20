@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-network-captive-portal (the shell calls it by this name).
+exec xdg-open http://neverssl.com

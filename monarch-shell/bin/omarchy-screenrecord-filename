@@ -1,0 +1,3 @@
+#!/bin/bash
+# Shibumi names the recording file; MonARCH records to ~/Videos/Recordings
+exit 1

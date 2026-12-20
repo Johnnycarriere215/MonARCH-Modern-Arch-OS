@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.brightness",
+  "name": "MonARCH Brightness",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "MonARCH brightness and display presentation over MonARCH's monitor owner.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH brightness",
+    "description": "Brightness, display scale, and monitor controls",
+    "category": "Hardware",
+    "defaultSection": "right",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G13",
+    "capabilities": [
+      "display"
+    ],
+    "preferredRegion": "right",
+    "requires": [
+      "hancore.shibumi.state"
+    ],
+    "recommends": []
+  }
+}

@@ -87,6 +87,13 @@ while read -r p; do
 done < <(manifest "$repo/packages/aur.packages")
 [[ ${#missing[@]} -eq 0 ]] || { echo "Build these first (paru -S ${missing[*]}), then run this again."; exit 1; }
 
+# MonARCH's own apps (MonARCH Code, Suite, Notes), packaged from their GitHub
+# releases (packages/pkgbuilds), go on the stick the same way.
+while read -r p; do
+  sudo -u "$owner" env MONARCH_HOME="$repo" bash "$repo/bin/monarch-app-build" "$p" --out "$base/repo" \
+    || { echo "Could not package $p"; exit 1; }
+done < <(manifest "$repo/packages/monarch-apps.packages")
+
 # The installer (cachyos-calamares) is linked against one exact version of the
 # partitioning library kpmcore. When Arch moves kpmcore on before CachyOS
 # rebuilds the installer, the installer will not even start. Then the newest
@@ -142,6 +149,7 @@ CONF
   echo; echo "# ---- MonARCH ----"
   manifest "$repo/packages/base.packages"
   manifest "$repo/packages/aur.packages"
+  manifest "$repo/packages/monarch-apps.packages"
   # the installer and what it needs on the live system
   printf '%s\n' cachyos-calamares cachyos-keyring cachyos-mirrorlist \
     cachyos-v3-mirrorlist cachyos-v4-mirrorlist cachyos-rate-mirrors chwd \
@@ -154,13 +162,10 @@ mkdir -p "$share"
 # MonARCH itself, as committed (what you push is what gets installed)
 # (as tar archives: mkarchiso resets every copied file to 0644, which would
 # leave every MonARCH script unrunnable; customize_airootfs.sh unpacks them)
-rm -rf "$base/source" "$base/quickshell-dots"
+rm -rf "$base/source"
 git -c safe.directory="$repo" -c safe.directory="$repo/.git" clone -q --depth 1 "file://$repo" "$base/source"
 git -C "$base/source" remote set-url origin https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS.git
 tar -C "$base" -cf "$share/source.tar" source
-# the Rise bar, so neither the live USB nor an install has to fetch it
-sudo -u "$owner" git clone -q --depth 1 https://github.com/HANCORE-linux/quickshell-dots.git "$base/quickshell-dots"
-tar -C "$base" -cf "$share/quickshell-dots.tar" quickshell-dots
 cp -r "$base/repo" "$share/repo"
 # boot menu wallpaper for the installed system's Limine
 chown "$owner:" "$base"

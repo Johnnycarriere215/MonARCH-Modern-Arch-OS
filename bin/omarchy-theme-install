@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#DESC: Omarchy-compatible: omarchy-theme-install <git-url> → install and apply the theme
+# Omarchy's own command name, so theme READMEs work on MonARCH as written.
+# The theme is converted to MonARCH's format (monarch-theme-from-omarchy) and
+# applied; installing one that is already there updates it.
+set -euo pipefail
+url=${1:-}
+if [[ -z $url ]]; then
+  command -v walker >/dev/null && url=$(walker --dmenu --theme monarch --inputonly -p "Theme git URL" -N --width 520 2>/dev/null </dev/null) || true
+  [[ -n $url ]] || { echo "usage: omarchy-theme-install <git-url>" >&2; exit 2; }
+fi
+exec monarch theme install --force --apply "$url"

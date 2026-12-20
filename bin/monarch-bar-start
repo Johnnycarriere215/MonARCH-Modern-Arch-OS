@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-#DESC: Start the bar chosen in settings.toml (bar = "waybar" | "rise")
+#DESC: Start the bar chosen in settings.toml (bar = "shell" | "waybar" | "rise")
 #
-# "rise" is HANCORE's Quickshell Rise bar (github.com/HANCORE-linux/quickshell-dots),
-# installed to ~/.config/quickshell/bar. Anything else starts Waybar, the
-# MonARCH default. Called once from autostart.conf.
-#
-# rise_layout = "v1" | "v2" picks Rise's layout (v2 is the compact Shibumi-style
-# redesign). Rise reads its own saved layout before the file has loaded and
-# always boots v1, so we switch it over IPC once it reports ready.
+# "shell" (the default) is the MonARCH shell: monarch-shell/, the bar, Control
+# Center and panels (bin/monarch-shell). "waybar" is the plain fallback.
+# "rise" is the older Quickshell Rise bar, kept for machines that still have it
+# installed in ~/.config/quickshell/bar. Called once from autostart.conf.
 set -uo pipefail
 settings="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml"
 get() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$settings" 2>/dev/null | head -n1; }
-bar=$(get bar)
+bar=$(get bar); bar=${bar:-shell}
+if [[ "$bar" == shell ]] && command -v quickshell >/dev/null; then
+  exec "$(dirname "$(readlink -f "$0")")/monarch-shell" run
+fi
 layout=$(get rise_layout); layout=${layout:-v2}
 rise="$HOME/.config/quickshell/bar/shell.qml"
 

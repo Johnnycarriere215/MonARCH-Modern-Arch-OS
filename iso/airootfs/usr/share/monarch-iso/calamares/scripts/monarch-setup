@@ -17,7 +17,6 @@ pacman -S --needed --noconfirm paru 2>&1 | tee -a "$log" || true
 
 install -d -o "$user" -g "$user" "$H/.local" "$H/.local/share"
 [[ -d $H/.local/share/monarch ]] || cp -a "$src/source" "$H/.local/share/monarch"
-[[ -d $H/.local/share/quickshell-dots ]] || cp -a "$src/quickshell-dots" "$H/.local/share/quickshell-dots"
 chown -R "$user:" "$H/.local"
 
 # The MonARCH name first, so the boot menu and everything bootstrap generates

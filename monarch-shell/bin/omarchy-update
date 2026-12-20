@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-update (the shell calls it by this name).
+exec monarch-menu update

@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-launch-screensaver (the shell calls it by this name).
+exec monarch-screensaver "$@"

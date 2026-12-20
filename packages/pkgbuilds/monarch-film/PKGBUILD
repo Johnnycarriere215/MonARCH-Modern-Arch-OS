@@ -1,0 +1,23 @@
+# MonARCH Film: the video editor (FilmCraft repo), from its GitHub release tarball
+pkgname=monarch-film
+pkgver=1.0.2
+_asset=0.21.1
+pkgrel=1
+pkgdesc="MonARCH Film: video editing, colour, audio and effects, with AI built in"
+arch=('x86_64')
+url="https://github.com/Johnnycarriere215/FilmCraft-with-AI-Built-in-"
+license=('MIT' 'Apache-2.0')
+depends=('alsa-lib' 'dbus' 'fontconfig' 'vulkan-icd-loader' 'wayland' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libva')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/filmcraft-$_asset-linux-x86_64.tar.gz")
+sha256sums=('f7a424dbf54f9f0616904b107be93e34d0ee74944909772c948b244a6c2011e5')
+
+package() {
+  cd "filmcraft-$_asset-linux-x86_64"
+  install -Dm755 bin/filmcraft "$pkgdir/usr/bin/filmcraft"
+  install -Dm755 bin/filmcraft-cli "$pkgdir/usr/bin/filmcraft-cli"
+  cp -a share "$pkgdir/usr/"
+  # MonARCH's name for it in the launcher
+  sed -i -e 's/^Name=.*/Name=MonARCH Film/' -e 's/^GenericName=.*/GenericName=Video Editor/' \
+    "$pkgdir"/usr/share/applications/*.desktop
+}

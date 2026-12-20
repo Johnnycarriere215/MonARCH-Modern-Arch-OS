@@ -1,0 +1,3 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-dns (the shell calls it by this name).
+exec kitty --class monarch-float -e nmtui

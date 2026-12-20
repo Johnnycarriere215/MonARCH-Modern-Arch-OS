@@ -1,0 +1,4 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-audio-tuning (the shell calls it by this name).
+# Omarchy tunes some laptops' speakers; MonARCH does not. Nothing to report.
+exit 1

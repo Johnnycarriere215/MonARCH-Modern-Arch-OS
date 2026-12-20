@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.media",
+  "name": "MonARCH Media",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "MonARCH media controls over MonARCH's MPRIS service.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH media",
+    "description": "Now playing, transport controls, sources, and spectrum",
+    "category": "Media",
+    "defaultSection": "right",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G9",
+    "capabilities": [
+      "media"
+    ],
+    "preferredRegion": "right",
+    "requires": [
+      "hancore.shibumi.state"
+    ],
+    "recommends": []
+  }
+}

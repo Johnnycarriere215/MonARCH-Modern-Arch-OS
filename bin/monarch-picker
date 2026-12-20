@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-#DESC: Open the visual theme or wallpaper picker (Rise bar), menu fallback
+#DESC: Open the visual theme or wallpaper picker (MonARCH shell), menu fallback
 #   monarch-picker theme       Super+Ctrl+Shift+Space
 #   monarch-picker wallpaper   Super+Ctrl+Space (this theme's wallpapers)
 set -uo pipefail
 what=${1:-theme}
+# The MonARCH shell's picker (its quick-access plugin)
+if monarch-shell status >/dev/null 2>&1 \
+   && [[ $(monarch-shell ipc shibumi-picker route "$what" 2>/dev/null) == handled ]]; then
+  exit 0
+fi
+# The older Rise bar, where it is still the bar
 rise="$HOME/.config/quickshell/bar/shell.qml"
 if [[ -f "$rise" ]] && qs -p "$rise" ipc call picker "$what" 2>/dev/null; then exit 0; fi
-# No Rise bar running: the walker menus do the same job.
+# No shell running: the walker menus do the same job.
 case "$what" in
   theme) exec monarch-menu style ;;
   *)     exec monarch background pick ;;

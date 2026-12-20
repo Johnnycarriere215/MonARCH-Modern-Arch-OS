@@ -5,8 +5,8 @@
 set -euo pipefail
 src=/usr/share/monarch-iso
 log=/var/log/monarch-live-build.log
-# MonARCH and the Rise bar came in as tar archives to keep their permissions
-for t in source quickshell-dots; do
+# MonARCH came in as a tar archive to keep its permissions
+for t in source; do
   [[ -f $src/$t.tar ]] && { rm -rf "${src:?}/$t"; tar -C "$src" -xf "$src/$t.tar"; rm -f "$src/$t.tar"; chown -R 0:0 "$src/$t"; }
 done
 
@@ -16,9 +16,8 @@ passwd -d monarch
 install -m 0440 /dev/stdin /etc/sudoers.d/zz-monarch-live <<<'monarch ALL=(ALL) NOPASSWD: ALL'
 H=/home/monarch
 install -d -o monarch -g monarch "$H/.local" "$H/.local/share"
-rm -rf "$H/.local/share/monarch" "$H/.local/share/quickshell-dots"
+rm -rf "$H/.local/share/monarch"
 cp -a "$src/source" "$H/.local/share/monarch"
-cp -a "$src/quickshell-dots" "$H/.local/share/quickshell-dots"
 chown -R monarch:monarch "$H"
 
 # ---- MonARCH, the real installer, as the live user ------------------------

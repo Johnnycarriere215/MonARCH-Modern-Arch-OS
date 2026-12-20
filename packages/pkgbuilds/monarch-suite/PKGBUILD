@@ -1,0 +1,37 @@
+# MonARCH Suite (the Modus-Code repo), from its GitHub release (.deb repackaged)
+pkgname=monarch-suite
+pkgver=0.3.1
+pkgrel=1
+pkgdesc="MonARCH Suite: the MonARCH developer environment"
+arch=('x86_64')
+url="https://github.com/Johnnycarriere215/Modus-Code"
+license=('custom')
+depends=('gtk3' 'nss' 'libxss' 'libxtst' 'xdg-utils' 'at-spi2-core' 'libsecret' 'libnotify' 'alsa-lib')
+options=('!strip' '!debug')
+source=("$pkgname-$pkgver.deb::$url/releases/download/v$pkgver/Monamd64-$pkgver.deb")
+sha256sums=('3ccb2b813d0376a2a21a5689e75de09eb51dc8be0503ef8b507a6692c0710add')
+noextract=("$pkgname-$pkgver.deb")
+
+package() {
+  local tmp="$srcdir/data"; rm -rf "$tmp"; mkdir -p "$tmp"
+  bsdtar -xOf "$srcdir/$pkgname-$pkgver.deb" 'data.tar*' | bsdtar -xf - -C "$tmp"
+  install -d "$pkgdir/opt"
+  cp -a "$tmp/opt/MonARCH" "$pkgdir/opt/monarch-suite"
+  chmod 4755 "$pkgdir/opt/monarch-suite/chrome-sandbox" 2>/dev/null || true
+  install -d "$pkgdir/usr/bin"
+  ln -s /opt/monarch-suite/monarch "$pkgdir/usr/bin/monarch-suite"
+  install -Dm644 "$tmp/usr/share/icons/hicolor/512x512/apps/monarch.png" \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/monarch-suite.png"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/monarch-suite.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=MonARCH Suite
+Comment=The MonARCH developer environment
+Exec=/opt/monarch-suite/monarch %U
+Icon=monarch-suite
+Terminal=false
+StartupWMClass=MonARCH
+Categories=Development;IDE;
+Keywords=code;suite;developer;terminal;
+DESK
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "hancore.shibumi.battery",
+  "name": "MonARCH Battery",
+  "version": "0.2.5",
+  "author": "HANCORE",
+  "license": "MIT",
+  "description": "MonARCH battery status and detailed battery panel.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "MonARCH battery",
+    "description": "Battery level, charge state, health, and details",
+    "category": "System",
+    "defaultSection": "right",
+    "allowMultiple": false
+  },
+  "x-shibumi": {
+    "suiteId": "hancore.shibumi",
+    "bundle": "default",
+    "role": "G12",
+    "requires": [
+      "hancore.shibumi.state",
+      "hancore.shibumi.power-state"
+    ],
+    "recommends": []
+  }
+}

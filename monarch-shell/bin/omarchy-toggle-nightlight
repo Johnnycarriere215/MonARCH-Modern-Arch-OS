@@ -1,0 +1,4 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-toggle-nightlight (the shell calls it by this name).
+# Night light: hyprsunset when installed
+if pgrep -x hyprsunset >/dev/null; then pkill -x hyprsunset; notify-send -a MonARCH "Night light off"; elif command -v hyprsunset >/dev/null; then setsid hyprsunset -t 4000 >/dev/null 2>&1 & notify-send -a MonARCH "Night light on"; else notify-send -a MonARCH "Night light" "Install hyprsunset: Menu → Install → Package"; fi

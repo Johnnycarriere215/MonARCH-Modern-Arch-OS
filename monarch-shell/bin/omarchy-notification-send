@@ -1,0 +1,5 @@
+#!/bin/bash
+# MonARCH stand-in for omarchy-notification-send (the shell calls it by this name).
+# omarchy-notification-send [options] <summary> [body] -> notify-send (mako shows it)
+args=(); while (($#)); do case $1 in -a|--app-name|-i|--icon|-u|--urgency|-t|--expire-time|-c|--category|-h|--hint) args+=("$1" "$2"); shift 2 ;; --action*|-A) shift 2 ;; -*) shift ;; *) args+=("$1"); shift ;; esac; done
+exec notify-send -a MonARCH "${args[@]}"
