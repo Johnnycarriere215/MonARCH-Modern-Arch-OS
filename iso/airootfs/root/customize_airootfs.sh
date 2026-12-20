@@ -79,6 +79,9 @@ sed -i 's/CachyOS/MonARCH/g' "$m"/*.conf /etc/calamares/scripts/*
 sed -i -E -e 's/^availableFileSystemTypes:.*/availableFileSystemTypes:  ["btrfs","ext4"]/' \
           -e 's/^([[:space:]]+)availableFileSystemTypes:.*/\1availableFileSystemTypes:  ["btrfs"]/' \
           -e 's/^([[:space:]]*)defaultFileSystemType:.*/\1defaultFileSystemType:  "btrfs"/' "$m/partition.conf"
+# The keyring step downloads the newest keyrings, which can take longer than
+# Calamares's default 30 seconds on a slow mirror: give it ten minutes.
+sed -i '/create-pacman-keyring"/a\   timeout: 600' "$m/shellprocess_initialize_pacman.conf"
 # firmware boot entry and boot-menu splash: MonARCH's
 sed -i -e 's/^efiBootloaderId:.*/efiBootloaderId: "monarch"/' \
        -e "s|^limineSplashLogo:.*|limineSplashLogo: \"$src/limine-splash.png\"|" "$m/bootloader.conf"
