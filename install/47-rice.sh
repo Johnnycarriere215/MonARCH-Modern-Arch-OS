@@ -56,6 +56,7 @@ stage_47_lock_and_apps() {
   "$MONARCH_HOME/bin/monarch-omarchy-compat" >/dev/null 2>&1 || true
   systemctl --user daemon-reload 2>/dev/null || true
   systemctl --user enable monarch-battery.timer 2>/dev/null || true
+  systemctl --user enable elephant.service 2>/dev/null || true   # the launcher's data service
   ok "lock screen, app colours, icons"
 }
 

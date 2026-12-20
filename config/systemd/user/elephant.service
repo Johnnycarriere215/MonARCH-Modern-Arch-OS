@@ -1,0 +1,14 @@
+# The launcher's data service (Walker asks it for apps, files, calculator...).
+# Shipped by MonARCH: without it a fresh install's launcher shows only
+# "Waiting for elephant...". Same unit `elephant service enable` writes.
+[Unit]
+Description=Elephant
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=elephant
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
