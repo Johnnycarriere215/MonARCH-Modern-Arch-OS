@@ -89,10 +89,13 @@ done < <(manifest "$repo/packages/aur.packages")
 
 # MonARCH's own apps (MonARCH Code, Suite, Notes), packaged from their GitHub
 # releases (packages/pkgbuilds), go on the stick the same way.
+# (built as you into a folder of yours: makepkg refuses to run as root)
+apps=$(sudo -u "$owner" mktemp -d)
 while read -r p; do
-  sudo -u "$owner" env MONARCH_HOME="$repo" bash "$repo/bin/monarch-app-build" "$p" --out "$base/repo" \
+  sudo -u "$owner" env MONARCH_HOME="$repo" bash "$repo/bin/monarch-app-build" "$p" --out "$apps" \
     || { echo "Could not package $p"; exit 1; }
 done < <(manifest "$repo/packages/monarch-apps.packages")
+cp "$apps"/*.pkg.tar.zst "$base/repo/"; rm -rf "$apps"
 
 # The installer (cachyos-calamares) is linked against one exact version of the
 # partitioning library kpmcore. When Arch moves kpmcore on before CachyOS

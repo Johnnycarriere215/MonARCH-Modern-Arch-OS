@@ -104,6 +104,16 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | Point-and-click installer | Language, keyboard, drive (Erase disk, Btrfs only), user, then it installs MonARCH with snapshots and the MonARCH boot menu. Needs UEFI and internet | — |
 | Fixes found by the stick | stage 45 failed on fresh systems (no old os-release backup); snapper in the installer talked to the USB's snapshot service instead of the new system's; the screensaver package came from a repo fresh systems don't have (now from the AUR); the login screen showed the USB's computer name; the boot menu lost its artwork on screens narrower than ~1400 px (margin 380 → 180, run `monarch-brand-boot` to apply) | — |
 
+## MonARCH shell, own apps, menu search (round 17)
+
+| Change | Files | Undo |
+|---|---|---|
+| **New bar: the MonARCH shell.** A standalone fork of the Shibumi bar suite on a trimmed Omarchy shell host (both MIT), rebranded: V2 full bar by default (slim, laptop-sized), MonARCH wordmark, Control Center with V1/V2 bar styles, widget layout, icons, logo, workspace markers and the theme/wallpaper pickers. Replaces the Rise bar, which is no longer installed | `monarch-shell/`, `bin/monarch-shell`, `bin/monarch-bar-start`, `install/47-rice.sh` | `bar = "waybar"` in `~/.config/monarch/settings.toml`, or Menu › Style › Bar |
+| **Own apps as packages**: MonARCH Code, MonARCH Suite, Notes preinstalled; SoundCraft and MonARCH Film in Menu › Install (`monarch-install-soundcraft`, `monarch-install-film`) | `packages/pkgbuilds/`, `packages/monarch-apps.packages`, `bin/monarch-app-build` | `sudo pacman -R <name>` |
+| **Menu search**: typing in the MonARCH menu searches every entry of every submenu; the line under each result shows where it lives (Menu › System) | `bin/monarch-menu` (`--search`), `config/elephant/menus/monarch-search.lua`, `config/walker/config.toml` | — |
+| **Omarchy themes**: `monarch theme install <repo>` and `omarchy-theme-install <repo>` accept Omarchy theme repos and convert their colours | `bin/monarch-theme-from-omarchy`, `bin/monarch-theme-install`, `bin/omarchy-theme-*` | `monarch theme remove <name>` |
+| **Fix: "Waiting for elephant"** on the USB stick and fresh installs: the launcher's data service is now enabled even where the installer runs without a user session | `install/_common.sh` (`enable_user_unit`) | — |
+
 ## Migrations
 
 | Migration | Round |

@@ -52,7 +52,8 @@ that generates itself from the configuration instead of drifting away from it.
 |---|---|
 | Base | CachyOS or Arch Linux, x86_64 |
 | Compositor | Hyprland 0.57 (Lua config) |
-| Bar | [Rise](https://github.com/HANCORE-linux/quickshell-dots) (Quickshell, V2 layout) with the MonARCH logo. Waybar is still there: `bar = "waybar"` |
+| Bar | The **MonARCH shell** (`monarch-shell/`): a slim full-width bar with the MonARCH logo, a Control Center (click the logo) to switch bar styles, move widgets and pick themes. Waybar is still there: `bar = "waybar"` |
+| Own apps | **MonARCH Code**, **MonARCH Suite** and **Notes** come installed; **SoundCraft** (DAW) and **MonARCH Film** (video editor) are one click away in Menu › Install |
 | Launcher | Walker + elephant: `Super + Space`. MonARCH menu: `Super + Alt + Space` |
 | Terminal | kitty |
 | Files | Nautilus |
@@ -142,8 +143,8 @@ curl -fsSL https://raw.githubusercontent.com/Johnnycarriere215/MonARCH-Modern-Ar
 Type your password when it asks (it will ask a few times; never run it with
 `sudo`). It takes 15 to 40 minutes, then offers to restart. You come back to:
 the animated bloody boot splash, the MonARCH login screen, Hyprland with the
-Rise bar, the MonARCH theme, a Windows-size cursor, Walker (Super+Space), the
-MonARCH menu (Super+Alt+Space, arrow keys, Left goes back), the lock screen
+MonARCH shell (bar), the MonARCH theme, a Windows-size cursor, Walker (Super+Space), the
+MonARCH menu (Super+Alt+Space, arrow keys, Left goes back; type to search every entry), the lock screen
 and screensavers, a password keyring for apps like GitHub Desktop, and no
 system beeps. Super+K lists every key.
 
@@ -276,8 +277,9 @@ Other hardware is untested. NVIDIA is not supported yet.
 
 ## Credit where it's due
 
-Built on **Arch Linux**, **CachyOS** and **Hyprland**, with the **Rise** bar by
-[HANCORE-linux](https://github.com/HANCORE-linux/quickshell-dots), and **inspired by
+Built on **Arch Linux**, **CachyOS** and **Hyprland**, with a bar built from the **Shibumi** suite by
+[HANCORE-linux](https://github.com/HANCORE-linux) (MIT) on a trimmed copy of the
+Omarchy shell (MIT), and **inspired by
 [Omarchy](https://github.com/basecamp/omarchy)** by DHH and 37signals — which
 showed this kind of desktop could be beautiful as well as fast.
 
