@@ -64,6 +64,27 @@ row:selected .item-box {
   border-radius: 6px;
   padding: 4px 8px;
 }
+/* Menu search (Super+Alt+Space, then type): the best match gets its own
+   "Top result" section, the rest follow below it.
+   (config/walker/themes/monarch/item_menus-monarch-search.xml) */
+.top-label { font-size: 1px; color: transparent; min-height: 0; margin: 0; padding: 0; }
+child:first-child .menus-monarch-search {
+  background: alpha(@accent, 0.10);
+  border: 1px solid alpha(@accent, 0.45);
+  border-radius: 11px;
+  padding: 10px 14px 12px 14px;
+  margin-bottom: 14px;
+}
+child:first-child .menus-monarch-search .top-label {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: @accent;
+  margin-bottom: 6px;
+}
+child:first-child .menus-monarch-search .item-text { font-size: 18px; font-weight: bold; }
+child:first-child:selected .menus-monarch-search { background: alpha(@accent, 0.20); border-left: 3px solid @accent; }
+
 .placeholder, .elephant-hint { color: @dim; }
 .preview { border: 1px solid @surface; border-radius: 10px; color: @text; }
 .calc .item-text { font-size: 22px; }

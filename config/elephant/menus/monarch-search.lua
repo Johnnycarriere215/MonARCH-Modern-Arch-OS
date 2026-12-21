@@ -48,7 +48,7 @@ function GetEntries()
             for i = 4, #f do table.insert(args, q(f[i])) end
             table.insert(entries, {
                 Text = f[1],
-                Subtext = f[2],
+                Subtext = (f[2]:gsub("^Menu › ", "")),   -- Walker already shows "Menu:" before it
                 Value = f[2] .. " › " .. f[1],
                 Actions = { run = "setsid monarch-menu --do " .. f[3] .. " " .. table.concat(args, " ") .. " >/dev/null 2>&1 &" },
             })
