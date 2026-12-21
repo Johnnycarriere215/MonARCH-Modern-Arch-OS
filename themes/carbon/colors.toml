@@ -1,0 +1,36 @@
+# carbon — MonARCH (MIT). An original palette; fields and filters: schema/theme.toml.
+
+[meta]
+name = "carbon"
+author = "MonARCH (MIT)"
+light = false
+description = "Graphite and molten orange: neutral greys, one hot accent."
+
+[ui]
+bg       = "#121212"
+bg_alt   = "#0b0b0b"
+surface  = "#1e1e1e"
+overlay  = "#2c2c2c"
+fg       = "#e4e1dc"
+fg_dim   = "#5c5955"
+fg_faint = "#8d8984"
+accent     = "#ff7a1a"
+accent_alt = "#f2c94c"
+
+[term]
+black   = "#1e1e1e"
+red     = "#ef5a4f"
+green   = "#8fbf6a"
+yellow  = "#f2c94c"
+blue    = "#5fa8e8"
+magenta = "#c38ad8"
+cyan    = "#56c2b4"
+white   = "#d0ccc6"
+bright_black   = "#454340"
+bright_red     = "#ff7b70"
+bright_green   = "#aedb8a"
+bright_yellow  = "#ffdc73"
+bright_blue    = "#86c2f5"
+bright_magenta = "#dcabee"
+bright_cyan    = "#7fdccf"
+bright_white   = "#f4f2ee"

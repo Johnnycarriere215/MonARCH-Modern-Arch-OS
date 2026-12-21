@@ -5,7 +5,7 @@
 name = "kanagawa"
 author = "Omarchy (MIT)"
 light = false
-description = "Warm, muted ink-wash dark theme. Default."
+description = "Warm, muted ink-wash dark theme."
 
 [ui]
 bg       = "#1f1f28"

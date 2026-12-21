@@ -160,9 +160,15 @@ point_wallpaper_pickers() {
 
 
 apply_background() {
-  local dir=$1 image
+  local dir=$1 image remembered
 
-  image=$(find "$dir/backgrounds" -maxdepth 1 -type f \
+  # The wallpaper this theme had last time, if it is still there.
+  remembered="$MONARCH_STATE_DIR/theme-wallpaper/$NAME"
+  if [[ -f $remembered ]]; then
+    image=$(head -n1 "$remembered")
+    [[ -f $image ]] || image=""
+  fi
+  [[ -n ${image:-} ]] || image=$(find "$dir/backgrounds" -maxdepth 1 -type f \
     \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) \
     2>/dev/null | sort | head -n1)
 

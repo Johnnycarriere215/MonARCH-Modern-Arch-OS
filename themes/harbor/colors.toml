@@ -11,7 +11,7 @@
 name = "harbor"
 author = "MonARCH"
 light = false
-description = "Slate blue with teal and amber. Softer than midnight."
+description = "Slate blue with teal and amber."
 
 [ui]
 bg       = "#1a2430"

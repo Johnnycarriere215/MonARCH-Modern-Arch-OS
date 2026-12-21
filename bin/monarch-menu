@@ -243,7 +243,7 @@ menu_style() {
       # from the folder: harbor-dark -> "Harbor Dark", monarch -> "MonARCH".
       local -A ids=(); local order=() id name
       local mine=${XDG_CONFIG_HOME:-$HOME/.config}/monarch/themes
-      for id in kanagawa monarch $( { ls "$MONARCH_HOME/themes"; ls "$mine" 2>/dev/null; } | sort -u | grep -vxE '_templates|kanagawa|monarch'); do
+      for id in monarch $( { ls "$MONARCH_HOME/themes"; ls "$mine" 2>/dev/null; } | sort -u | grep -vxE '_templates|monarch'); do
         [[ -f "$MONARCH_HOME/themes/$id/colors.toml" || -f "$mine/$id/colors.toml" ]] || continue
         if [[ $id == monarch ]]; then name="MonARCH"
         else name=$(sed -E 's/(^|-)([a-z])/ \U\2/g; s/^ //' <<<"$id"); fi

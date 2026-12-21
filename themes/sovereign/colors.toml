@@ -1,0 +1,36 @@
+# sovereign — MonARCH (MIT). An original palette; fields and filters: schema/theme.toml.
+
+[meta]
+name = "sovereign"
+author = "MonARCH (MIT)"
+light = false
+description = "Black and crown gold, with a royal violet: MonARCH at its most regal."
+
+[ui]
+bg       = "#0d0b08"
+bg_alt   = "#070604"
+surface  = "#1b1712"
+overlay  = "#2a241b"
+fg       = "#ede3cf"
+fg_dim   = "#615643"
+fg_faint = "#948670"
+accent     = "#d4a53c"
+accent_alt = "#9b7be0"
+
+[term]
+black   = "#1b1712"
+red     = "#d9534f"
+green   = "#8fae5f"
+yellow  = "#d4a53c"
+blue    = "#6f8fd0"
+magenta = "#9b7be0"
+cyan    = "#5fa8a0"
+white   = "#d9ceb8"
+bright_black   = "#4a4134"
+bright_red     = "#f07470"
+bright_green   = "#adc97c"
+bright_yellow  = "#f0c35c"
+bright_blue    = "#90abe8"
+bright_magenta = "#b89cf2"
+bright_cyan    = "#80c6be"
+bright_white   = "#f8f1e2"

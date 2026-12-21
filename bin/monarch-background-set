@@ -34,6 +34,17 @@ EOF
 }
 
 HYPRPAPER_CONF="$MONARCH_CONFIG_DIR/hypr/hyprpaper.conf"
+# The last wallpaper used with each theme, one file per theme. Switching back
+# to a theme brings it back (monarch-theme-apply reads it).
+REMEMBER_DIR="$MONARCH_STATE_DIR/theme-wallpaper"
+
+remember_for_theme() {
+  local theme
+  theme=$(settings_theme 2>/dev/null) || return 0
+  [[ $theme =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  mkdir -p "$REMEMBER_DIR"
+  printf '%s\n' "$1" >"$REMEMBER_DIR/$theme"
+}
 STATE_FILE="$MONARCH_STATE_DIR/background"
 
 write_conf() {
@@ -111,6 +122,7 @@ main() {
 
   mkdir -p "$MONARCH_STATE_DIR"
   printf '%s\n' "$image" >"$STATE_FILE"
+  remember_for_theme "$image"
 
   ok "wallpaper: ${image/#$HOME/\~}"
 }

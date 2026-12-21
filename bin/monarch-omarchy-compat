@@ -46,7 +46,9 @@ bgdir="$MONARCH_HOME/themes/$name/backgrounds"
 [[ -d "$bgdir" ]] || bgdir="$cfg/monarch/themes/$name/backgrounds"
 [[ -d "$bgdir" ]] && ln -sfn "$bgdir" "$cur/theme/backgrounds"
 
-first=$(find -L "$cur/theme/backgrounds/" -maxdepth 1 -type f \
+# the wallpaper actually showing; the theme's first one if none is recorded
+first=$(head -n1 "${XDG_STATE_HOME:-$HOME/.local/state}/monarch/background" 2>/dev/null)
+[[ -f "$first" ]] || first=$(find -L "$cur/theme/backgrounds/" -maxdepth 1 -type f \
   \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null | sort | head -n1)
 [[ -n "$first" ]] && ln -sfn "$first" "$cur/background"
 exit 0

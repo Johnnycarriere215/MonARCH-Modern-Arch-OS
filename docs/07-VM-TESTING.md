@@ -91,8 +91,8 @@ of those fails it says which. Everything is logged to
 7. **The theme engine** (T3, and the parts it cannot verify itself):
    ```bash
    monarch theme list
-   monarch theme apply parchment    # the whole desktop should go light
-   monarch theme apply midnight
+   monarch theme apply monarch-ash  # the whole desktop should go light
+   monarch theme apply monarch
    ```
    Specifically check: the Waybar colours change, the terminal colours change,
    a notification (`notify-send hello`) is themed, **and whether Walker

@@ -1,0 +1,36 @@
+# nightshade — MonARCH (MIT). An original palette; fields and filters: schema/theme.toml.
+
+[meta]
+name = "nightshade"
+author = "MonARCH (MIT)"
+light = false
+description = "Violet dusk: deep plum, electric violet, orchid pink."
+
+[ui]
+bg       = "#110d18"
+bg_alt   = "#0a0810"
+surface  = "#1d1628"
+overlay  = "#2b2139"
+fg       = "#e6dcf2"
+fg_dim   = "#5e4f72"
+fg_faint = "#8e7fa3"
+accent     = "#a970ff"
+accent_alt = "#e86bb0"
+
+[term]
+black   = "#1d1628"
+red     = "#f0607a"
+green   = "#7fcf9a"
+yellow  = "#f0c674"
+blue    = "#7a9cff"
+magenta = "#a970ff"
+cyan    = "#5fd0d8"
+white   = "#d8cce6"
+bright_black   = "#45395a"
+bright_red     = "#ff8099"
+bright_green   = "#a0e8b8"
+bright_yellow  = "#ffd98f"
+bright_blue    = "#9cb6ff"
+bright_magenta = "#c79bff"
+bright_cyan    = "#86e6ec"
+bright_white   = "#f6f0fc"

@@ -1,0 +1,36 @@
+# abyss — MonARCH (MIT). An original palette; fields and filters: schema/theme.toml.
+
+[meta]
+name = "abyss"
+author = "MonARCH (MIT)"
+light = false
+description = "Deep ocean: blue-black water, bioluminescent teal, warm sand."
+
+[ui]
+bg       = "#0a1116"
+bg_alt   = "#060b0f"
+surface  = "#13202a"
+overlay  = "#1d2f3b"
+fg       = "#d6e4ea"
+fg_dim   = "#4f6673"
+fg_faint = "#7f97a3"
+accent     = "#2bb3c0"
+accent_alt = "#e0b46c"
+
+[term]
+black   = "#13202a"
+red     = "#e06c6c"
+green   = "#5fbf8f"
+yellow  = "#e0b46c"
+blue    = "#4f9fd9"
+magenta = "#a98bd8"
+cyan    = "#2bb3c0"
+white   = "#c9d8de"
+bright_black   = "#3a5160"
+bright_red     = "#ff8a80"
+bright_green   = "#7fdcac"
+bright_yellow  = "#f2cd8c"
+bright_blue    = "#7cbcf0"
+bright_magenta = "#c4aaf0"
+bright_cyan    = "#5fd6e0"
+bright_white   = "#eef6f9"
