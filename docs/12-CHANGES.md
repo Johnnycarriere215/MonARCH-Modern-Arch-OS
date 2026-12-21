@@ -121,6 +121,8 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | **Boot menu with the logo**: the USB stick's UEFI menu is now GRUB with a MonARCH theme: the wordmark, "Try MonARCH" and "Install MonARCH", a 10 s countdown. The BIOS menu uses the same logo | `iso/build.sh` | — |
 | **Everyday settings in Menu › Setup**: gaps, borders, transparency, blur, animations, keyboard layout, mouse speed, natural scrolling, tap to click, lock after, sleep after, 12/24-hour clock; each a pick list, all searchable | `bin/monarch-setting`, `~/.config/hypr/settings.conf`, `settings.toml` | Pick "(default)" in each list |
 | **Corners toggle**: Menu › Style › Corners (or `monarch-corners toggle`) switches windows, the bar, the Control Center, menus and notifications between round (the default) and square | `bin/monarch-corners`, `corners` in `settings.toml`, `~/.config/hypr/corners.conf`, `bin/monarch-theme-apply` | Menu › Style › Corners › Round |
+| **Fix: boot menu picture garbled** (coloured rings, no highlight on the chosen entry) | GRUB reads only plain 8-bit RGB pictures; the background was 16-bit and the highlight used a palette. Both are now written as 8-bit PNG24 | `iso/build.sh` |
+| **Fix: bar said "recording" all the time** when an instant-replay app (Glint) kept its replay buffer running | the bar counted any `gpu-screen-recorder` as a recording; recorders in replay mode or started by Glint are now skipped | `monarch-shell/plugins/hancore.shibumi.status/Service.qml` |
 | **Fix: "Waiting for elephant"** on the USB stick and fresh installs: the launcher's data service is now enabled even where the installer runs without a user session | `install/_common.sh` (`enable_user_unit`) | — |
 
 ## Migrations

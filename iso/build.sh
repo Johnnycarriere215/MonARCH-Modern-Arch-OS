@@ -195,10 +195,12 @@ t=$prof/grub/themes/monarch; mkdir -p "$t"
 magick -size 1920x1080 xc:'#0e0c10' \
   \( -size 1920x1080 radial-gradient:'#2a0c12'-'#0e0c10' \) -compose over -composite \
   \( "$b/welcome.png" -resize 860x \) -gravity north -geometry +0+150 -compose over -composite \
-  "$t/background.png"
-magick -size 8x8 xc:'#2a1418' "$t/select_c.png"
-magick -size 6x8 xc:'#d0343f' "$t/select_w.png"
-magick -size 1x8 xc:'#2a1418' "$t/select_e.png"
+  -depth 8 "PNG24:$t/background.png"
+# (GRUB reads only plain 8-bit RGB pictures: a 16-bit or palette PNG comes out
+# as coloured rings or not at all, hence -depth 8 and PNG24)
+magick -size 8x8 xc:'#2a1418' -depth 8 "PNG24:$t/select_c.png"
+magick -size 6x8 xc:'#d0343f' -depth 8 "PNG24:$t/select_w.png"
+magick -size 1x8 xc:'#2a1418' -depth 8 "PNG24:$t/select_e.png"
 font=$(fc-match -f '%{file}' 'Adwaita Sans:style=Regular'); [[ -f $font ]] || font=$(fc-match -f '%{file}' 'sans')
 grub-mkfont -n MonARCH -s 26 -o "$t/monarch-26.pf2" "$font"
 grub-mkfont -n MonARCH -s 18 -o "$t/monarch-18.pf2" "$font"
