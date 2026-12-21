@@ -28,7 +28,7 @@ manifest() { sed -e 's/#.*//' -e 's/[[:space:]]\+$//' -e 's/^[[:space:]]\+//' "$
 pacman -S --needed --noconfirm archiso git imagemagick grub   # grub: the USB stick's UEFI boot menu (nothing is installed to this computer's boot)
 # a build that was stopped can leave /proc, /sys, ... mounted inside the work
 # folder: unmount them first, or rm -rf would wander into them
-findmnt -rn -o TARGET | grep -F "$work/" | sort -r | while read -r m; do umount -l "$m"; done
+{ findmnt -rn -o TARGET | grep -F "$work/" || true; } | sort -r | while read -r m; do umount -l "$m"; done
 rm -rf "$work" "$prof"; mkdir -p "$out"
 cp -r /usr/share/archiso/configs/releng "$prof"
 
