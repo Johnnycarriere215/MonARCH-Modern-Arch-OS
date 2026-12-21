@@ -29,8 +29,6 @@ rustup
 go
 
 # ------------------------------------------------------------------ desktop
-steam                         # requires multilib enabled
-gnome-calculator
 gnome-disk-utility
 transmission-gtk
 

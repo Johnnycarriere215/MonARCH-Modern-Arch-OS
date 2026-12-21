@@ -6,4 +6,5 @@
 # (Video Editor).
 monarch-code     # MonARCH Code, the editor
 monarch-suite    # MonARCH Suite
-monarch-notes    # Notes (Omawrite fork)
+monarch-notes    # Notes (Omawrite fork): text editor and notes
+omacalc          # Calculator (Omacalc), built from source

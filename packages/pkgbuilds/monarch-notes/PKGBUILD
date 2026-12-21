@@ -1,7 +1,7 @@
 # Notes: the Omawrite fork, from its GitHub release (one Qt binary)
 pkgname=monarch-notes
 pkgver=0.9.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Notes: a calm Markdown notes app for MonARCH (Omawrite fork)"
 arch=('x86_64')
 url="https://github.com/Johnnycarriere215/omawrite"
@@ -21,14 +21,14 @@ package() {
 [Desktop Entry]
 Type=Application
 Name=Notes
-GenericName=Markdown Notes
+GenericName=Text Editor and Notes
 Comment=Write and study in Markdown, with images
 Exec=omawrite %f
 Icon=omawrite
 Terminal=false
 StartupWMClass=omawrite
 Categories=Office;WordProcessor;TextEditor;
-MimeType=text/markdown;text/x-markdown;
-Keywords=markdown;write;notes;study;omawrite;
+MimeType=text/plain;text/markdown;text/x-markdown;
+Keywords=markdown;write;notes;study;text;editor;omawrite;
 DESK
 }

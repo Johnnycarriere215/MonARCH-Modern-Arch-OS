@@ -7,7 +7,8 @@ downloads into a real pacman package, so pacman owns, updates and removes it.
 |---|---|---|
 | monarch-code | MonARCH Code (editor) | preinstalled |
 | monarch-suite | MonARCH Suite | preinstalled |
-| monarch-notes | Notes (Omawrite fork) | preinstalled |
+| monarch-notes | Notes (Omawrite fork): text editor and notes | preinstalled |
+| omacalc | Calculator (Omacalc, built from source) | preinstalled |
 | soundcraft | SoundCraft (DAW) | `monarch install soundcraft`, Menu → Install → DAW |
 | monarch-film | MonARCH Film (video editor) | `monarch install film`, Menu → Install → Video Editor |
 

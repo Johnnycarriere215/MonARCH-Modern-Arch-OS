@@ -1,0 +1,27 @@
+# Calculator: Omacalc, built from its source release (no prebuilt download)
+pkgname=omacalc
+pkgver=0.4.2
+pkgrel=1
+pkgdesc="Calculator: a dead-simple Qt Quick calculator that follows the MonARCH theme"
+arch=('x86_64')
+url="https://github.com/omacom/omacalc"
+license=('MIT' 'OFL-1.1')
+options=('!debug')
+depends=('hicolor-icon-theme' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'xdg-desktop-portal')
+makedepends=('cmake' 'gcc' 'make')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('0d95efcefd22b44c74f502587dc81f21f6dc0e9f46d84117ca8a060f828eb380')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  ./bin/build
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm755 build/omacalc "$pkgdir/usr/bin/omacalc"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 fonts/OFL.txt "$pkgdir/usr/share/licenses/$pkgname/OFL.txt"
+  install -Dm644 pkgbuild/omacalc.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omacalc.svg"
+  install -Dm644 pkgbuild/omacalc.desktop "$pkgdir/usr/share/applications/omacalc.desktop"
+}

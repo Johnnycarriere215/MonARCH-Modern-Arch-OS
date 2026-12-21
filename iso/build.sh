@@ -87,8 +87,8 @@ while read -r p; do
 done < <(manifest "$repo/packages/aur.packages")
 [[ ${#missing[@]} -eq 0 ]] || { echo "Build these first (paru -S ${missing[*]}), then run this again."; exit 1; }
 
-# MonARCH's own apps (MonARCH Code, Suite, Notes), packaged from their GitHub
-# releases (packages/pkgbuilds), go on the stick the same way.
+# MonARCH's own apps (MonARCH Code, Suite, Notes, Calculator), packaged from
+# their GitHub releases or source (packages/pkgbuilds), go on the stick the same way.
 # (built as you into a folder of yours: makepkg refuses to run as root)
 apps=$(sudo -u "$owner" mktemp -d); built_apps=()
 while read -r p; do

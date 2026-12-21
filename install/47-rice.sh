@@ -51,6 +51,9 @@ stage_47_lock_and_apps() {
   enable_user_unit monarch-battery.timer
   enable_user_unit elephant.service   # the launcher's data service
   enable_user_unit walker.service     # the launcher itself, kept running so it opens at once
+  # Text and Markdown files open in Notes (Omawrite)
+  mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}"
+  xdg-mime default monarch-notes.desktop text/plain text/markdown text/x-markdown 2>/dev/null || true
   ok "lock screen, app colours, icons"
 }
 
