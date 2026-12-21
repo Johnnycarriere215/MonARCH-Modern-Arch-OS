@@ -1,6 +1,6 @@
 #!/bin/bash
 # MonARCH stand-in for omarchy-capture-screenrecording (the shell calls it by this name).
 # --status: recording or not; otherwise the MonARCH menu's recorder
-if [[ " $* " == *" --status "* ]]; then pgrep -x gpu-screen-recorder >/dev/null && echo recording || echo idle; exit 0; fi
-if [[ " $* " == *" --stop-recording "* ]]; then pkill -INT -x gpu-screen-recorder; exit 0; fi
+if [[ " $* " == *" --status "* ]]; then monarch-recording active && echo recording || echo idle; exit 0; fi
+if [[ " $* " == *" --stop-recording "* ]]; then monarch-recording stop; exit 0; fi
 exec monarch-menu --do trigger "󰑋  Screen record (region)"

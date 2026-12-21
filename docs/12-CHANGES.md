@@ -122,7 +122,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | **Everyday settings in Menu › Setup**: gaps, borders, transparency, blur, animations, keyboard layout, mouse speed, natural scrolling, tap to click, lock after, sleep after, 12/24-hour clock; each a pick list, all searchable | `bin/monarch-setting`, `~/.config/hypr/settings.conf`, `settings.toml` | Pick "(default)" in each list |
 | **Corners toggle**: Menu › Style › Corners (or `monarch-corners toggle`) switches windows, the bar, the Control Center, menus and notifications between round (the default) and square | `bin/monarch-corners`, `corners` in `settings.toml`, `~/.config/hypr/corners.conf`, `bin/monarch-theme-apply` | Menu › Style › Corners › Round |
 | **Fix: boot menu picture garbled** (coloured rings, no highlight on the chosen entry) | GRUB reads only plain 8-bit RGB pictures; the background was 16-bit and the highlight used a palette. Both are now written as 8-bit PNG24 | `iso/build.sh` |
-| **Fix: bar said "recording" all the time** when an instant-replay app (Glint) kept its replay buffer running | the bar counted any `gpu-screen-recorder` as a recording; recorders in replay mode or started by Glint are now skipped | `monarch-shell/plugins/hancore.shibumi.status/Service.qml` |
+| **Fix: bar said "recording" all the time** when an instant-replay app (Glint) kept its replay buffer running | the bar, Super+Ctrl+R and Menu › Trigger counted any `gpu-screen-recorder` as a recording (and "stopping" it ended the replay buffer); `monarch-recording` now decides, skipping recorders in replay mode or started by Glint | `bin/monarch-recording`, `monarch-shell/plugins/hancore.shibumi.status/Service.qml`, `bin/monarch-toggle`, `bin/monarch-menu` |
 | **Fix: "Waiting for elephant"** on the USB stick and fresh installs: the launcher's data service is now enabled even where the installer runs without a user session | `install/_common.sh` (`enable_user_unit`) | — |
 
 ## Migrations
@@ -141,6 +141,8 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
+| `1797207900` | 19: replay buffers are not recordings (`monarch-recording`), bar plugins re-staged |
+| `1797206900` | 18: launcher and menu speed, Walker service, focus timer, sets, night light, phone |
 | `1797205900` | 15: bug sweep, plain snapshot names (asks for your password) |
 | `1797204900` | 14: lid and sleep (asks for your password), night light removed, Window style menu |
 | `1797203900` | 13b: wallpaper picker follows theme switches |

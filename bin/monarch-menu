@@ -421,7 +421,7 @@ menu_learn() {
 menu_trigger() {
   local shots="$HOME/Pictures/Screenshots" vids="$HOME/Videos/Recordings"
   mkdir -p "$shots" "$vids"
-  local rec="󰑋  Screen record (region)"; pgrep -x gpu-screen-recorder >/dev/null && rec="󰓛  Stop recording"
+  local rec="󰑋  Screen record (region)"; monarch-recording active && rec="󰓛  Stop recording"
   local idle="󰒲  Keep awake (stop auto-lock)"; pgrep -x hypridle >/dev/null || idle="󰒳  Allow auto-lock again"
   local focus="󰔟  Focus timer: start (25 min)"; [[ $(monarch-focus status 2>/dev/null) != off ]] && focus="󰔟  Focus timer: stop ($(monarch-focus status | sed 's/^[a-z]* //'))"
   local perf="󰓅  Performance mode on"; [[ $(monarch-mode-current 2>/dev/null) == performance ]] && perf="󰾆  Performance mode off"
@@ -433,7 +433,7 @@ menu_trigger() {
       local g; g=$(slurp -f '%wx%h+%x+%y') || return
       setsid gpu-screen-recorder -w region -region "$g" -f 60 -a default_output -o "$vids/$(date +%F_%H-%M-%S).mp4" >/dev/null 2>&1 &
       notify "Recording" "Open the menu → Trigger → Stop recording to finish." ;;
-    "Stop recording"*) pkill -INT -x gpu-screen-recorder && notify "Recording saved" "$vids" ;;
+    "Stop recording"*) monarch-recording stop && notify "Recording saved" "$vids" ;;
     "Color picker"*) hyprpicker -a -f hex & ;;
     "Copy text"*)    setsid monarch-toggle ocr >/dev/null 2>&1 & ;;
     "Emoji"*)        monarch-launcher -m symbols ;;

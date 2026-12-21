@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#DESC: Is a screen recording running? Stop it. (Instant-replay buffers don't count.)
+#
+#   monarch-recording pids     the process ids of real screen recordings
+#   monarch-recording active   exit 0 if one is running
+#   monarch-recording stop     stop (and save) every real recording
+#
+# Instant-replay apps (Glint and the like) keep gpu-screen-recorder running all
+# the time in replay mode. That is not a recording: it is never shown as one
+# and never stopped from here.
+set -uo pipefail
+
+pids() {
+  pgrep -a -f '^(gpu-screen-recorder|wf-recorder)( |$)' 2>/dev/null \
+    | grep -v -e ' -replay-storage ' -e ' -r [0-9]' -e glint \
+    | cut -d' ' -f1
+}
+
+case ${1:-active} in
+  pids)   pids ;;
+  active) [[ -n $(pids) ]] ;;
+  stop)   p=$(pids); [[ -n $p ]] || exit 1; kill -INT $p ;;
+  *)      sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

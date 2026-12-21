@@ -35,8 +35,8 @@ case "${1:-}" in
     # from outside it locks nothing.
     else hyprctl dispatch 'hl.dsp.exec_cmd("hypridle")' >/dev/null 2>&1; notify "󰾪  Keep awake off" "Lock at 10 min, suspend at 30 min"; fi ;;
   record)
-    if pgrep -f '^gpu-screen-recorder' >/dev/null; then
-      pkill -INT -f '^gpu-screen-recorder'; notify "󰻃  Recording saved" "~/Videos/Recordings"
+    if monarch-recording active; then
+      monarch-recording stop; notify "󰻃  Recording saved" "~/Videos/Recordings"
     else
       mkdir -p "$HOME/Videos/Recordings"
       f="$HOME/Videos/Recordings/MonARCH-Recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"

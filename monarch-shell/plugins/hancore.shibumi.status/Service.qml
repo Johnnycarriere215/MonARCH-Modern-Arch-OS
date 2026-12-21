@@ -171,7 +171,7 @@ Item {
     id: recordingProbe
     // An instant-replay buffer (Glint keeps one running all the time) is not a
     // recording: skip any recorder in replay mode or started by Glint.
-    command: ["sh", "-c", "pgrep -a -f '^(gpu-screen-recorder|wf-recorder)( |$)' | grep -v -e ' -replay-storage ' -e ' -r [0-9]' -e glint | head -n1 | cut -d' ' -f1"]
+    command: ["sh", "-c", "monarch-recording pids | head -n1"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.setRecordingPid(text)
