@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440">
+<defs>
+ <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="2560" y2="1440">
+  <stop offset="0" stop-color="#efe9df"/>
+  <stop offset="0.28" stop-color="#d6cfc4"/>
+  <stop offset="0.46" stop-color="#8f8a8c"/>
+  <stop offset="0.54" stop-color="#5f5a63"/>
+  <stop offset="0.74" stop-color="#25222b"/>
+  <stop offset="1" stop-color="#0e0d12"/>
+ </linearGradient>
+ <radialGradient id="calm" cx="1280.0" cy="662.4" r="760" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#6d6870" stop-opacity="0.55"/>
+  <stop offset="1" stop-color="#6d6870" stop-opacity="0"/>
+ </radialGradient>
+ <radialGradient id="glow" cx="2160" cy="1130" r="520" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#d9a441" stop-opacity="0.38"/>
+  <stop offset="1" stop-color="#d9a441" stop-opacity="0"/>
+ </radialGradient>
+ <radialGradient id="sun" cx="330" cy="260" r="620" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#fffaf0" stop-opacity="0.85"/>
+  <stop offset="1" stop-color="#fffaf0" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#f3d488"/><stop offset="0.55" stop-color="#d4a446"/><stop offset="1" stop-color="#9c6f22"/>
+ </linearGradient>
+ <filter id="b6" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+ <filter id="b24" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="24"/></filter>
+</defs>
+<rect width="2560" height="1440" fill="url(#base)"/>
+<rect width="2560" height="1440" fill="url(#sun)"/>
+<rect width="2560" height="1440" fill="url(#calm)"/>
+<rect width="2560" height="1440" fill="url(#glow)"/>
+<g stroke-linecap="round">
+ <line x1="-356" y1="2324" x2="1801" y2="-1511" stroke="#b08a3e" stroke-width="2" opacity="0.55"/>
+ <line x1="-409" y1="2294" x2="1748" y2="-1541" stroke="#b08a3e" stroke-width="1" opacity="0.25"/>
+ <line x1="-688" y1="2137" x2="1470" y2="-1698" stroke="#b08a3e" stroke-width="1" opacity="0.18"/>
+ <line x1="759" y1="2951" x2="2916" y2="-884" stroke="#d9a441" stroke-width="2" opacity="0.55"/>
+ <line x1="759" y1="2951" x2="2916" y2="-884" stroke="#d9a441" stroke-width="10" opacity="0.5" filter="url(#b24)"/>
+ <line x1="812" y1="2981" x2="2969" y2="-854" stroke="#d9a441" stroke-width="1" opacity="0.25"/>
+ <line x1="1090" y1="3138" x2="3248" y2="-697" stroke="#d9a441" stroke-width="1" opacity="0.18"/>
+</g>
+<g transform="translate(1990,955) scale(1.35)" fill="#e8b04a" opacity="0.55" filter="url(#b24)"><path d="M 56 176 L 68 96 L 104 132 L 128 84 L 152 132 L 188 96 L 200 176 Z"/>
+<rect x="54" y="184" width="148" height="16" rx="6"/>
+<circle cx="68" cy="96" r="9"/><circle cx="128" cy="84" r="11"/><circle cx="188" cy="96" r="9"/></g>
+<g transform="translate(1990,955) scale(1.35)" fill="url(#gold)"><path d="M 56 176 L 68 96 L 104 132 L 128 84 L 152 132 L 188 96 L 200 176 Z"/>
+<rect x="54" y="184" width="148" height="16" rx="6"/>
+<circle cx="68" cy="96" r="9"/><circle cx="128" cy="84" r="11"/><circle cx="188" cy="96" r="9"/></g>
+</svg>
