@@ -1,0 +1,12 @@
+# MonARCH — never removed from Menu › Remove › App or the launcher's Delete key
+#
+# The pieces the desktop cannot run without. Other apps MonARCH installs
+# (Chrome, GitHub Desktop, mpv, ...) can be removed; the question says they
+# came with MonARCH. To remove one of these anyway, use pacman yourself.
+
+hyprland quickshell walker-bin elephant mako
+kitty nautilus
+greetd hyprlock hypridle hyprpaper swayosd
+xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+networkmanager pipewire wireplumber
+limine limine-snapper-sync snapper snap-pac btrfs-progs

@@ -185,7 +185,8 @@ menu_tui() {
 }
 
 menu_remove() {
-  case $(pick "Remove" "󰣇  Package or app" "󰖟  Web app" "󰆍  Terminal app (TUI)" "󰏘  Theme" "󰒲  Startup app" | strip) in
+  case $(pick "Remove" "󰀻  App" "󰣇  Package (by package name)" "󰖟  Web app" "󰆍  Terminal app (TUI)" "󰏘  Theme" "󰒲  Startup app" | strip) in
+    App*) setsid monarch-app-remove >/dev/null 2>&1 & ;;
     Theme*)
       local t; t=$(monarch theme list 2>/dev/null | sed 's/^[ *]*//' | awk '{print $1}' | grep -v '^$' | walker --dmenu --theme monarch -p "Theme to remove…" -H -N --width 380 2>/dev/null)
       [[ -n "$t" ]] && present "Remove theme" "monarch theme remove $(printf '%q' "$t")" ;;
@@ -208,7 +209,7 @@ menu_keys() {
     Show*)   setsid monarch-keys-show >/dev/null 2>&1 & ;;
     Change*)
       [[ -f "$mine" ]] || cp "$MONARCH_HOME/schema/keybinds.toml" "$mine"
-      present "Edit keybindings — save and quit to apply" "\${EDITOR:-nano} $(printf '%q' "$mine") && monarch keys check && monarch keys apply" ;;
+      present "Edit keybindings — save and quit to apply" "\${EDITOR:-\$(command -v nano || command -v vim || echo vi)} $(printf '%q' "$mine") && monarch keys check && monarch keys apply" ;;
     Check*)  present "Keybinding check" "monarch keys check" ;;
     Reset*)
       [[ $(pick "Reset every keybinding?" "No" "Yes, reset") == "Yes, reset" ]] && present "Reset keybindings" "monarch keys reset && monarch keys apply" ;;
@@ -270,10 +271,13 @@ menu_setup() {
       local d; d=$(for f in google-chrome chromium firefox brave-browser zen-browser; do [[ -f /usr/share/applications/$f.desktop ]] && echo "$f"; done | walker --dmenu --theme monarch -p "Default browser…" -H -N --width 380 2>/dev/null)
       [[ -n "$d" ]] && xdg-settings set default-web-browser "$d.desktop" && notify "Default browser" "$d" ;;
     Battery*) present "Battery" "upower -i \$(upower -e | grep BAT) | grep -E 'state|percentage|time|capacity'; echo; echo 'HP EliteBooks set the charge limit in the BIOS (F10 → Advanced → Battery).'" ;;
-    Monitors*)  nwg-displays & ;;
-    Bluetooth*) if command -v blueman-manager >/dev/null; then blueman-manager & else present "Bluetooth" bluetoothctl; fi ;;
-    Wi-Fi*)     "$TERM_CMD" --class "$FLOAT_CLASS" -e nmtui & ;;
-    Audio*)     if command -v pavucontrol >/dev/null; then pavucontrol & else present "Audio" wpctl status; fi ;;
+    # All keyboard: arrows and Enter (Tab moves between panes in the TUIs)
+    Monitors*)  setsid monarch-displays >/dev/null 2>&1 & ;;
+    Bluetooth*) if command -v bluetui >/dev/null; then "$TERM_CMD" --class "$FLOAT_CLASS" --title Bluetooth -e bluetui &
+                elif command -v blueman-manager >/dev/null; then blueman-manager & else present "Bluetooth" bluetoothctl; fi ;;
+    Wi-Fi*)     "$TERM_CMD" --class "$FLOAT_CLASS" --title Wi-Fi -e nmtui & ;;
+    Audio*)     if command -v wiremix >/dev/null; then "$TERM_CMD" --class "$FLOAT_CLASS" --title Audio -e wiremix &
+                elif command -v pavucontrol >/dev/null; then pavucontrol & else present "Audio" wpctl status; fi ;;
     Screen*)
       local z cur; cur=$(monarch-zoom | sed -E 's/^Zoom: ([0-9]+)%.*/\1/')
       local -a zs=(); for p in $(monarch-zoom --list); do [[ $p == "$cur" ]] && zs+=("󰄬  $p%  (now)") || zs+=("󰍉  $p%"); done
@@ -307,14 +311,16 @@ menu_setup() {
         Remove*) present "Remove a startup app" "monarch startup list; echo; read -rp 'Number or command to remove: ' x; monarch startup remove \"\$x\"" ;;
         List*)   present "Startup apps" "monarch startup list" ;;
       esac ;;
-    "My Hyprland"*) present "Your Hyprland Lua — applies on save" "\${EDITOR:-nano} $hypr/user.lua" ;;
+    "My Hyprland"*) present "Your Hyprland Lua — applies on save" "\${EDITOR:-\$(command -v nano || command -v vim || echo vi)} $hypr/user.lua" ;;
     Bar*)
-      if monarch-shell status >/dev/null 2>&1; then
+      if [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json ]]; then
+        setsid monarch-bar-widgets >/dev/null 2>&1 &
+      elif monarch-shell status >/dev/null 2>&1; then
         monarch-shell control-center
       elif qs -c bar ipc call layout widgets >/dev/null 2>&1; then
         notify "Bar widgets" "Click a widget to turn it on or off. Edit slots, then drag widgets to move them; Esc when done."
       else notify "Bar widgets" "Click the logo on the left of the bar, then Widgets & Workspaces."; fi ;;
-    MonARCH*)   present "MonARCH settings" "\${EDITOR:-nano} \${XDG_CONFIG_HOME:-\$HOME/.config}/monarch/settings.toml" ;;
+    MonARCH*)   present "MonARCH settings" "\${EDITOR:-\$(command -v nano || command -v vim || echo vi)} \${XDG_CONFIG_HOME:-\$HOME/.config}/monarch/settings.toml" ;;
   esac
 }
 
@@ -349,7 +355,7 @@ menu_look() {
     Transp*)  set_from transparency "Transparency" "on:On: windows you're not using fade a little (default)" "off:Off: every window solid" ;;
     Blur*)    set_from blur "Blur behind see-through windows" "on:On (default)" "off:Off (lighter on the battery)" ;;
     Anim*)    set_from animations "Animations" "on:On (default)" "off:Off: windows appear instantly" ;;
-    Edit*)    present "Look and feel — applies on save" "\${EDITOR:-nano} $HOME/.config/hypr/looknfeel.conf" ;;
+    Edit*)    present "Look and feel — applies on save" "\${EDITOR:-\$(command -v nano || command -v vim || echo vi)} $HOME/.config/hypr/looknfeel.conf" ;;
   esac
 }
 
@@ -359,7 +365,7 @@ menu_input() {
     Mouse*)   set_from mouse_speed "Mouse and touchpad speed" "slow:Slow" "normal:Normal (default)" "fast:Fast" ;;
     Natural*) set_from natural_scroll "Natural scrolling (touchpad)" "on:On: content follows your fingers (default)" "off:Off: like a mouse wheel" ;;
     Tap*)     set_from tap_to_click "Tap to click (touchpad)" "on:On (default)" "off:Off: press the pad to click" ;;
-    Edit*)    present "Input — applies on save" "\${EDITOR:-nano} $HOME/.config/hypr/input.conf" ;;
+    Edit*)    present "Input — applies on save" "\${EDITOR:-\$(command -v nano || command -v vim || echo vi)} $HOME/.config/hypr/input.conf" ;;
   esac
 }
 
@@ -551,15 +557,31 @@ search_list() {
 # walker_run <walker args…>: hand the running Walker service a command line
 # over D-Bus, the message `walker <args>` would send, without starting a whole
 # GTK program first (~150 ms saved on every menu open). Falls back to walker.
-walker_run() {
-  local -a a=(); local s b
-  for s in walker "$@"; do
-    b=$(printf '%s' "$s" | od -An -tu1 -v); a+=("$(( ${#s} + 1 ))" $b 0)
+_walker_cmdline() {   # the message `walker <args>` sends: argv is just "walker", the
+              # options travel in the platform data as "options" (a{sv}), by long name
+  local -a o=(); local n=0 k
+  while (( $# )); do
+    case $1 in
+      -m|--provider)    o+=(provider s "$2"); shift ;;
+      -s|--set)         o+=(set s "$2"); shift ;;
+      -t|--theme)       o+=(theme s "$2"); shift ;;
+      -p|--placeholder) o+=(placeholder s "$2"); shift ;;
+      -w|--width|--height|--minheight|--maxheight|--minwidth|--maxwidth)
+        k=${1#--}; [[ $k == -w ]] && k=width; o+=("$k" i "$2"); shift ;;
+      -H|--hideqa)      o+=(hideqa b true) ;;
+      -N|--nohints)     o+=(nohints b true) ;;
+      -n|--nosearch)    o+=(nosearch b true) ;;
+      -X|--selectsingle) o+=(selectsingle b true) ;;
+      -q|--close)       o+=(close b true) ;;
+      *) return 2 ;;    # anything else: let the real walker command handle it
+    esac
+    shift; n=$((n + 1))
   done
   busctl --user call dev.benz.walker /dev/benz/walker org.gtk.Application CommandLine \
-    'oaaya{sv}' /dev/benz/walker/monarch $(( $# + 1 )) "${a[@]}" 0 >/dev/null 2>&1 \
-    || { walker "$@" >/dev/null 2>&1 & }
+    'oaaya{sv}' /org/gtk/Application/CommandLine 1 7 119 97 108 107 101 114 0 \
+    1 options a{sv} "$n" "${o[@]}" >/dev/null 2>&1
 }
+walker_run() { _walker_cmdline "$@" || { walker "$@" >/dev/null 2>&1 & }; }
 
 open_menu() {   # open_menu <elephant menu name>
   [[ -z ${MONARCH_MENU_CLASSIC:-} && -f ${XDG_CONFIG_HOME:-$HOME/.config}/elephant/menus/monarch-menu.lua ]] || return 1

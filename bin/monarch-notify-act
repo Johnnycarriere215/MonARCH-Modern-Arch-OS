@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#DESC: Act on the latest notification with the keyboard (Super+Alt+,): open it, reply, ...
+#
+#   monarch-notify-act    lists the latest notification's buttons; arrows and
+#                         Enter press one, Esc leaves it alone
+#
+# makoctl menu hands the buttons to a picker program; this script is that
+# program too (called back as "monarch-notify-act pick", no dashes: makoctl
+# would take a --option for its own).
+if [[ ${1:-} == pick ]]; then
+  exec walker --dmenu --theme monarch -p "Notification: pick an action…" -H -N --width 420 2>/dev/null
+fi
+if ! makoctl list 2>/dev/null | grep -q .; then
+  notify-send -a MonARCH "No notification" "There is nothing to act on right now." 2>/dev/null
+  exit 0
+fi
+makoctl menu "$(readlink -f "$0")" pick >/dev/null 2>&1 \
+  || notify-send -a MonARCH "No buttons" "The latest notification has nothing to press. Super+, dismisses it." 2>/dev/null
+exit 0

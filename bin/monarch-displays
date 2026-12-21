@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+#DESC: Set up screens with the arrow keys and Enter: resolution, zoom, position, on/off
+#
+#   monarch-displays             pick a screen, then what to change
+#   monarch-displays --dry-run   go through the questions, print the line it
+#                                would write, change nothing
+#
+# Writes your ~/.config/hypr/monitors.conf (yours: updates never overwrite it),
+# one "monitor = NAME, MODE, POSITION, SCALE" line per screen, and reloads
+# Hyprland. Every change asks "Keep this?" and goes back by itself after 15 s,
+# so a screen you can't see is never a trap. The last screen that is on can't
+# be turned off.
+#
+# For tests: MONARCH_DISPLAYS_JSON=<file> stands in for `hyprctl monitors all -j`,
+# MONARCH_DISPLAYS_ANSWERS=<file> for the questions.
+
+set -uo pipefail
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.conf
+DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
+case ${1:-} in -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+
+notify() { [[ $DRY == 1 ]] || notify-send -a MonARCH "$@" 2>/dev/null || true; }
+menu() {  # menu "prompt" items... -> the chosen line
+  local prompt=$1; shift
+  # For tests: MONARCH_DISPLAYS_ANSWERS=<file>, one answer per question; the
+  # first item containing that text is chosen
+  if [[ -n ${MONARCH_DISPLAYS_ANSWERS:-} ]]; then
+    local want; want=$(head -n1 "$MONARCH_DISPLAYS_ANSWERS"); sed -i 1d "$MONARCH_DISPLAYS_ANSWERS"
+    { if [[ $# -gt 0 ]]; then printf '%s\n' "$@"; else cat; fi; } | awk -v w="$want" 'index($0, w) && !d { print; d = 1 } END { exit !d }'; return
+  fi
+  if [[ -n ${MONARCH_DISPLAYS_JSON:-} && -z ${MONARCH_DISPLAYS_ANSWERS:-} ]]; then return 1; fi
+  { if [[ $# -gt 0 ]]; then printf '%s\n' "$@"; else cat; fi; } \
+    | walker --dmenu --theme monarch -p "$prompt" -H -N --width 520 2>/dev/null
+}
+strip() { sed -E 's/^[^[:alnum:]]*[[:space:]]+//'; }
+mons() {
+  if [[ -n ${MONARCH_DISPLAYS_JSON:-} ]]; then cat "$MONARCH_DISPLAYS_JSON"
+  else hyprctl monitors all -j 2>/dev/null; fi
+}
+pct() { awk -v s="$1" 'BEGIN{printf "%d", s*100 + 0.5}'; }
+# Logical size (what other screens line up against) = pixels / scale
+logical() { jq -r --arg n "$1" '.[] | select(.name==$n) | "\((.width/.scale)|round) \((.height/.scale)|round)"' <<<"$M"; }
+
+M=$(mons)
+[[ -n $M ]] || { echo "Can't read the screens from Hyprland." >&2; exit 1; }
+count=$(jq length <<<"$M")
+on_count=$(jq '[.[] | select(.disabled|not)] | length' <<<"$M")
+
+# ---------------------------------------------------------------- 1. screen --
+if [[ $count -eq 1 ]]; then
+  name=$(jq -r '.[0].name' <<<"$M")
+else
+  choice=$(jq -r '.[] | (if .disabled then "󰶐  \(.name)   · \(.description) · off"
+                         else "󰍹  \(.name)   · \(.description) · \(.width)x\(.height) · \((.scale*100)|round)%" end)' <<<"$M" \
+           | menu "Which screen?") || exit 0
+  name=$(strip <<<"$choice" | awk '{print $1}')
+fi
+[[ -n ${name:-} ]] || exit 0
+get() { jq -r --arg n "$name" ".[] | select(.name==\$n) | $1" <<<"$M"; }
+desc=$(get .description); disabled=$(get .disabled)
+w=$(get .width); h=$(get .height); hz=$(get '.refreshRate|round'); scale=$(get .scale)
+x=$(get .x); y=$(get .y)
+
+# The screen's line as it stands (mode, position, scale), from its current state
+mode="${w}x${h}@${hz}"; pos="${x}x${y}"; sc=$scale
+
+# ---------------------------------------------------------------- 2. change --
+items=()
+if [[ $disabled == true ]]; then
+  items+=("󰍹  Turn it on")
+else
+  items+=("󰍹  Resolution and refresh rate (now ${w}x${h} at ${hz} Hz)")
+  items+=("󰍉  Zoom (now $(pct "$scale")%)")
+  [[ $count -gt 1 ]] && items+=("󰁔  Position (next to another screen)")
+  [[ $on_count -gt 1 ]] && items+=("󰶐  Turn it off")
+fi
+what=$(menu "$name · $desc" "${items[@]}" | strip) || exit 0
+
+line=""
+case $what in
+  Resolution*)
+    pick=$(get '.availableModes[]' | sed -E 's/Hz$//' | awk -F@ '{printf "%s@%d\n", $1, $2 + 0.5}' | awk '!seen[$0]++' \
+           | awk -F'[x@]' '{printf "󰍹  %sx%s at %s Hz\n", $1, $2, $3}' | menu "Resolution for $name") || exit 0
+    mode=$(strip <<<"$pick" | awk '{sub(/ at /,"@"); sub(/ Hz$/,""); print}')
+    line="monitor = $name, $mode, $pos, $sc" ;;
+  Zoom*)
+    pick=$(for p in 100 120 125 133 150 160 175 200; do
+             [[ $p == "$(pct "$scale")" ]] && echo "󰄬  $p%  (now)" || echo "󰍉  $p%"; done | menu "Zoom for $name") || exit 0
+    p=$(strip <<<"$pick" | grep -oE '^[0-9]+')
+    sc=$(awk -v p="$p" 'BEGIN{ if (p==133) print "1.333333"; else printf "%g", p/100 }')
+    line="monitor = $name, $mode, $pos, $sc" ;;
+  Position*)
+    other=$(jq -r --arg n "$name" '.[] | select(.name!=$n and (.disabled|not)) | "󰍹  \(.name)   · \(.description)"' <<<"$M" \
+            | menu "Put $name next to which screen?" | strip | awk '{print $1}') || exit 0
+    [[ -n $other ]] || exit 0
+    side=$(menu "Where does $name go?" "󰁍  Left of $other" "󰁔  Right of $other" "󰁝  Above $other" "󰁅  Below $other" | strip | awk '{print $1}') || exit 0
+    read -r ow oh < <(logical "$other"); read -r mw mh < <(logical "$name")
+    ox=$(jq -r --arg n "$other" '.[] | select(.name==$n) | .x' <<<"$M")
+    oy=$(jq -r --arg n "$other" '.[] | select(.name==$n) | .y' <<<"$M")
+    case $side in
+      Left)  pos="$((ox - mw))x${oy}" ;;
+      Right) pos="$((ox + ow))x${oy}" ;;
+      Above) pos="${ox}x$((oy - mh))" ;;
+      Below) pos="${ox}x$((oy + oh))" ;;
+      *) exit 0 ;;
+    esac
+    line="monitor = $name, $mode, $pos, $sc" ;;
+  "Turn it off"*)
+    ans=$(menu "Turn off $name? (comes back by itself in 15 s unless you keep it)" "󰜺  No" "󰶐  Yes, turn it off") || exit 0
+    [[ $ans == *Yes* ]] || exit 0
+    line="monitor = $name, disable" ;;
+  "Turn it on"*)
+    line="monitor = $name, preferred, auto, 1" ;;
+  *) exit 0 ;;
+esac
+
+if [[ $DRY == 1 ]]; then echo "$line"; exit 0; fi
+
+# ---------------------------------------------------------------- 3. write ---
+mkdir -p "$(dirname "$conf")"
+[[ -f $conf ]] || printf 'monitor = , preferred, auto, 1\n' > "$conf"
+backup=$(mktemp); cp "$conf" "$backup"
+# Replace this screen's line (the first one, any form), or add one before the
+# catch-all "monitor = , ..." so the named line wins.
+awk -v n="$name" -v l="$line" '
+  !done && $0 ~ "^[[:space:]]*monitor[[:space:]]*=[[:space:]]*" n "[[:space:]]*," { print l; done = 1; next }
+  { print }
+  END { if (!done) print l }' "$backup" > "$conf"
+hyprctl reload >/dev/null 2>&1
+sleep 1
+
+# ----------------------------------------------------------- 4. keep / undo --
+out=$(mktemp)
+menu "Keep this? (goes back by itself in 15 s)" "󰄬  Keep it" "󰕌  Undo" > "$out" &
+dialog=$!
+for _ in $(seq 150); do kill -0 "$dialog" 2>/dev/null || break; sleep 0.1; done
+kill "$dialog" 2>/dev/null; wait "$dialog" 2>/dev/null
+ans=$(cat "$out"); rm -f "$out"
+if [[ $ans == *Keep* ]]; then
+  notify "Screens" "$name: kept"
+  rm -f "$backup"
+else
+  cp "$backup" "$conf"; rm -f "$backup"
+  hyprctl reload >/dev/null 2>&1
+  notify "Screens" "$name: back to how it was"
+fi

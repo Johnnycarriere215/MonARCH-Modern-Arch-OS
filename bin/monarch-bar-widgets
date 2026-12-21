@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+#DESC: Turn bar widgets on and off and move them, with the arrow keys and Enter
+#
+#   monarch-bar-widgets          pick a widget, then: move left / right, move
+#                                to another part of the bar, turn on or off
+#   monarch-bar-widgets --list   the widgets and where they are
+#   monarch-bar-widgets <id> <on-left|on-middle|on-right|off|earlier|later>
+#                                do one change without asking
+#
+# Edits the MonARCH bar's layout in ~/.config/omarchy/shell.json, which the bar
+# watches: the change shows at once. After a change the same widget's choices
+# come back, so "Move left" can be pressed again and again; Esc finishes.
+
+set -uo pipefail
+cfg=${SHIBUMI_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json}
+plugins=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins
+
+[[ -f $cfg ]] || { notify-send -a MonARCH "Bar widgets" "The MonARCH bar isn't set up here." 2>/dev/null; echo "no $cfg" >&2; exit 1; }
+
+menu() {   # menu "prompt" [items...]: items as arguments, or piped in
+  local prompt=$1; shift
+  { if (( $# )); then printf '%s\n' "$@"; else cat; fi; } | walker --dmenu --theme monarch -p "$prompt" -H -N --width 480 2>/dev/null
+}
+strip() { sed -E 's/^[^[:alnum:]]*[[:space:]]+//'; }
+
+# All the JSON work: list, or apply one change. Writes in place (the bar's
+# file watcher follows the file, not a renamed copy).
+edit() {
+  python3 - "$cfg" "$plugins" "$@" <<'PY'
+import json, os, sys
+cfg, plugdir, cmd = sys.argv[1], sys.argv[2], sys.argv[3]
+args = sys.argv[4:]
+data = json.load(open(cfg))
+layout = data["bar"]["layout"]
+SIDES = [("left", "left side"), ("center", "middle"), ("right", "right side")]
+
+def eid(e): return e["id"] if isinstance(e, dict) else e
+def names():
+    out = {}
+    for d in sorted(os.listdir(plugdir)) if os.path.isdir(plugdir) else []:
+        try: m = json.load(open(os.path.join(plugdir, d, "manifest.json")))
+        except Exception: continue
+        if "barWidget" in m:
+            n = m["barWidget"].get("displayName", m["id"])
+            out[m["id"]] = (lambda s: s[:1].upper() + s[1:])(n.replace("MonARCH ", "", 1))
+    return out
+def where(wid):
+    for region, items in layout.items():
+        for i, e in enumerate(items):
+            if eid(e) == wid: return region, i
+    return None, None
+def region_of(r):  # centerBegin / centerEnd count as the middle
+    return "center" if r and r.startswith("center") else r
+def save():
+    with open(cfg, "r+") as f:
+        f.seek(0); json.dump(data, f, indent=2); f.write("\n"); f.truncate()
+
+if cmd == "list":
+    for wid, n in names().items():
+        r, i = where(wid)
+        if r is None: print(f"{wid}\t{n}\toff\t")
+        else:
+            label = dict(SIDES).get(region_of(r), r)
+            print(f"{wid}\t{n}\ton\t{label}, {i + 1} of {len(layout[r])}")
+    sys.exit(0)
+
+wid, op = args[0], args[1]
+r, i = where(wid)
+if op in ("earlier", "later"):
+    if r is None: sys.exit(1)
+    j = i - 1 if op == "earlier" else i + 1
+    items = layout[r]
+    if not 0 <= j < len(items): sys.exit(3)   # already at that end
+    items[i], items[j] = items[j], items[i]
+elif op == "off":
+    if r is None: sys.exit(0)
+    layout[r].pop(i)
+elif op.startswith("on-"):
+    side = {"on-left": "left", "on-middle": "center", "on-right": "right"}[op]
+    entry = {"id": wid}
+    if r is not None:
+        entry = layout[r].pop(i)
+    layout.setdefault(side, []).append(entry)
+else:
+    sys.exit(2)
+save()
+PY
+}
+
+[[ ${1:-} == --list ]] && { edit list; exit; }
+if [[ $# -eq 2 ]]; then edit set "$1" "$2"; exit; fi
+
+while :; do
+  choice=$(edit list | while IFS=$'\t' read -r id name state at; do
+             if [[ $state == on ]]; then echo "󰄬  $name   · $at"; else echo "󰄱  $name   · off"; fi
+           done | menu "Bar widget (on/off, move)") || exit 0
+  [[ -n $choice ]] || exit 0
+  want=$(strip <<<"$choice" | sed 's/   · .*$//')
+  id=$(edit list | awk -F'\t' -v n="$want" '$2 == n {print $1; exit}')
+  [[ -n $id ]] || exit 0
+  # This widget's choices, again after each change, until Esc
+  while :; do
+    IFS=$'\t' read -r _ name state at < <(edit list | awk -F'\t' -v i="$id" '$1 == i')
+    if [[ $state == on ]]; then
+      side=${at%%,*}
+      opts=("󰁍  Move left" "󰁔  Move right")
+      [[ $side != "left side" ]]  && opts+=("󰘀  Move to the left side")
+      [[ $side != "middle" ]]     && opts+=("󰘞  Move to the middle")
+      [[ $side != "right side" ]] && opts+=("󰘁  Move to the right side")
+      opts+=("󰄱  Turn off")
+      title="$name · $at"
+    else
+      opts=("󰄬  Turn on, left side" "󰄬  Turn on, middle" "󰄬  Turn on, right side")
+      title="$name · off"
+    fi
+    act=$(menu "$title" "${opts[@]}" | strip) || break
+    case $act in
+      "Move left")              edit set "$id" earlier ;;
+      "Move right")             edit set "$id" later ;;
+      "Move to the left side"|"Turn on, left side")   edit set "$id" on-left ;;
+      "Move to the middle"|"Turn on, middle")         edit set "$id" on-middle ;;
+      "Move to the right side"|"Turn on, right side") edit set "$id" on-right ;;
+      "Turn off")               edit set "$id" off ;;
+      *) break ;;
+    esac
+  done
+done

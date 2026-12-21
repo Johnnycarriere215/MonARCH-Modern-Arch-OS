@@ -8,7 +8,7 @@ monarch-app remove <desktop>     uninstall now (what the dialog's button runs)
 
 What "uninstall" means depends on where the app came from:
   pacman package   pacman -Rns through a password window (polkit), refused for
-                   anything in MonARCH's packages/*.packages manifests
+                   anything in packages/keep.list (what the desktop needs)
   Flatpak          flatpak uninstall
   your own entry   (web apps, ~/.local/share/applications) moved to the Trash
 """
@@ -88,9 +88,12 @@ def origin(path):
 
 
 def protected_packages():
+    """What the desktop can't run without (packages/keep.list). Other apps
+    MonARCH installs can be uninstalled; Menu › Remove › App uses the same list."""
     names = set()
-    for m in (MONARCH_HOME / "packages").glob("*.packages"):
-        for line in m.read_text().splitlines():
+    f = MONARCH_HOME / "packages" / "keep.list"
+    if f.is_file():
+        for line in f.read_text().splitlines():
             line = line.split("#", 1)[0].strip()
             if line:
                 names.update(line.split())
@@ -116,7 +119,7 @@ def delete(path):
     kind, target, label = origin(path)
     blocked = ""
     if kind == "pacman" and target in protected_packages():
-        blocked = f"{target} is part of MonARCH itself, so it stays. Remove it from packages/base.packages first if you really mean it."
+        blocked = f"{target} stays: MonARCH needs it to run (packages/keep.list)."
     elif kind == "unknown":
         blocked = "No package owns this app, so there is nothing safe to uninstall."
     detail = {"pacman": f"Uninstalls the {target} package and anything only it needed.",

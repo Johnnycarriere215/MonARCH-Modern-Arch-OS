@@ -113,7 +113,10 @@ zenity                        # file picker for "Send a file to my phone"
 tesseract                     # copy text from the screen (OCR)
 tesseract-data-eng
 libnotify                     # notify-send
-pavucontrol                   # full audio mixer
+pavucontrol                   # full audio mixer (mouse)
+wiremix                       # audio mixer for the keyboard (Setup › Audio)
+nano                          # terminal text editor for the menu's "edit settings" entries (shows its keys on screen)
+bluetui                       # Bluetooth for the keyboard (Setup › Bluetooth)
 lua                           # Walker menus run Lua
 
 # MonARCH shell (monarch-shell/: the bar, Control Center and panels)

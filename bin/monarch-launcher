@@ -8,17 +8,35 @@
 # ms); talking to the background service directly takes a few ms. If the
 # service is down it is started (it stays up for next time).
 activate() { busctl --user call dev.benz.walker /dev/benz/walker org.freedesktop.Application Activate 'a{sv}' 0 >/dev/null 2>&1; }
-cmdline() {   # the message `walker <args>` would send
-  local -a a=(); local s b
-  for s in walker "$@"; do
-    b=$(printf '%s' "$s" | od -An -tu1 -v); a+=("$(( ${#s} + 1 ))" $b 0)
+cmdline() {   # the message `walker <args>` sends: argv is just "walker", the
+              # options travel in the platform data as "options" (a{sv}), by long name
+  local -a o=(); local n=0 k
+  while (( $# )); do
+    case $1 in
+      -m|--provider)    o+=(provider s "$2"); shift ;;
+      -s|--set)         o+=(set s "$2"); shift ;;
+      -t|--theme)       o+=(theme s "$2"); shift ;;
+      -p|--placeholder) o+=(placeholder s "$2"); shift ;;
+      -w|--width|--height|--minheight|--maxheight|--minwidth|--maxwidth)
+        k=${1#--}; [[ $k == -w ]] && k=width; o+=("$k" i "$2"); shift ;;
+      -H|--hideqa)      o+=(hideqa b true) ;;
+      -N|--nohints)     o+=(nohints b true) ;;
+      -n|--nosearch)    o+=(nosearch b true) ;;
+      -X|--selectsingle) o+=(selectsingle b true) ;;
+      -q|--close)       o+=(close b true) ;;
+      *) return 2 ;;    # anything else: let the real walker command handle it
+    esac
+    shift; n=$((n + 1))
   done
   busctl --user call dev.benz.walker /dev/benz/walker org.gtk.Application CommandLine \
-    'oaaya{sv}' /dev/benz/walker/monarch $(( $# + 1 )) "${a[@]}" 0 >/dev/null 2>&1
+    'oaaya{sv}' /org/gtk/Application/CommandLine 1 7 119 97 108 107 101 114 0 \
+    1 options a{sv} "$n" "${o[@]}" >/dev/null 2>&1
 }
 go() { if (( $# )); then cmdline "$@"; else activate; fi; }
 
-go "$@" && exit 0
+go "$@"; rc=$?
+(( rc == 0 )) && exit 0
+(( rc == 2 )) && exec walker "$@"   # an option the shortcut does not know
 if systemctl --user start walker.service >/dev/null 2>&1; then
   for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; go "$@" && exit 0; done
 fi

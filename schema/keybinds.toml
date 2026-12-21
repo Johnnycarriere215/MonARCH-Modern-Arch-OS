@@ -956,6 +956,22 @@ group = "Toggles"
 label = "Dismiss all notifications"
 
 [[bind]]
+id = "notify-act"
+keys = "SUPER ALT, comma"
+dispatcher = "exec"
+action = "monarch-notify-act"
+group = "Toggles"
+label = "Act on the latest notification (open it, reply, ...) with the keyboard"
+
+[[bind]]
+id = "notify-restore"
+keys = "SUPER CTRL, comma"
+dispatcher = "exec"
+action = "makoctl restore"
+group = "Toggles"
+label = "Bring back the last dismissed notification"
+
+[[bind]]
 id = "emoji-picker"
 keys = "SUPER, period"
 dispatcher = "exec"

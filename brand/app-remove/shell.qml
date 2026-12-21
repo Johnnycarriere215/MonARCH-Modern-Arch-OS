@@ -1,6 +1,7 @@
 // MonARCH "Are you sure?" dialog for uninstalling an app from the launcher.
 // Opened by `monarch-app delete <desktop>`; only the Uninstall button runs
 // `monarch-app remove`. Esc, Cancel or a click outside closes it untouched.
+// Keyboard: Left / Right / Tab pick a button (Cancel first), Enter presses it.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -39,6 +40,9 @@ ShellRoot {
         }
     }
 
+    // 0 = Cancel, 1 = Uninstall: the button Enter presses
+    property int sel: 0
+
     function confirm() {
         Quickshell.execDetached(["monarch-app", "remove", root.appPath])
         Qt.quit()
@@ -74,6 +78,12 @@ ShellRoot {
                 focus: true
                 Keys.onPressed: (e) => {
                     if (e.key === Qt.Key_Escape) Qt.quit()
+                    else if (!root.blocked && (e.key === Qt.Key_Left || e.key === Qt.Key_Right
+                             || e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab))
+                        root.sel = 1 - root.sel
+                    else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
+                        if (root.sel === 1 && !root.blocked) root.confirm(); else Qt.quit()
+                    }
                     e.accepted = true
                 }
             }
@@ -108,24 +118,29 @@ ShellRoot {
                     color: root.blocked ? root.accent : root.fg
                     font.family: "JetBrainsMono NF"; font.pixelSize: 13
                 }
+                Text {
+                    text: root.blocked ? "Enter or Esc closes" : "← → choose   ·   Enter   ·   Esc cancels"
+                    color: root.muted; font.family: "JetBrainsMono NF"; font.pixelSize: 11
+                }
                 Row {
                     anchors.right: parent.right
                     spacing: 10
                     Rectangle {
                         width: cancelT.implicitWidth + 32; height: 36; radius: 11
-                        color: cma.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.10) : "transparent"
-                        border.color: root.line; border.width: 1
+                        color: cma.containsMouse || root.sel === 0 ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.10) : "transparent"
+                        border.color: root.sel === 0 ? root.accent : root.line; border.width: root.sel === 0 ? 2 : 1
                         Text { id: cancelT; anchors.centerIn: parent; text: root.blocked ? "Close" : "Cancel"
                                color: root.fg; font.family: "JetBrainsMono NF"; font.pixelSize: 13 }
-                        MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.quit() }
+                        MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.quit(); onEntered: root.sel = 0 }
                     }
                     Rectangle {
                         visible: !root.blocked
                         width: okT.implicitWidth + 32; height: 36; radius: 11
-                        color: oma.containsMouse ? Qt.lighter(root.hot, 1.15) : root.hot
+                        color: oma.containsMouse || root.sel === 1 ? Qt.lighter(root.hot, 1.15) : root.hot
+                        border.color: root.sel === 1 ? root.accent : "transparent"; border.width: 2
                         Text { id: okT; anchors.centerIn: parent; text: "Uninstall"
                                color: "white"; font.family: "JetBrainsMono NF"; font.pixelSize: 13; font.weight: Font.Bold }
-                        MouseArea { id: oma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.confirm() }
+                        MouseArea { id: oma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.confirm(); onEntered: root.sel = 1 }
                     }
                 }
             }

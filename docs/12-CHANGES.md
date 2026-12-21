@@ -128,6 +128,22 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | **Fix: bar said "recording" all the time** when an instant-replay app (Glint) kept its replay buffer running | the bar, Super+Ctrl+R and Menu › Trigger counted any `gpu-screen-recorder` as a recording (and "stopping" it ended the replay buffer); `monarch-recording` now decides, skipping recorders in replay mode or started by Glint | `bin/monarch-recording`, `monarch-shell/plugins/hancore.shibumi.status/Service.qml`, `bin/monarch-toggle`, `bin/monarch-menu` |
 | **Fix: "Waiting for elephant"** on the USB stick and fresh installs: the launcher's data service is now enabled even where the installer runs without a user session | `install/_common.sh` (`enable_user_unit`) | — |
 
+## Everything by keyboard (round 21)
+
+Every everyday job now works with the arrow keys, Enter and Esc. No mouse needed.
+
+| What | How | Where | Undo |
+|---|---|---|---|
+| **Uninstall an app**: Menu › Remove › App lists every app in the launcher. Pick one, choose "Yes, remove", type your password. The first answer is always "No". Apps the desktop needs to run show a lock and stay | `bin/monarch-app-remove` | `packages/keep.list` (what is never removed) | reinstall from Menu › Install |
+| **Launcher Delete key**: the Uninstall question now works by keyboard (← → to choose, Enter; Cancel is picked first). It and the menu share one keep list, so optional apps (GIMP, Chrome, ...) can be removed and boot snapshots cannot | `brand/app-remove/shell.qml`, `bin/monarch-app` | `packages/keep.list` | — |
+| **Screens**: Setup › Monitors changes resolution, zoom, position and on/off by keyboard. After each change it asks "Keep this?" and goes back by itself after 15 s | `bin/monarch-displays` | writes `~/.config/hypr/monitors.conf` | Undo in the question, or edit that file |
+| **Bar widgets**: Setup › Bar widgets moves widgets left/right or between sides, and turns them off and on. The bar updates as you go | `bin/monarch-bar-widgets` | `~/.config/omarchy/shell.json` | turn it back on in the same menu |
+| **Snip a window**: Super+Shift+S, then W picks the front window; Tab or the arrows pick another; Enter captures | `brand/snip/shell.qml` | — | — |
+| **Notification buttons**: Super+Alt+, lists the latest notification's buttons (Open, Reply, ...); Super+Ctrl+, brings back the last one you dismissed | `bin/monarch-notify-act`, `schema/keybinds.toml` | `monarch keys apply` | — |
+| **Bluetooth, Wi-Fi, sound**: Setup › Bluetooth opens bluetui, Wi-Fi opens nmtui, Audio opens wiremix: all keyboard apps in a floating window (the mouse apps stay installed) | `bin/monarch-menu`, `packages/base.packages` | — | — |
+| **Fix: the menu, Alt+Tab, emoji and file search opened the app list** since round 18's speed-up: options were sent to the running launcher in the wrong place, so it ignored them | `bin/monarch-launcher`, `bin/monarch-menu` (options now go in the D-Bus `options` table) | — | — |
+| **Fix: "edit settings" entries failed** with "nano: command not found": nano is now installed, and the menu falls back to vim or vi | `bin/monarch-menu`, `packages/base.packages` | — | — |
+
 ## Migrations
 
 | Migration | Round |
@@ -144,6 +160,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
+| `1797209900` | 21: everything by keyboard: remove apps, screens, bar widgets, notification buttons |
 | `1797208900` | 20: themes added and removed, per-theme wallpaper, moon first |
 | `1797207900` | 19: replay buffers are not recordings (`monarch-recording`), bar plugins re-staged |
 | `1797206900` | 18: launcher and menu speed, Walker service, focus timer, sets, night light, phone |

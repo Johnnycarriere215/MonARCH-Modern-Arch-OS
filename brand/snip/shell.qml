@@ -91,6 +91,21 @@ ShellRoot {
             property real ax: 0; property real ay: 0
             property real bx: 0; property real by: 0
             property var hoverWin: null
+            // Windows mostly on this screen, front-most first (for Tab / arrows)
+            function myWindows() {
+                var out = []
+                for (var i = 0; i < root.windows.length; i++) {
+                    var w = root.windows[i], cx = w.x + w.w / 2, cy = w.y + w.h / 2
+                    if (cx >= sx && cx < sx + width && cy >= sy && cy < sy + height) out.push(w)
+                }
+                return out
+            }
+            function stepWindow(back) {
+                var mine = myWindows()
+                if (!mine.length) return
+                var i = mine.indexOf(hoverWin)
+                hoverWin = mine[i < 0 ? 0 : (i + (back ? mine.length - 1 : 1)) % mine.length]
+            }
             readonly property rect sel: {
                 if (root.mode === "window" && hoverWin)
                     return Qt.rect(Math.max(0, hoverWin.x - sx), Math.max(0, hoverWin.y - sy),
@@ -209,11 +224,17 @@ ShellRoot {
                 Keys.onPressed: (e) => {
                     if (e.key === Qt.Key_Escape) root.cancel()
                     else if (e.key === Qt.Key_R) root.mode = "rect"
-                    else if (e.key === Qt.Key_W) root.mode = "window"
+                    else if (e.key === Qt.Key_W) { root.mode = "window"; if (!win.hoverWin) win.stepWindow(false) }
+                    else if (root.mode === "window" && (e.key === Qt.Key_Tab || e.key === Qt.Key_Right || e.key === Qt.Key_Down))
+                        win.stepWindow(false)
+                    else if (root.mode === "window" && (e.key === Qt.Key_Backtab || e.key === Qt.Key_Left || e.key === Qt.Key_Up))
+                        win.stepWindow(true)
                     else if (e.key === Qt.Key_F) root.mode = "screen"
                     else if (e.key === Qt.Key_D) root.delay = root.delays[(root.delays.indexOf(root.delay) + 1) % root.delays.length]
                     else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                         if (root.delay > 0) root.restartWithDelay()
+                        else if (root.mode === "window" && win.hoverWin)
+                            root.finish(win.modelData.name, win.sel.x, win.sel.y, win.sel.width, win.sel.height)
                         else root.finish(win.modelData.name, 0, 0, win.width, win.height)
                     }
                     e.accepted = true
@@ -316,8 +337,10 @@ ShellRoot {
                 Text {
                     id: hint; anchors.centerIn: parent
                     color: root.muted; font.family: "JetBrainsMono NF"; font.pixelSize: 12
-                    text: (root.mode === "rect" ? "Drag to snip" : root.mode === "window" ? "Click a window" : "Click to snip the screen")
-                          + "   ·   R W F modes   ·   D delay   ·   Enter full screen   ·   Esc cancel"
+                    text: root.mode === "window"
+                          ? "Click a window, or Tab / arrows to pick one and Enter   ·   R W F modes   ·   D delay   ·   Esc cancel"
+                          : (root.mode === "rect" ? "Drag to snip" : "Click to snip the screen")
+                            + "   ·   R W F modes (W: windows by keyboard)   ·   D delay   ·   Enter full screen   ·   Esc cancel"
                 }
             }
         }

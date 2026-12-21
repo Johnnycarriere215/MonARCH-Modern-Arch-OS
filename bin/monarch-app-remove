@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+#DESC: Remove an app by its name, with the arrow keys and Enter
+#
+#   monarch-app-remove           pick an app, say yes, type your password
+#   monarch-app-remove --list    every removable app: name<TAB>kind<TAB>target
+#   monarch-app-remove "Name"    skip the list and go straight to "Remove Name?"
+#   monarch-app-remove --dry-run "Name"   print that question; change nothing
+#
+# Finds every app in the launcher, whatever installed it: pacman packages,
+# Flatpaks, MonARCH web apps and terminal apps, and stray launcher entries.
+# The question shows what else goes with it (an app's leftover libraries, or
+# other apps that need it). Removing a pacman package or a system Flatpak opens
+# a small terminal for your password; everything else needs none.
+#
+# The pieces the desktop can't run without (packages/keep.list: the terminal,
+# Files, the launcher, Hyprland, the bar, boot snapshots, ...) are listed with
+# a lock and are not removed from here. Other apps MonARCH installed can be,
+# and a removal that would take another of MonARCH's packages with it is refused.
+
+set -uo pipefail
+PATH="$HOME/.local/bin:$PATH"
+
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+
+TERM_CMD=${MONARCH_TERMINAL:-kitty}
+user_apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+
+notify() { notify-send -a MonARCH "$@" 2>/dev/null || true; }
+DRY=0
+menu() {  # menu "prompt" items... -> the chosen line
+  local prompt=$1; shift
+  if [[ $DRY == 1 ]]; then { printf '? %s\n' "$prompt"; printf '    %s\n' "$@"; } >&2; return 1; fi
+  printf '%s\n' "$@" | walker --dmenu --theme monarch -p "$prompt" -H -N --width 560 2>/dev/null
+}
+
+# MonARCH's own package lists (what it installs) and the ones it must keep.
+read_list() { [[ -f $1 ]] && sed -E 's/#.*//' "$1" | tr -s ' \t' '\n' | awk 'NF'; }
+core_packages() {   # everything MonARCH installs: a removal must not take these along
+  read_list "$MONARCH_HOME/packages/base.packages"
+  read_list "$MONARCH_HOME/packages/aur.packages"
+  read_list "$MONARCH_HOME/packages/keep.list"
+}
+keep_packages() { read_list "$MONARCH_HOME/packages/keep.list"; }
+
+# name<TAB>kind<TAB>target, one per visible app, sorted by name.
+#   kind: pacman (target = package), flatpak (target = app id:scope),
+#         webapp / tui (target = slug), entry (target = .desktop path)
+list_apps() {
+  local -A owner=() seen=()
+  local file pkg
+  while read -r pkg file; do owner[$file]=$pkg; done \
+    < <(pacman -Ql 2>/dev/null | grep -E ' /usr/share/applications/[^/]+\.desktop$')
+
+  local dir scope base name kind target
+  for dir in "$user_apps" \
+             "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share/applications" \
+             /var/lib/flatpak/exports/share/applications \
+             /usr/share/applications; do
+    [[ -d $dir ]] || continue
+    for file in "$dir"/*.desktop; do
+      [[ -f $file ]] || continue
+      base=${file##*/}
+      [[ -n ${seen[$base]:-} ]] && continue   # a user copy hides the system one
+      seen[$base]=1
+      # Name, and skip entries the launcher hides
+      name=$(awk -F= '
+        /^\[/ { main = ($0 == "[Desktop Entry]") ; next }
+        main && $1 == "Name"      && !n { n = substr($0, 6) }
+        main && $1 == "NoDisplay" && $2 == "true" { hide = 1 }
+        main && $1 == "Hidden"    && $2 == "true" { hide = 1 }
+        main && $1 == "Type"      && $2 != "Application" { hide = 1 }
+        END { if (!hide && n != "") print n }' "$file")
+      [[ -n $name ]] || continue
+      case $dir in
+        "$user_apps")
+          case $base in
+            monarch-webapp-*) kind=webapp; target=${base#monarch-webapp-}; target=${target%.desktop} ;;
+            monarch-tui-*)    kind=tui;    target=${base#monarch-tui-};    target=${target%.desktop} ;;
+            *)                kind=entry;  target=$file ;;
+          esac ;;
+        */flatpak/*)
+          scope=system; [[ $dir == "$HOME"* ]] && scope=user
+          kind=flatpak; target="${base%.desktop}:$scope" ;;
+        *)
+          [[ -n ${owner[$file]:-} ]] || continue
+          kind=pacman; target=${owner[$file]} ;;
+      esac
+      printf '%s\t%s\t%s\n' "$name" "$kind" "$target"
+    done
+  done | sort -f -t$'\t' -k1,1
+}
+
+# What a package removal would take with it, as package names (without the
+# package itself). Sets: also=( ) needers=( ); returns 1 if pacman refuses.
+plan_pacman() {
+  local pkg=$1 out
+  also=() needers=()
+  if out=$(pacman -Rs --print --print-format '%n' "$pkg" 2>/dev/null); then
+    mapfile -t also < <(grep -vxF "$pkg" <<<"$out")
+    return 0
+  fi
+  # Something needs it: -c (cascade) also removes whatever depends on it
+  out=$(pacman -Rcs --print --print-format '%n' "$pkg" 2>/dev/null) || return 1
+  mapfile -t needers < <(grep -vxF "$pkg" <<<"$out" | while read -r p; do
+    pacman -Qi "$p" 2>/dev/null | grep -q "^Depends On.*\b$pkg\b" && echo "$p"; done)
+  mapfile -t also < <(grep -vxF "$pkg" <<<"$out")
+  return 0
+}
+
+# Names of the apps a set of packages carries (to say "this also removes X").
+app_names_of() {
+  local p
+  for p in "$@"; do
+    pacman -Qlq "$p" 2>/dev/null | grep -E '^/usr/share/applications/[^/]+\.desktop$'
+  done | while read -r f; do
+    awk -F= '/^\[/{m=($0=="[Desktop Entry]");next} m&&$1=="Name"{print substr($0,6);exit}' "$f"
+  done | sort -u
+}
+
+run_in_terminal() {  # title, then the command line
+  local title=$1; shift
+  "$TERM_CMD" --class monarch-float --title "$title" -e bash -lc \
+    "$*; s=\$?; echo; if [ \$s -eq 0 ]; then echo 'Done.'; else echo \"Something went wrong (exit \$s). Nothing else was changed.\"; fi; echo; read -rsn1 -p 'Press any key to close.'; exit \$s"
+}
+
+refresh_menus() {
+  command -v update-desktop-database >/dev/null && update-desktop-database -q "$user_apps" 2>/dev/null
+  (monarch-menu --search-cache >/dev/null 2>&1 &) 2>/dev/null
+}
+
+remove_one() {  # name kind target
+  local name=$1 kind=$2 target=$3 q yes no ans
+  no="󰜺  No, keep $name"
+  case $kind in
+    pacman)
+      if grep -qxF "$target" <<<"$KEEP"; then
+        menu "$name stays: MonARCH needs it to run (packages/keep.list)" "󰋼  OK" >/dev/null
+        return 1
+      fi
+      if ! plan_pacman "$target"; then
+        menu "$name can't be removed: pacman refuses ($target)" "󰋼  OK" >/dev/null
+        return 1
+      fi
+      local blocked=() p
+      for p in "${also[@]}"; do grep -qxF "$p" <<<"$CORE" && blocked+=("$p"); done
+      if [[ ${#blocked[@]} -gt 0 ]]; then
+        menu "$name can't be removed: other parts of MonARCH need it (${blocked[*]})" "󰋼  OK" >/dev/null
+        return 1
+      fi
+      local others=() info=()
+      mapfile -t others < <(app_names_of "${also[@]}" | grep -vxF "$name")
+      [[ ${#needers[@]} -gt 0 ]] && info+=("   Also removes what needs it: ${needers[*]}")
+      [[ ${#others[@]} -gt 0 ]]  && info+=("   Also removes these apps: ${others[*]}")
+      if [[ ${#needers[@]} -gt 0 ]]; then info+=("   Package $target and ${#also[@]} more packages")
+      elif [[ ${#also[@]} -gt 0 ]]; then info+=("   Package $target and ${#also[@]} more that only it used"); fi
+      [[ ${#also[@]} -eq 0 ]]    && info+=("   Package $target")
+      grep -qxF "$target" <<<"$CORE" && info+=("   It came with MonARCH; reinstall it any time from Menu › Install")
+      yes="󰆴  Yes, remove $name"
+      ans=$(menu "Remove $name?" "$no" "$yes" "${info[@]}") || return 1
+      [[ $ans == "$yes" ]] || return 1
+      local flag=-Rns; [[ ${#needers[@]} -gt 0 ]] && flag=-Rcns
+      run_in_terminal "Remove $name" \
+        "echo 'Removing $name. Type your password, then press Enter.'; echo; sudo pacman $flag --noconfirm $(printf '%q' "$target")" \
+        && { refresh_menus; notify "Removed $name"; }
+      ;;
+    flatpak)
+      local id=${target%:*} sc=${target##*:}
+      yes="󰆴  Yes, remove $name"
+      ans=$(menu "Remove $name? (Flatpak $id)" "$no" "$yes") || return 1
+      [[ $ans == "$yes" ]] || return 1
+      if [[ $sc == user ]]; then
+        flatpak uninstall --user -y --noninteractive "$id" >/dev/null 2>&1 && { refresh_menus; notify "Removed $name"; }
+      else
+        run_in_terminal "Remove $name" "sudo flatpak uninstall --system -y $(printf '%q' "$id")" \
+          && { refresh_menus; notify "Removed $name"; }
+      fi ;;
+    webapp)
+      yes="󰆴  Yes, remove $name"
+      ans=$(menu "Remove the web app $name?" "$no" "$yes") || return 1
+      [[ $ans == "$yes" ]] || return 1
+      monarch webapp remove "$target" >/dev/null 2>&1 && { refresh_menus; notify "Removed $name"; } ;;
+    tui)
+      yes="󰆴  Yes, remove $name"
+      ans=$(menu "Remove the terminal app $name?" "$no" "$yes") || return 1
+      [[ $ans == "$yes" ]] || return 1
+      monarch-tui-remove "$target" >/dev/null 2>&1 && { refresh_menus; notify "Removed $name"; } ;;
+    entry)
+      yes="󰆴  Yes, remove it from the launcher"
+      ans=$(menu "$name is a launcher entry of yours. Remove it?" "$no" "$yes" "   $target") || return 1
+      [[ $ans == "$yes" ]] || return 1
+      rm -f -- "$target" && { refresh_menus; notify "Removed $name from the launcher"; } ;;
+  esac
+}
+
+apps=$(list_apps)
+CORE=$(core_packages | sort -u)
+KEEP=$(keep_packages | sort -u)
+case ${1:-} in
+  --list) printf '%s\n' "$apps"; exit 0 ;;
+  --dry-run) DRY=1; want=${2:?--dry-run needs an app name} ;;
+  -h|--help) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  "")
+    # One line per app: its name, and what kind of thing it is
+    choice=$(while IFS=$'\t' read -r n k t; do
+      case $k in
+        pacman)  if grep -qxF "$t" <<<"$KEEP"; then echo "󰌾  $n   · MonARCH needs it"; else echo "󰏗  $n"; fi ;;
+        flatpak) echo "󰏖  $n   · Flatpak" ;;
+        webapp)  echo "󰖟  $n   · web app" ;;
+        tui)     echo "󰆍  $n   · terminal app" ;;
+        entry)   echo "󰀻  $n   · launcher entry" ;;
+      esac
+    done <<<"$apps" | walker --dmenu --theme monarch -p "Remove which app? (type to search)" -H -N --width 560 2>/dev/null) || exit 0
+    [[ -n $choice ]] || exit 0
+    want=$(sed -E 's/^[^[:alnum:]]*[[:space:]]+//; s/   · .*$//' <<<"$choice") ;;
+  *) want=$1 ;;
+esac
+
+line=$(awk -F'\t' -v n="$want" '$1 == n {print; exit}' <<<"$apps")
+[[ -n $line ]] || { echo "No app called '$want' (monarch-app-remove --list)" >&2; exit 1; }
+IFS=$'\t' read -r name kind target <<<"$line"
+remove_one "$name" "$kind" "$target"
