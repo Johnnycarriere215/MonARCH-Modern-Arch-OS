@@ -51,6 +51,7 @@ has_run() {
 
 mark_run() {
   mkdir -p "$MONARCH_STATE_DIR"
+  [[ "$LIST" == true || "$DRY_RUN" == true || "$MARK_ALL" == true ]] || link_new_commands
   printf '%s\n' "$1" >>"$STATE"
 }
 
@@ -74,6 +75,21 @@ describe() {
   else
     printf '%s' "-"
   fi
+}
+
+# Every MonARCH command on PATH, on every update. A fresh install links them
+# all (install/30-config.sh); new ones used to depend on each migration
+# remembering to, and a skipped one left menu items failing with "command not
+# found". Only missing links are made: nothing of yours is replaced.
+link_new_commands() {
+  local bindir="$HOME/.local/bin" script name n=0
+  mkdir -p "$bindir"
+  while IFS= read -r script; do
+    name=$(basename "$script")
+    [[ -e "$bindir/$name" || -L "$bindir/$name" ]] && continue
+    ln -s "$script" "$bindir/$name" && n=$((n + 1))
+  done < <(find "$MONARCH_HOME/bin" -maxdepth 1 -type f \( -name 'monarch*' -o -name 'omarchy-theme-*' \) | sort)
+  [[ $n -eq 0 ]] || ok "$n new command(s) linked into $bindir"
 }
 
 main() {

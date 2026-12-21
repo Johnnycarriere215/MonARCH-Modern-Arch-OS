@@ -156,7 +156,12 @@ menu_webapp() {
     for line in "${sites[@]}"; do [[ "${line%% = *}" == "$choice" ]] && url=${line#* = }; done
     name=$(strip <<<"$choice")
   fi
-  present "Add web app: $name" "monarch webapp add $(printf '%q' "$name") $(printf '%q' "$url") --browser google-chrome-stable"
+  # Web apps need a Chromium-family browser (--app windows). Use the one that is
+  # installed; with none (the ISO ships no browser), install Chrome first.
+  local b pre=""
+  b=$(for c in google-chrome-stable chromium brave helium-browser vivaldi-stable; do command -v "$c" >/dev/null && { echo "$c"; break; }; done)
+  [[ -n "$b" ]] || { b=google-chrome-stable; pre="monarch install chrome && "; }
+  present "Add web app: $name" "${pre}monarch webapp add $(printf '%q' "$name") $(printf '%q' "$url") --browser $b"
 }
 
 # TUIs: install a known one and give it a launcher entry, or wrap any command.
@@ -416,7 +421,12 @@ menu_phone() {
 menu_learn() {
   case $(pick "Learn" "󰌌  Keybindings" "󰈙  MonARCH notes and rollback" "󰣇  Arch Wiki" "  Hyprland Wiki" "󰊠  Omarchy Manual" "󰆍  Bash cheatsheet" | strip) in
     Keybindings*) setsid monarch-keys-show >/dev/null 2>&1 & ;;
-    MonARCH*)     omawrite "$HOME/MonARCH/ROLLBACK-AND-NOTES.md" >/dev/null 2>&1 & ;;
+    MonARCH*)
+      # Your own notes when you keep them; otherwise the guide MonARCH ships.
+      local doc="$HOME/MonARCH/ROLLBACK-AND-NOTES.md"
+      [[ -f "$doc" ]] || doc="$MONARCH_HOME/docs/12-CHANGES.md"
+      if command -v omawrite >/dev/null; then setsid omawrite "$doc" >/dev/null 2>&1 &
+      else present "MonARCH notes" "less $(printf '%q' "$doc")"; fi ;;
     Arch*)        browse https://wiki.archlinux.org ;;
     Hyprland*)    browse https://wiki.hypr.land ;;
     Omarchy*)     browse https://learn.omacom.io/2/the-omarchy-manual ;;

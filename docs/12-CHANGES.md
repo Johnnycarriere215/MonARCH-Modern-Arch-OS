@@ -2,7 +2,7 @@
 
 MonARCH's Phase 1/2 design (Waybar, Alacritty, Hyprlock, tuigreet) was the
 plan. This page is what the system actually became once it ran every day on
-the reference laptop (CachyOS, December 2026), and how to undo each part.
+the reference laptop (December 2026), and how to undo each part.
 
 A fresh install gets all of it through `install/47-rice.sh`. A machine that
 was installed earlier gets it from the migrations named below (`monarch
@@ -65,7 +65,7 @@ All 104 bindings: `schema/keybinds.toml`, or `monarch keys list`.
 | System beeps and event sounds | PC-speaker driver loaded; GTK/GNOME sounds on | `/etc/modprobe.d/monarch-nobeep.conf`, silent sound theme `monarch-silent`, all sound switches off (kept off by `monarch-gtk-sync`) |
 | No bar / blurry apps after the first boot | `~/.local/bin` and Wayland variables missing from the session | `config/hypr/hyprland.lua` sets PATH and the session environment |
 | Black wallpaper at login | hyprpaper 0.8 changed its config format | `bin/monarch-background-set` writes the new block format |
-| **Closing the lid did nothing; battery drained** | Sleep had been switched off by hand (`systemctl mask sleep.target suspend.target …`) during the original CachyOS setup | Unmasked; lid = sleep (deep/S3), docked = stay on. Fresh installs never had the mask. If yours does: `sudo systemctl unmask sleep.target suspend.target` |
+| **Closing the lid did nothing; battery drained** | Sleep had been switched off by hand (`systemctl mask sleep.target suspend.target …`) during the original setup | Unmasked; lid = sleep (deep/S3), docked = stay on. Fresh installs never had the mask. If yours does: `sudo systemctl unmask sleep.target suspend.target` |
 | Screen never turned off when idle; wake command failed | `hyprctl dispatch dpms on/off` is old syntax that Hyprland 0.57 rejects | `hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'` in `config/hypr/hypridle.conf` |
 | "You are using 1 deprecated config option" banner at every login | The dropdown terminal used the `on-created-empty` workspace rule, deprecated in Hyprland 0.57 | A Lua `workspace.created` handler in `config/hypr/hyprland.lua` starts it instead |
 | Wallpaper picker showed the previous theme's wallpapers after a theme switch | The picker's folder link was repointed only at the end of the ~4 s switch, and the picker cached the old list | `monarch-theme-apply` repoints it first and clears the cache; Rise re-scans when the theme changes (`monarch-rise-brand`) |
@@ -142,6 +142,7 @@ Every everyday job now works with the arrow keys, Enter and Esc. No mouse needed
 | **Notification buttons**: Super+Alt+, lists the latest notification's buttons (Open, Reply, ...); Super+Ctrl+, brings back the last one you dismissed | `bin/monarch-notify-act`, `schema/keybinds.toml` | `monarch keys apply` | — |
 | **Bluetooth, Wi-Fi, sound**: Setup › Bluetooth opens bluetui, Wi-Fi opens nmtui, Audio opens wiremix: all keyboard apps in a floating window (the mouse apps stay installed) | `bin/monarch-menu`, `packages/base.packages` | — | — |
 | **Menu search: the page's own entries first**: type in the menu (Super+Alt+Space) and an entry of the page you are on comes first when it matches ("setup" → Setup, before what is inside it), in a slim accent "Top result" card; Enter or Right opens that section, Left comes back. The other matches follow below it. The line under each result says where it lives ("Menu: Setup") | `config/elephant/menus/monarch-search.lua` (reads the page from `monarch-menu.lua`), `config/walker/config.toml`, `config/walker/themes/monarch/item_menus-monarch-search.xml`, `themes/_templates/walker.css` | delete that `.xml` from `~/.config/walker/themes/monarch/` |
+| **Every menu item checked**: all 213 entries were run one by one. Fixed: menu items failing with "Finished with errors" because a new command was never linked into `~/.local/bin` (Phone link, Night light, Workspace sets, Corners): `monarch update` now links any new MonARCH command itself; Web apps install Chrome first when no Chromium-family browser is installed, and use the one that is; "MonARCH notes and rollback" opens this page when you keep no notes of your own | `bin/monarch-migrate`, `bin/monarch-menu` | nothing to undo: links are only added, never replaced |
 | **Fix: the menu, Alt+Tab, emoji and file search opened the app list** since round 18's speed-up: options were sent to the running launcher in the wrong place, so it ignored them | `bin/monarch-launcher`, `bin/monarch-menu` (options now go in the D-Bus `options` table) | — | — |
 | **Fix: "edit settings" entries failed** with "nano: command not found": nano is now installed, and the menu falls back to vim or vi | `bin/monarch-menu`, `packages/base.packages` | — | — |
 
