@@ -1,0 +1,53 @@
+# monarch-twilight — MonARCH, half light and half dark
+#
+# Made around the MonARCH Chrome wallpaper: Monarch Ash's misty day on the left
+# turning into MonARCH's night on the right. The palette sits between the two:
+# a dusky mauve background, lifted well above black but far from paper,
+# cream text from the ash side, and the coral of the wordmark as the accent,
+# with mist-blue as its second voice. Even on screen in a bright room or a
+# dark one.
+#
+# Fields and filters: schema/theme.toml.
+
+[meta]
+name = "monarch-twilight"
+author = "MonARCH (MIT)"
+light = false
+description = "MonARCH at dusk: half Monarch Ash, half MonARCH night, coral wordmark."
+
+vscode_ui = "vs-dark"
+
+[ui]
+bg       = "#3b2e34"
+bg_alt   = "#33272c"
+surface  = "#4a3b41"
+overlay  = "#5f4d54"
+
+fg       = "#f0e9e4"
+fg_dim   = "#cbbfbd"
+fg_faint = "#9a8a8d"
+
+accent     = "#ff5a4a"
+accent_alt = "#a9c1dc"
+
+selection_bg = "#7a4a4c"
+selection_fg = "#f0e9e4"
+
+[term]
+black   = "#2a2025"
+red     = "#ff6b5c"
+green   = "#9fcf8a"
+yellow  = "#e8c07a"
+blue    = "#8fb0dc"
+magenta = "#d69ac0"
+cyan    = "#86c9c4"
+white   = "#dbd5d1"
+
+bright_black   = "#8c7b80"
+bright_red     = "#ff8a7d"
+bright_green   = "#b8e0a5"
+bright_yellow  = "#f3d49b"
+bright_blue    = "#a9c1dc"
+bright_magenta = "#e6b4d4"
+bright_cyan    = "#a5dcd7"
+bright_white   = "#f7f2ee"
