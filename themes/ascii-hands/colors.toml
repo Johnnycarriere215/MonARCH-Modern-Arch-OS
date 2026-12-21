@@ -1,0 +1,41 @@
+# ascii-hands — converted from an Omarchy theme (colors.toml) by monarch-theme-from-omarchy.
+# The palette is the theme author's; the UI layers are derived from it. Edit freely.
+
+[meta]
+name = "ascii-hands"
+author = "Omarchy theme"
+light = false
+description = "Omarchy theme, converted"
+vscode_ui = "vs-dark"
+
+[ui]
+bg           = "#000000"
+bg_alt       = "#0a1110"
+surface      = "#192722"
+overlay      = "#2e302f"
+fg           = "#e8efeb"
+fg_dim       = "#9bad9f"
+fg_faint     = "#879b92"
+accent       = "#7dffbe"
+accent_alt   = "#efd391"
+bar          = "#7dffbe"
+selection_bg = "#24543d"
+selection_fg = "#f5fff9"
+
+[term]
+black          = "#232423"
+red            = "#ff8f9b"
+green          = "#7dffbe"
+yellow         = "#efd391"
+blue           = "#9bc5f0"
+magenta        = "#ddb0eb"
+cyan           = "#84e9dd"
+white          = "#c5cbc8"
+bright_black   = "#232423"
+bright_red     = "#ffb2ba"
+bright_green   = "#abffd4"
+bright_yellow  = "#ffe4ad"
+bright_blue    = "#c0dcff"
+bright_magenta = "#eecbfa"
+bright_cyan    = "#adf7ed"
+bright_white   = "#c5cbc8"

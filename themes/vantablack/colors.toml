@@ -1,41 +1,40 @@
-# vantablack — converted from the Omarchy theme of the same name (Omarchy (MIT)).
-# Generated once by an omarchy->monarch palette mapping; edit freely.
+# vantablack — converted from an Omarchy theme (colors.toml) by monarch-theme-from-omarchy.
+# The palette is the theme author's; the UI layers are derived from it. Edit freely.
 
 [meta]
 name = "vantablack"
-author = "Omarchy (MIT)"
+author = "Omarchy theme"
 light = false
-description = "Pure black, monochrome."
+description = "Omarchy theme, converted"
+vscode_ui = "vs-dark"
 
 [ui]
-bg       = "#000000"
-bg_alt   = "#090909"
-surface  = "#1a1a1a"
-overlay  = "#1a1a1a"
-
-fg       = "#ffffff"
-fg_dim   = "#7a7a7a"
-fg_faint = "#505050"
-
-accent     = "#8d8d8d"
-accent_alt = "#cecece"
+bg           = "#000000"
+bg_alt       = "#090909"
+surface      = "#1a1a1a"
+overlay      = "#333333"
+fg           = "#ffffff"
+fg_dim       = "#5a5a5a"
+fg_faint     = "#7a7a7a"
+accent       = "#8d8d8d"
+accent_alt   = "#cecece"
+bar          = "#8d8d8d"
+selection_bg = "#1a1a1a"
 
 [term]
-black   = "#1a1a1a"
-red     = "#a4a4a4"
-green   = "#b6b6b6"
-yellow  = "#cecece"
-blue    = "#8d8d8d"
-magenta = "#9b9b9b"
-cyan    = "#b0b0b0"
-white   = "#ececec"
-
-bright_black   = "#7a7a7a"
+black          = "#262626"
+red            = "#a4a4a4"
+green          = "#b6b6b6"
+yellow         = "#cecece"
+blue           = "#8d8d8d"
+magenta        = "#9b9b9b"
+cyan           = "#b0b0b0"
+white          = "#d9d9d9"
+bright_black   = "#262626"
 bright_red     = "#a4a4a4"
 bright_green   = "#b6b6b6"
 bright_yellow  = "#cecece"
 bright_blue    = "#8d8d8d"
 bright_magenta = "#9b9b9b"
 bright_cyan    = "#b0b0b0"
-bright_white   = "#ffffff"
-
+bright_white   = "#d9d9d9"

@@ -1,0 +1,41 @@
+# black-moss — converted from an Omarchy theme (colors.toml) by monarch-theme-from-omarchy.
+# The palette is the theme author's; the UI layers are derived from it. Edit freely.
+
+[meta]
+name = "black-moss"
+author = "Omarchy theme"
+light = false
+description = "Omarchy theme, converted"
+vscode_ui = "vs-dark"
+
+[ui]
+bg           = "#0d110e"
+bg_alt       = "#0a0e0b"
+surface      = "#131d16"
+overlay      = "#2c332b"
+fg           = "#a8bc9e"
+fg_dim       = "#6e876c"
+fg_faint     = "#435c46"
+accent       = "#8fb874"
+accent_alt   = "#b58e4c"
+bar          = "#8fb874"
+selection_bg = "#2b4031"
+selection_fg = "#a8bc9e"
+
+[term]
+black          = "#242b24"
+red            = "#a83e36"
+green          = "#8fb874"
+yellow         = "#b58e4c"
+blue           = "#6e876c"
+magenta        = "#c46a3a"
+cyan           = "#6e9e68"
+white          = "#91a288"
+bright_black   = "#242b24"
+bright_red     = "#c95348"
+bright_green   = "#a4cc88"
+bright_yellow  = "#cca55e"
+bright_blue    = "#88a484"
+bright_magenta = "#d67f4e"
+bright_cyan    = "#85b37e"
+bright_white   = "#91a288"

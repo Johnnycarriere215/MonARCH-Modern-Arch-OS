@@ -34,7 +34,7 @@ What it is
 
 Why it is the default
 
-  It reads MonARCH's themes natively. `monarch theme apply harbor` and the
+  It reads MonARCH's themes natively. `monarch theme apply kanagawa` and the
   editor changes with everything else, because it parses the same colors.toml
   the rest of the desktop is rendered from — no extension, no second palette.
 

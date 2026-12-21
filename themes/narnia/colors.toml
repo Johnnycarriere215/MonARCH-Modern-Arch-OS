@@ -1,0 +1,40 @@
+# narnia — converted from an Omarchy theme (colors.toml) by monarch-theme-from-omarchy.
+# The palette is the theme author's; the UI layers are derived from it. Edit freely.
+
+[meta]
+name = "narnia"
+author = "Omarchy theme"
+light = false
+description = "Omarchy theme, converted"
+vscode_ui = "vs-dark"
+
+[ui]
+bg           = "#201c16"
+bg_alt       = "#191610"
+surface      = "#30291f"
+overlay      = "#494338"
+fg           = "#ebddc0"
+fg_dim       = "#a2987e"
+fg_faint     = "#958770"
+accent       = "#eab869"
+accent_alt   = "#e9c776"
+bar          = "#eab869"
+selection_bg = "#414d34"
+
+[term]
+black          = "#3e3930"
+red            = "#dd826a"
+green          = "#a7c477"
+yellow         = "#e9c776"
+blue           = "#8cb2c3"
+magenta        = "#cd98aa"
+cyan           = "#84bda1"
+white          = "#cdc0a6"
+bright_black   = "#3e3930"
+bright_red     = "#ffa38a"
+bright_green   = "#c7df91"
+bright_yellow  = "#ffe49a"
+bright_blue    = "#b1d4df"
+bright_magenta = "#ecb8c8"
+bright_cyan    = "#a5dfba"
+bright_white   = "#cdc0a6"

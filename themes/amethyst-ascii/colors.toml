@@ -1,0 +1,41 @@
+# amethyst-ascii — converted from an Omarchy theme (colors.toml) by monarch-theme-from-omarchy.
+# The palette is the theme author's; the UI layers are derived from it. Edit freely.
+
+[meta]
+name = "amethyst-ascii"
+author = "Omarchy theme"
+light = false
+description = "Omarchy theme, converted"
+vscode_ui = "vs-dark"
+
+[ui]
+bg           = "#2d333f"
+bg_alt       = "#222730"
+surface      = "#3b4252"
+overlay      = "#575c65"
+fg           = "#ffffff"
+fg_dim       = "#8290a2"
+fg_faint     = "#4c566a"
+accent       = "#b48ead"
+accent_alt   = "#ebcb8b"
+bar          = "#b48ead"
+selection_bg = "#905685"
+selection_fg = "#ffffff"
+
+[term]
+black          = "#4c525c"
+red            = "#bf616a"
+green          = "#a3be8c"
+yellow         = "#ebcb8b"
+blue           = "#81a1c1"
+magenta        = "#b48ead"
+cyan           = "#88c0d0"
+white          = "#e0e0e2"
+bright_black   = "#4c525c"
+bright_red     = "#bf616a"
+bright_green   = "#a3be8c"
+bright_yellow  = "#ebcb8b"
+bright_blue    = "#81a1c1"
+bright_magenta = "#b48ead"
+bright_cyan    = "#8fbcbb"
+bright_white   = "#e0e0e2"
