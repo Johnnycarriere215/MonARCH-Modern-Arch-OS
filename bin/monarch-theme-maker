@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+#DESC: Theme from Image: pick a picture, get a theme made from its colours
+#
+#   monarch-theme-maker            asks for an image, then a name
+#   monarch-theme-maker <image>    starts with that image
+#
+# The app behind "Theme from Image" in the launcher (and Menu › Style). The
+# work is monarch-theme-from-image; this is the windows around it. The new
+# theme shows up in the theme picker (Super+Ctrl+Shift+Space) straight away;
+# Delete there removes it again.
+set -uo pipefail
+
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+
+title="Theme from Image"
+command -v zenity >/dev/null || { notify-send -a MonARCH "$title" "zenity is missing: sudo pacman -S zenity"; exit 1; }
+
+image=${1:-}
+if [[ -z $image ]]; then
+  start=$HOME/Pictures; [[ -d $start ]] || start=$HOME
+  image=$(zenity --file-selection --title="$title: pick an image" --filename="$start/" \
+            --file-filter="Images | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG *.WEBP" 2>/dev/null) || exit 0
+fi
+[[ -f $image ]] || { zenity --error --title="$title" --text="That isn't a file." 2>/dev/null; exit 1; }
+
+default=$(basename "${image%.*}" | sed -E 's/[-_]+/ /g; s/\b(.)/\u\1/g')
+name=$(zenity --entry --title="$title" --text="Name your theme:" --entry-text="$default" 2>/dev/null) || exit 0
+name=$(sed -E 's/^ +| +$//g' <<<"$name"); [[ -n $name ]] || name=$default
+
+look=$(zenity --list --radiolist --title="$title" --text="Light or dark?" --hide-header \
+        --column=" " --column="look" TRUE "Match the image" FALSE "Dark" FALSE "Light" \
+        --height=240 2>/dev/null) || exit 0
+mode=()
+case $look in
+  Dark)  mode=(--dark) ;;
+  Light) mode=(--light) ;;
+esac
+
+out=$("$MONARCH_HOME/bin/monarch-theme-from-image" "$image" --name "$name" "${mode[@]}" 2>&1)
+if [[ $? -ne 0 ]]; then
+  zenity --error --title="$title" --text="Couldn't make the theme:\n\n${out#monarch theme from-image: }" 2>/dev/null
+  exit 1
+fi
+id=$(sed -nE 's/^Made theme ([^ ]+) .*/\1/p' <<<"$out")
+
+if zenity --question --title="$title" --text="“$name” is ready.\n\nUse it now?" \
+     --ok-label="Use it" --cancel-label="Later" 2>/dev/null; then
+  "$MONARCH_HOME/bin/monarch-theme-apply" "$id" >/dev/null 2>&1 \
+    && notify-send -a MonARCH "Theme: $name" "Made from $(basename "$image")" \
+    || zenity --error --title="$title" --text="The theme was made but couldn't be switched on.\nTry it from the theme picker." 2>/dev/null
+else
+  notify-send -a MonARCH "Theme ready: $name" "It's in the theme picker (Super+Ctrl+Shift+Space)."
+fi

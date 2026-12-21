@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+#DESC: Delete a theme, after an "Are you sure?" (Delete in the theme picker)
+#
+#   monarch theme delete <name>            asks first (a dialog), then deletes
+#   monarch theme delete <name> --yes      deletes without asking
+#   monarch theme delete --restore <name>  brings back a MonARCH theme you deleted
+#   monarch theme delete --list-hidden     the MonARCH themes you deleted
+#
+# A theme you made or installed (~/.config/monarch/themes) is deleted for good.
+# A theme MonARCH comes with is hidden instead (~/.config/monarch/hidden-themes),
+# so an update does not bring it back; --restore shows it again. Deleting the
+# theme you are using switches to the MonARCH theme first. The MonARCH theme
+# itself stays: it is what everything falls back to.
+set -euo pipefail
+
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+# shellcheck source=/dev/null
+source "$MONARCH_HOME/bin/_lib.sh"
+# shellcheck source=/dev/null
+source "$MONARCH_HOME/bin/_theme-lib.sh"
+
+hidden_file="$MONARCH_CONFIG_DIR/monarch/hidden-themes"
+user_dir() { printf '%s' "$MONARCH_CONFIG_DIR/monarch/themes/$1"; }
+pretty() { [[ $1 == monarch ]] && { echo MonARCH; return; }; sed -E 's/(^|-)([a-z0-9])/ \U\2/g; s/^ //' <<<"$1"; }
+
+# Clear what the pickers remember, so the theme vanishes from them at once.
+refresh_pickers() {
+  local name=$1 cache="$HOME/.cache/quickshell-theme-picker"
+  rm -f "${cache:?}/${name:?}".* "$HOME/.cache/quickshell-scan-theme" 2>/dev/null || true
+  rm -f "$MONARCH_CONFIG_DIR/omarchy/themes/${name:?}" 2>/dev/null || true
+  "$MONARCH_HOME/bin/monarch-omarchy-compat" >/dev/null 2>&1 || true
+  systemctl --user try-restart elephant.service >/dev/null 2>&1 || true
+}
+
+ask() {
+  local name=$1 title detail icon blocked="" cur
+  title="Delete the theme $(pretty "$name")?"
+  if [[ -d $(user_dir "$name") ]] && theme_is_shipped "$name"; then
+    detail="Deletes your copy of it; the one MonARCH comes with takes its place."
+  elif [[ -d $(user_dir "$name") ]]; then
+    detail="Deletes it and its wallpapers from ~/.config/monarch/themes. This can't be undone."
+  else
+    detail="It came with MonARCH, so it's hidden rather than erased: updates won't bring it back, and monarch theme delete --restore $name will."
+  fi
+  cur=$(settings_theme 2>/dev/null || true)
+  [[ $cur == "$name" ]] && detail+=" You're using it now: MonARCH switches to the MonARCH theme first."
+  [[ $name == monarch ]] && { title="Can't delete MonARCH"; blocked="The MonARCH theme stays: it's the one everything falls back to."; }
+  icon=$(find -L "$(theme_path "$name")/backgrounds" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort | head -n1)
+  MONARCH_APP_NAME="$(pretty "$name")" MONARCH_APP_ICON="$icon" MONARCH_APP_KIND="Theme" \
+  MONARCH_APP_DETAIL="$detail" MONARCH_APP_BLOCKED="$blocked" \
+  MONARCH_CONFIRM_TITLE="$title" MONARCH_CONFIRM_BUTTON="Delete" \
+  MONARCH_CONFIRM_CMD="[\"$MONARCH_HOME/bin/monarch-theme-delete\", \"$name\", \"--yes\"]" \
+    setsid qs -p "$MONARCH_HOME/brand/app-remove/shell.qml" >/dev/null 2>&1 &
+}
+
+delete() {
+  local name=$1 cur
+  [[ $name == monarch ]] && die "the MonARCH theme stays: it's the one everything falls back to"
+  theme_path "$name" >/dev/null || die "no theme called $name"
+  cur=$(settings_theme 2>/dev/null || true)
+  if [[ $cur == "$name" ]]; then "$MONARCH_HOME/bin/monarch-theme-apply" monarch >/dev/null 2>&1 || true; fi
+  if [[ -d $(user_dir "$name") ]]; then
+    rm -rf -- "$(user_dir "${name:?}")"
+  else
+    mkdir -p "${hidden_file%/*}"
+    grep -qxF "$name" "$hidden_file" 2>/dev/null || echo "$name" >> "$hidden_file"
+  fi
+  refresh_pickers "$name"
+  command -v notify-send >/dev/null && notify-send -a MonARCH "Theme deleted" "$(pretty "$name")" || true
+  ok "deleted $name"
+}
+
+restore() {
+  local name=$1
+  [[ -f $hidden_file ]] && sed -i "/^$(printf '%s' "$name" | sed 's/[]\/$*.^[]/\\&/g')\$/d" "$hidden_file"
+  "$MONARCH_HOME/bin/monarch-omarchy-compat" >/dev/null 2>&1 || true
+  rm -f "$HOME/.cache/quickshell-scan-theme"
+  ok "$name is back"
+}
+
+case "${1:-}" in
+  ""|-h|--help) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --restore)     [[ -n ${2:-} ]] || die "which theme?"; restore "$2" ;;
+  --list-hidden) cat "$hidden_file" 2>/dev/null || true ;;
+  *) if [[ ${2:-} == --yes || ${2:-} == -y ]]; then delete "$1"; else ask "$1"; fi ;;
+esac

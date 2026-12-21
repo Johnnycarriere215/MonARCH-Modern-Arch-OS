@@ -176,7 +176,28 @@ new = old + ("        function onCurrentThemeNameChanged() {   // MonARCH: new t
              "            panel.imagesLoaded = false; panel._lastScan = \"\"; panel.syncOpen()\n"
              "        }\n")
 if old not in s: sys.exit("Rise ImageCarouselPanel changed upstream; picker refresh not added")
-open(dst, "w").write(s.replace(old, new, 1))
+s = s.replace(old, new, 1)
+# Delete on a theme -> MonARCH's "Are you sure?" -> monarch-theme-delete
+old = "    Process { id: applyBgProc;    command: [] }\n"
+new = old + ("    Process { id: deleteThemeProc; command: [] }   // MonARCH: Delete -> Are you sure?\n"
+             "    function deleteSelected() {\n"
+             "        if (!imagesLoaded || filtered.length === 0 || selFilt < 0 || selFilt >= filtered.length) return\n"
+             "        var path = filtered[selFilt].filePath; if (!path) return\n"
+             "        deleteThemeProc.command = [\"monarch-theme-delete\", Model.nameForPath(path)]\n"
+             "        deleteThemeProc.running = false; deleteThemeProc.running = true\n"
+             "        root.imagePickerVisible = false\n"
+             "    }\n")
+if old in s:
+    s = s.replace(old, new, 1)
+    old = ("            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {\n"
+           "                panel.applySelected(); event.accepted = true\n")
+    new = old + ("            } else if (event.key === Qt.Key_Delete && panel.isThemeMode) {   // MonARCH\n"
+                 "                panel.deleteSelected(); event.accepted = true\n")
+    if old in s: s = s.replace(old, new, 1)
+    else: print("Rise ImageCarouselPanel keys changed upstream; Delete not added", file=sys.stderr)
+else:
+    print("Rise ImageCarouselPanel changed upstream; Delete not added", file=sys.stderr)
+open(dst, "w").write(s)
 PY
       ;;
     *IpcRouter.qml)

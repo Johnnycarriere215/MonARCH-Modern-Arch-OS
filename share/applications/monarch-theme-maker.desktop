@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Theme from Image
+GenericName=Theme Maker
+Comment=Pick a picture and get a MonARCH theme made from its colours
+Exec=monarch-theme-maker %f
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=theme;colours;colors;wallpaper;image;picture;palette;
+MimeType=image/jpeg;image/png;image/webp;

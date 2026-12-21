@@ -193,8 +193,9 @@ menu_remove() {
   case $(pick "Remove" "󰀻  App" "󰣇  Package (by package name)" "󰖟  Web app" "󰆍  Terminal app (TUI)" "󰏘  Theme" "󰒲  Startup app" | strip) in
     App*) setsid monarch-app-remove >/dev/null 2>&1 & ;;
     Theme*)
-      local t; t=$(monarch theme list 2>/dev/null | sed 's/^[ *]*//' | awk '{print $1}' | grep -v '^$' | walker --dmenu --theme monarch -p "Theme to remove…" -H -N --width 380 2>/dev/null)
-      [[ -n "$t" ]] && present "Remove theme" "monarch theme remove $(printf '%q' "$t")" ;;
+      # the same "Are you sure?" as Delete in the theme picker
+      local t; t=$(monarch theme list --names 2>/dev/null | grep -vx monarch | walker --dmenu --theme monarch -p "Theme to delete…" -H -N --width 380 2>/dev/null)
+      [[ -n "$t" ]] && monarch-theme-delete "$t" ;;
     Startup*) present "Remove a startup app" "monarch startup list; echo; read -rp 'Number or command to remove: ' x; monarch startup remove \"\$x\"" ;;
     Package*) present "Remove a package" monarch-pkg-pick remove ;;
     Web*)
@@ -222,7 +223,7 @@ menu_keys() {
 }
 
 menu_style() {
-  case $(pick "Style" "󰏘  Theme" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰹞  Corners: round or square" "󰔡  Bar: MonARCH shell or Waybar" "󰑓  Reload bar" | strip) in
+  case $(pick "Style" "󰏘  Theme" "󰋩  Theme from an image" "󰸉  Next wallpaper" "󰋩  Choose wallpaper" "󰛖  Terminal font" "󰹞  Corners: round or square" "󰔡  Bar: MonARCH shell or Waybar" "󰑓  Reload bar" | strip) in
     "Corners:"*)
       local now c r="Round (default)" q="Square"
       now=$(monarch-corners status 2>/dev/null)
@@ -240,6 +241,7 @@ menu_style() {
       sed -i "s/^bar *=.*/bar = \"$b\"/" "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/settings.toml"
       stop_bars; monarch-spawn monarch-bar-start; notify "Bar" "$b" ;;
     "Reload bar"*) stop_bars; monarch-spawn monarch-bar-start; ;;
+    "Theme from"*) setsid monarch-theme-maker >/dev/null 2>&1 & ;;
     Theme*)
       # The featured themes, by display name. `monarch theme list` has
       # the rest; MONARCH_MENU_THEMES="a b c" overrides this list.
@@ -249,7 +251,7 @@ menu_style() {
       # from the folder: harbor-dark -> "Harbor Dark", monarch -> "MonARCH".
       local -A ids=(); local order=() id name
       local mine=${XDG_CONFIG_HOME:-$HOME/.config}/monarch/themes
-      for id in monarch $( { ls "$MONARCH_HOME/themes"; ls "$mine" 2>/dev/null; } | sort -u | grep -vxE '_templates|monarch'); do
+      for id in monarch $(monarch theme list --names 2>/dev/null | grep -vx monarch); do
         [[ -f "$MONARCH_HOME/themes/$id/colors.toml" || -f "$mine/$id/colors.toml" ]] || continue
         if [[ $id == monarch ]]; then name="MonARCH"
         else name=$(sed -E 's/(^|-)([a-z])/ \U\2/g; s/^ //' <<<"$id"); fi

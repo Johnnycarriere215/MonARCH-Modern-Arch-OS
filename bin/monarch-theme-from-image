@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+#DESC: Make a theme from an image (its colours, the image as wallpaper)
+"""
+monarch theme from-image <image> [--name <name>] [--light | --dark] [--apply]
+
+Reads the image's main colours and writes a full MonARCH theme to
+~/.config/monarch/themes/<name>/: a background and text colour taken from the
+image, its most striking colour as the accent, terminal colours tinted toward
+the image, and the image itself as the theme's wallpaper.
+
+A bright image makes a light theme and a dark one a dark theme; --light or
+--dark decides instead. --apply switches to the new theme. The theme maker app
+(Theme from Image, in the launcher) runs this for you.
+
+Remove the theme again with `monarch theme delete <name>`.
+"""
+import colorsys, os, random, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HOME_DIR = Path(__file__).resolve().parent.parent
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+THEMES = CONFIG / "monarch" / "themes"
+
+
+def die(msg):
+    print(f"monarch theme from-image: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def pixels(image):
+    """About 25,000 RGB samples of the image (ImageMagick does the decoding)."""
+    try:
+        raw = subprocess.run(["magick", str(image) + "[0]", "-resize", "160x160", "-depth", "8", "rgb:-"],
+                             capture_output=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        die(f"can't read {image} as an image")
+    return [tuple(raw[i:i + 3]) for i in range(0, len(raw) - 2, 3)]
+
+
+def kmeans(px, k=10, rounds=14):
+    rnd = random.Random(7)
+    centres = [list(c) for c in rnd.sample(px, min(k, len(px)))]
+    for _ in range(rounds):
+        sums = [[0, 0, 0, 0] for _ in centres]
+        for p in px:
+            best = min(range(len(centres)), key=lambda i: (p[0] - centres[i][0]) ** 2
+                       + (p[1] - centres[i][1]) ** 2 + (p[2] - centres[i][2]) ** 2)
+            s = sums[best]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3] += 1
+        centres = [[s[0] / s[3], s[1] / s[3], s[2] / s[3]] if s[3] else c for s, c in zip(sums, centres)]
+    counts = [s[3] for s in sums]
+    total = sum(counts) or 1
+    out = []
+    for c, n in zip(centres, counts):
+        if n:
+            h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in c))
+            out.append({"h": h, "l": l, "s": s, "share": n / total})
+    return out
+
+
+def hexc(h, l, s):
+    r, g, b = colorsys.hls_to_rgb(h % 1, max(0, min(1, l)), max(0, min(1, s)))
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def hue_dist(a, b):
+    d = abs(a - b) % 1
+    return min(d, 1 - d)
+
+
+def palette(clusters, light):
+    by_l = sorted(clusters, key=lambda c: c["l"])
+    big = [c for c in clusters if c["share"] >= 0.03] or clusters
+    base = (max if light else min)(big, key=lambda c: c["l"])
+    bh, bs = base["h"], min(base["s"], 0.30)
+    # the most striking colour: saturated, not too dark or pale, and not a speck
+    def vivid(c):
+        mid = 1 - abs(c["l"] - 0.55) * 1.6
+        return c["s"] * max(mid, 0.05) * (0.25 + c["share"] ** 0.5)
+    acc = max(clusters, key=vivid)
+    ah, as_ = acc["h"], max(acc["s"], 0.45)
+    if acc["s"] < 0.12:            # a grey image: borrow a hue from the background, gently
+        ah, as_ = bh, 0.35
+    if light:
+        bg, fg = hexc(bh, 0.94, bs), hexc(bh, 0.17, min(bs, 0.20))
+        accent = hexc(ah, min(max(acc["l"], 0.36), 0.46), as_)
+        norm_l, bright_l, sat = 0.40, 0.33, 0.62
+        c0, c8, c7, c15 = hexc(bh, 0.22, bs), hexc(bh, 0.45, bs * 0.6), hexc(bh, 0.80, bs * 0.6), hexc(bh, 0.97, bs)
+    else:
+        bg, fg = hexc(bh, 0.095, bs), hexc(bh, 0.88, min(bs, 0.16))
+        accent = hexc(ah, min(max(acc["l"], 0.58), 0.72), as_)
+        norm_l, bright_l, sat = 0.62, 0.72, 0.55
+        c0, c8, c7, c15 = hexc(bh, 0.17, bs), hexc(bh, 0.36, bs * 0.7), hexc(bh, 0.76, bs * 0.5), hexc(bh, 0.92, bs * 0.4)
+    # terminal colours: the classic hues, each pulled toward a matching colour in the image
+    tinted = [c for c in clusters if c["s"] > 0.25]
+    names = {1: 0.0, 2: 125 / 360, 3: 45 / 360, 4: 215 / 360, 5: 300 / 360, 6: 180 / 360}
+    pal = {"color0": c0, "color7": c7, "color8": c8, "color15": c15}
+    for i, hue in names.items():
+        near = [c for c in tinted if hue_dist(c["h"], hue) < 30 / 360]
+        h = (hue * 0.4 + max(near, key=lambda c: c["share"])["h"] * 0.6) if near else hue
+        if near and hue_dist(h, hue) > 0.5:
+            h = hue
+        pal[f"color{i}"] = hexc(h, norm_l, sat)
+        pal[f"color{i + 8}"] = hexc(h, bright_l, min(sat + 0.07, 1))
+    pal.update(background=bg, foreground=fg, accent=accent, cursor=accent,
+               selection_background=hexc(ah, 0.80 if light else 0.28, 0.35), selection_foreground=fg)
+    return pal
+
+
+def slug(name):
+    s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return s[:40] or "my-theme"
+
+
+def main(argv):
+    image = name = None
+    mode, apply = None, False
+    it = iter(argv)
+    for a in it:
+        if a in ("-h", "--help"):
+            print(__doc__.strip()); return 0
+        elif a == "--name":
+            name = next(it, None) or die("--name needs a value")
+        elif a in ("--light", "--dark"):
+            mode = a[2:]
+        elif a == "--apply":
+            apply = True
+        elif a.startswith("-"):
+            die(f"unknown option {a}")
+        elif image is None:
+            image = Path(a).expanduser()
+        else:
+            die("one image at a time")
+    if image is None:
+        die("which image? monarch theme from-image <image>")
+    if not image.is_file():
+        die(f"{image} is not a file")
+
+    px = pixels(image)
+    if len(px) < 16:
+        die(f"{image} is too small to read colours from")
+    clusters = kmeans(px)
+    mean_l = sum(c["l"] * c["share"] for c in clusters)
+    light = mode == "light" if mode else mean_l > 0.62
+    pal = palette(clusters, light)
+
+    tid = slug(name or image.stem)
+    shipped = HOME_DIR / "themes"
+    n, base = 2, tid
+    while (THEMES / tid).exists() or (shipped / tid).exists():
+        tid = f"{base}-{n}"; n += 1
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "src"
+        (src / "backgrounds").mkdir(parents=True)
+        lines = [f'{k} = "{v}"' for k, v in pal.items()]
+        lines.append(f'mode = "{"light" if light else "dark"}"')
+        (src / "colors.toml").write_text("\n".join(lines) + "\n")
+        ext = image.suffix.lower() if image.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") else ".jpg"
+        bgfile = src / "backgrounds" / f"{tid}{ext}"
+        if ext == image.suffix.lower():
+            shutil.copy2(image, bgfile)
+        else:
+            subprocess.run(["magick", str(image) + "[0]", str(bgfile)], check=True)
+        THEMES.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run([sys.executable, str(HOME_DIR / "bin/monarch-theme-from-omarchy"),
+                            str(src), str(THEMES / tid), tid], capture_output=True, text=True)
+        if r.returncode != 0:
+            die("could not build the theme: " + (r.stderr.strip() or r.stdout.strip()))
+    toml = THEMES / tid / "colors.toml"
+    t = toml.read_text()
+    t = re.sub(r"^# .*\n# .*\n", f"# {tid}: made from the image {re.sub(chr(10), '', image.name)} by monarch-theme-from-image.\n"
+               "# Colours picked from the image; edit freely.\n", t, count=1)
+    t = re.sub(r'(?m)^author = ".*"$', 'author = "Made from an image"', t, count=1)
+    safe = re.sub(r'["\\\n]', "", image.name)
+    t = re.sub(r'(?m)^description = ".*"$', lambda m: f'description = "Made from {safe}"', t, count=1)
+    toml.write_text(t)
+
+    print(f"Made theme {tid} ({'light' if light else 'dark'}, accent {pal['accent']}): {THEMES / tid}")
+    compat = HOME_DIR / "bin/monarch-omarchy-compat"
+    if apply:
+        subprocess.run([str(HOME_DIR / "bin/monarch-theme-apply"), tid])
+    elif compat.exists():
+        subprocess.run([str(compat)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

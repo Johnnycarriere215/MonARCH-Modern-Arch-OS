@@ -37,16 +37,25 @@ theme_path() {
   return 1
 }
 
-# Every theme name available, deduplicated, sorted.
+# Every theme name available, deduplicated, sorted. MonARCH themes you deleted
+# (`monarch theme delete`, listed in ~/.config/monarch/hidden-themes) are left
+# out unless you have your own copy of one.
 theme_names() {
-  local dir entry
+  local dir entry hidden="$MONARCH_CONFIG_DIR/monarch/hidden-themes"
   for dir in "${MONARCH_THEME_DIRS[@]}"; do
     [[ -d "$dir" ]] || continue
     for entry in "$dir"/*/; do
       [[ -f "$entry/colors.toml" ]] || continue
       basename "$entry"
     done
-  done | sort -u
+  done | sort -u | {
+    if [[ -s "$hidden" ]]; then
+      while IFS= read -r n; do
+        grep -qxF "$n" "$hidden" && [[ ! -f "$MONARCH_CONFIG_DIR/monarch/themes/$n/colors.toml" ]] && continue
+        printf '%s\n' "$n"
+      done
+    else cat; fi
+  }
 }
 
 # Is this theme one we ship? Shipped themes live in the repo and are not the

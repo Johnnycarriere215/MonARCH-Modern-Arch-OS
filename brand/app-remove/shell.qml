@@ -1,4 +1,5 @@
-// MonARCH "Are you sure?" dialog for uninstalling an app from the launcher.
+// MonARCH "Are you sure?" dialog: uninstalling an app from the launcher, and
+// (with MONARCH_CONFIRM_*) any other yes/no, such as deleting a theme.
 // Opened by `monarch-app delete <desktop>`; only the Uninstall button runs
 // `monarch-app remove`. Esc, Cancel or a click outside closes it untouched.
 // Keyboard: Left / Right / Tab pick a button (Cancel first), Enter presses it.
@@ -15,6 +16,11 @@ ShellRoot {
     readonly property string appKind: Quickshell.env("MONARCH_APP_KIND") || ""
     readonly property string detail: Quickshell.env("MONARCH_APP_DETAIL") || ""
     readonly property string blocked: Quickshell.env("MONARCH_APP_BLOCKED") || ""
+    // Any other "Are you sure?" (deleting a theme, ...) sets these instead:
+    // a question, the red button's label and the command it runs (JSON list).
+    readonly property string askTitle: Quickshell.env("MONARCH_CONFIRM_TITLE") || ""
+    readonly property string okLabel: Quickshell.env("MONARCH_CONFIRM_BUTTON") || "Uninstall"
+    readonly property string okCmd: Quickshell.env("MONARCH_CONFIRM_CMD") || ""
 
     property color bg: "#1f1f28"
     property color fg: "#dcd7ba"
@@ -44,7 +50,7 @@ ShellRoot {
     property int sel: 0
 
     function confirm() {
-        Quickshell.execDetached(["monarch-app", "remove", root.appPath])
+        Quickshell.execDetached(root.okCmd !== "" ? JSON.parse(root.okCmd) : ["monarch-app", "remove", root.appPath])
         Qt.quit()
     }
 
@@ -98,6 +104,7 @@ ShellRoot {
                     Image {
                         width: 48; height: 48
                         sourceSize: Qt.size(96, 96)
+                        fillMode: Image.PreserveAspectCrop   // a theme's wallpaper, not just square icons
                         source: root.appIcon === "" ? "" :
                                 root.appIcon.startsWith("/") ? "file://" + root.appIcon :
                                 Quickshell.iconPath(root.appIcon, "application-x-executable")
@@ -105,7 +112,7 @@ ShellRoot {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
-                        Text { text: root.blocked ? "Can't uninstall " + root.appName : "Uninstall " + root.appName + "?"
+                        Text { text: root.askTitle !== "" ? root.askTitle : root.blocked ? "Can't uninstall " + root.appName : "Uninstall " + root.appName + "?"
                                color: root.fg; font.family: "JetBrainsMono NF"; font.pixelSize: 17; font.weight: Font.Bold
                                width: 320; elide: Text.ElideRight }
                         Text { text: root.appKind; color: root.muted; font.family: "JetBrainsMono NF"; font.pixelSize: 12 }
@@ -138,7 +145,7 @@ ShellRoot {
                         width: okT.implicitWidth + 32; height: 36; radius: 11
                         color: oma.containsMouse || root.sel === 1 ? Qt.lighter(root.hot, 1.15) : root.hot
                         border.color: root.sel === 1 ? root.accent : "transparent"; border.width: 2
-                        Text { id: okT; anchors.centerIn: parent; text: "Uninstall"
+                        Text { id: okT; anchors.centerIn: parent; text: root.okLabel
                                color: "white"; font.family: "JetBrainsMono NF"; font.pixelSize: 13; font.weight: Font.Bold }
                         MouseArea { id: oma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.confirm(); onEntered: root.sel = 1 }
                     }

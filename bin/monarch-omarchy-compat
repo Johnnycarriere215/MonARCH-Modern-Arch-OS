@@ -33,9 +33,13 @@ fi
 # `monarch theme apply`. Stale links (removed themes) are pruned.
 themes="$cfg/omarchy/themes"; mkdir -p "$themes"
 for l in "$themes"/*; do [[ -L "$l" && ! -e "$l" ]] && rm -f "$l"; done
+hidden="$cfg/monarch/hidden-themes"   # MonARCH themes you deleted
 for d in "$MONARCH_HOME"/themes/* "$cfg"/monarch/themes/*; do
   [[ -d "$d" && -f "$d/colors.toml" ]] || continue
   t=$(basename "$d"); [[ "$t" == _* ]] && continue
+  if [[ $d == "$MONARCH_HOME"/* && -s $hidden && ! -d "$cfg/monarch/themes/$t" ]] && grep -qxF "$t" "$hidden"; then
+    [[ -L "$themes/$t" ]] && rm -f "$themes/$t"; continue
+  fi
   [[ -e "$themes/$t" && ! -L "$themes/$t" ]] && continue   # a real Omarchy theme: leave it
   ln -sfn "$d" "$themes/$t"
 done
