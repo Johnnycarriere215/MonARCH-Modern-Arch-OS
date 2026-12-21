@@ -141,7 +141,7 @@ Every everyday job now works with the arrow keys, Enter and Esc. No mouse needed
 | **Snip a window**: Super+Shift+S, then W picks the front window; Tab or the arrows pick another; Enter captures | `brand/snip/shell.qml` | — | — |
 | **Notification buttons**: Super+Alt+, lists the latest notification's buttons (Open, Reply, ...); Super+Ctrl+, brings back the last one you dismissed | `bin/monarch-notify-act`, `schema/keybinds.toml` | `monarch keys apply` | — |
 | **Bluetooth, Wi-Fi, sound**: Setup › Bluetooth opens bluetui, Wi-Fi opens nmtui, Audio opens wiremix: all keyboard apps in a floating window (the mouse apps stay installed) | `bin/monarch-menu`, `packages/base.packages` | — | — |
-| **Menu search: Top result**: type in the menu (Super+Alt+Space) and the best match sits in its own "Top result" card at the top; the other matches follow below it (Down to reach them). The line under each result says where it lives ("Menu: Setup") | `config/walker/themes/monarch/item_menus-monarch-search.xml`, `themes/_templates/walker.css`, `config/elephant/menus/monarch-search.lua` | delete that `.xml` from `~/.config/walker/themes/monarch/` |
+| **Menu search: the page's own entries first**: type in the menu (Super+Alt+Space) and an entry of the page you are on comes first when it matches ("setup" → Setup, before what is inside it), in a slim accent "Top result" card; Enter or Right opens that section, Left comes back. The other matches follow below it. The line under each result says where it lives ("Menu: Setup") | `config/elephant/menus/monarch-search.lua` (reads the page from `monarch-menu.lua`), `config/walker/config.toml`, `config/walker/themes/monarch/item_menus-monarch-search.xml`, `themes/_templates/walker.css` | delete that `.xml` from `~/.config/walker/themes/monarch/` |
 | **Fix: the menu, Alt+Tab, emoji and file search opened the app list** since round 18's speed-up: options were sent to the running launcher in the wrong place, so it ignored them | `bin/monarch-launcher`, `bin/monarch-menu` (options now go in the D-Bus `options` table) | — | — |
 | **Fix: "edit settings" entries failed** with "nano: command not found": nano is now installed, and the menu falls back to vim or vi | `bin/monarch-menu`, `packages/base.packages` | — | — |
 
@@ -161,7 +161,7 @@ Every everyday job now works with the arrow keys, Enter and Esc. No mouse needed
 | `1797199900` | 10: GTK/Qt colours, folder icons |
 | `1797200900` | 11: keyboard menu, launcher-restart fix, keyring, silence (asks for your password) |
 | `1797201900` | 12: Caps Lock setting, screen-off/on fix |
-| `1797210900` | 21b: menu search Top result |
+| `1797210900` | 21b: menu search: the page's own entries first, Top result card |
 | `1797209900` | 21: everything by keyboard: remove apps, screens, bar widgets, notification buttons |
 | `1797208900` | 20: themes added and removed, per-theme wallpaper, moon first |
 | `1797207900` | 19: replay buffers are not recordings (`monarch-recording`), bar plugins re-staged |

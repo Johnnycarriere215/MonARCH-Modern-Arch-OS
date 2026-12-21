@@ -38,7 +38,9 @@ default = ["menus:monarch-search", "files"]
 empty = ["menus:monarch"]
 
 [providers.actions]
-"menus:monarch-search" = [
+"menus:monarch-search" = [   # a section (Setup, Style, ...) opens; anything else runs
+  { action = "menus:open", label = "open", default = true, bind = "Return", after = "Nothing" },
+  { action = "menus:open", label = "open", bind = "Right", after = "Nothing" },
   { action = "run", label = "run", default = true, bind = "Return", after = "Close" },
 ]
 "menus:monarchapps" = [
