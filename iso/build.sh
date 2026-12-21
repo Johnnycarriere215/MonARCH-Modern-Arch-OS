@@ -26,6 +26,9 @@ echo "==> $(date)  MonARCH live USB build"
 manifest() { sed -e 's/#.*//' -e 's/[[:space:]]\+$//' -e 's/^[[:space:]]\+//' "$1" | grep -v '^$' || true; }
 
 pacman -S --needed --noconfirm archiso git imagemagick grub   # grub: the USB stick's UEFI boot menu (nothing is installed to this computer's boot)
+# a build that was stopped can leave /proc, /sys, ... mounted inside the work
+# folder: unmount them first, or rm -rf would wander into them
+findmnt -rn -o TARGET | grep -F "$work/" | sort -r | while read -r m; do umount -l "$m"; done
 rm -rf "$work" "$prof"; mkdir -p "$out"
 cp -r /usr/share/archiso/configs/releng "$prof"
 
@@ -338,7 +341,7 @@ sed -i \
   -e "s/^iso_publisher=.*/iso_publisher=\"MonARCH <https:\/\/github.com\/Johnnycarriere215\/MonARCH-Modern-Arch-OS>\"/" \
   -e "s/^iso_application=.*/iso_application=\"MonARCH live USB and installer\"/" \
   -e "s/^iso_version=.*/iso_version=\"$date\"/" \
-  -e "s/^airootfs_image_tool_options=.*/airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')/" \
+  -e "s/^airootfs_image_tool_options=.*/airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M' '-wildcards' '-e' 'proc\/*' 'sys\/*' 'dev\/*' 'run\/*' 'tmp\/*')/" \
   "$prof/profiledef.sh"
 for f in /usr/local/bin/monarch-welcome /usr/local/bin/monarch-installer /root/customize_airootfs.sh \
          /usr/share/monarch-iso/calamares/scripts/monarch-setup \
