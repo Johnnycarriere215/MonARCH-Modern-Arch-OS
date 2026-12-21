@@ -149,8 +149,8 @@ and screensavers, a password keyring for apps like GitHub Desktop, and no
 system beeps. Super+K lists every key.
 
 **Or from the MonARCH USB stick (ISO).** Download the latest stick,
-`monarch-2026.12.20-x86_64.iso`, from the
-[GitHub release](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases/tag/iso-2026.12.20)
+`monarch-2026.12.21-x86_64.iso`, from the
+[GitHub release](https://github.com/Johnnycarriere215/MonARCH-Modern-Arch-OS/releases/tag/iso-2026.12.21)
 in two parts (GitHub allows 2 GB per file; the release page shows how to join them).
 The [**Install Guide (PDF)**](docs/MonARCH-Install-Guide.pdf) walks through every
 step with screenshots, from download to first login.
