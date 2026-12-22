@@ -298,13 +298,17 @@ def set_favor(who):
     return {"ok": True, "favor": who}
 
 
-def chat(messages):
+def chat(messages, mode=""):
     """Chat goes to the chat model only; if the coding model is loaded, the
-    person must OK the switch first."""
+    person must OK the switch first. mode: one of the AI rules files, sent
+    as the system message."""
     cur, st = ai_loaded()
     if cur != "chat" or st != "loaded":
         return {"needs_model": "chat", "loaded": cur, "busy": bool(cur) and ai_busy(cur)}
-    r = ai_api("POST", "/v1/chat/completions", {"model": "chat", "messages": messages[-40:], "temperature": 0.7}, timeout=600)
+    msgs = [m for m in messages[-40:] if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
+    if mode:
+        msgs = [{"role": "system", "content": rule_get(mode)["text"]}] + msgs
+    r = ai_api("POST", "/v1/chat/completions", {"model": "chat", "messages": msgs, "temperature": 0.7}, timeout=600)
     return {"reply": r["choices"][0]["message"]["content"]}
 
 
@@ -1207,6 +1211,132 @@ def remote_watch():
             pass
 
 
+# ── AI rules: instructions for the models, edited in the dashboard ───────
+# ~/AI-Rules/*.md (seeded from share/ai-rules once, then yours). OpenCode on
+# this machine reads general-coding.md every session and gets one agent per
+# other file; the dashboard chat can use any of them as its mode.
+RULES = HOME / "AI-Rules"
+RULES_SRC = MONARCH / "share" / "ai-rules"
+RULE_TITLES = {"general-coding": "General coding", "game-dev": "Game dev", "3d-modeling": "3D modeling", "music": "Music making"}
+RULE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
+def rules_seed():
+    RULES.mkdir(exist_ok=True)
+    for src in RULES_SRC.glob("*.md"):
+        dst = RULES / src.name
+        if not dst.exists():
+            shutil.copyfile(src, dst)
+
+
+def rules_list():
+    out = []
+    for p in sorted(RULES.glob("*.md")):
+        n = p.stem
+        if n.lower() == "readme" or not RULE_RE.fullmatch(n):
+            continue
+        st = p.stat()
+        out.append({"name": n, "title": RULE_TITLES.get(n, n.replace("-", " ").capitalize()), "size": st.st_size,
+                    "mtime": st.st_mtime, "default": (RULES_SRC / p.name).exists(),
+                    "use": "OpenCode: every session" if n == "general-coding" else f"OpenCode agent '{n}' · chat mode"})
+    return out
+
+
+def _rule_path(name):
+    if not RULE_RE.fullmatch(name or ""):
+        raise ValueError("rule names: lowercase letters, numbers and -")
+    return RULES / f"{name}.md"
+
+
+def rule_get(name):
+    p = _rule_path(name)
+    if not p.exists():
+        raise ValueError("no such rules file")
+    return {"name": name, "text": p.read_text(errors="replace")}
+
+
+def rule_save(name, text):
+    p = _rule_path(name)
+    if not isinstance(text, str) or len(text.encode()) > 200_000:
+        raise ValueError("rules must be text, under 200 kB")
+    new = not p.exists()
+    if not new:   # keep the last 20 versions of each
+        h = RULES / ".history"; h.mkdir(exist_ok=True)
+        shutil.copyfile(p, h / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.md")
+        for old in sorted(h.glob(f"{name}-*.md"))[:-20]:
+            old.unlink(missing_ok=True)
+    tmp = p.with_suffix(".md.part"); tmp.write_text(text if text.endswith("\n") else text + "\n"); tmp.replace(p)
+    event("ai", f"rules saved: {name}" + (" (new)" if new else ""))
+    if new:
+        rules_opencode()
+    return {"ok": True, "name": name, "new": new}
+
+
+def rule_reset(name):
+    src = RULES_SRC / f"{name}.md"
+    if not RULE_RE.fullmatch(name or "") or not src.exists():
+        raise ValueError("this file has no MonARCH default")
+    return rule_save(name, src.read_text())
+
+
+def rules_opencode():
+    """Point OpenCode on this machine at the rules (idempotent; backs up the
+    config before changing it)."""
+    f = HOME / ".config" / "opencode" / "opencode.json"
+    if not f.exists():
+        return
+    raw = f.read_text()
+    txt = re.sub(r"^\s*//.*$", "", raw, flags=re.M)
+    txt = re.sub(r",(\s*[}\]])", r"\1", txt)
+    try:
+        d = json.loads(txt or "{}")
+    except Exception:
+        return
+    want = dict(d)
+    gen = "~/AI-Rules/general-coding.md"
+    ins = [i for i in want.get("instructions", []) if not str(i).startswith("~/AI-Rules/")]
+    if (RULES / "general-coding.md").exists():
+        ins.append(gen)
+    if ins:
+        want["instructions"] = ins
+    # general-coding.md reaches every agent through "instructions"
+    agents = {k: v for k, v in (want.get("agents") or {}).items() if not str(v.get("system", "")).startswith("{file:~/AI-Rules/")}
+    for r in rules_list():
+        if r["name"] == "general-coding":
+            continue
+        agents[r["name"]] = {"description": r["title"] + " (rules in ~/AI-Rules, edit in the dashboard)",
+                             "mode": "primary", "system": "{file:~/AI-Rules/" + r["name"] + ".md}"}
+    if agents:
+        want["agents"] = agents
+    if want != d:
+        shutil.copyfile(f, f.with_name(f"opencode.json.bak-{time.strftime('%Y%m%d%H%M%S')}"))
+        f.write_text(json.dumps(want, indent=2) + "\n")
+        event("ai", "OpenCode now uses ~/AI-Rules (general coding + agents)")
+
+
+# ── audio: in server mode the machine's own speakers stay muted; remote
+# desktop plays through Sunshine's own output on the device you connect from
+def audio_guard():
+    said = False
+    while True:
+        try:
+            if read("/run/monarch/profile", "laptop").strip() == "server" and signed_in():
+                r = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True, text=True, timeout=5)
+                muted = 0
+                for line in r.stdout.splitlines():
+                    p = line.split("\t")
+                    if len(p) > 1 and p[1].startswith("alsa_output."):
+                        m = subprocess.run(["pactl", "get-sink-mute", p[1]], capture_output=True, text=True, timeout=5).stdout
+                        if "no" in m:
+                            subprocess.run(["pactl", "set-sink-mute", p[1], "1"], timeout=5); muted += 1
+                if muted and not said:
+                    event("remote", "server mode: the machine's speakers are muted (sound plays on the device you remote in from)")
+                    said = True
+        except Exception:
+            pass
+        time.sleep(15)
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "monarch-agentd"
 
@@ -1281,6 +1411,14 @@ class H(BaseHTTPRequestHandler):
                     return self.send(404, {"error": str(e)})
             if path == "/api/remote":
                 return self.send(200, remote_state())
+            if path == "/api/rules":
+                return self.send(200, rules_list())
+            m = re.match(r"^/api/rules/([a-z0-9-]+)$", path)
+            if m:
+                try:
+                    return self.send(200, rule_get(m.group(1)))
+                except ValueError as e:
+                    return self.send(404, {"error": str(e)})
             if path.startswith("/files/"):
                 name = Path(unquote(path[7:])).name
                 for d in (OUTPUT, FOOTAGE):
@@ -1342,7 +1480,8 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/ai/favor":
                 return self.send(200, set_favor(self.body().get("who")))
             if path == "/api/chat":
-                return self.send(200, chat(self.body().get("messages", [])))
+                b = self.body()
+                return self.send(200, chat(b.get("messages", []), b.get("mode") or ""))
             if path == "/api/restart":
                 b = self.body()
                 return self.send(200, restart(b.get("mode", ""), bool(b.get("confirm"))))
@@ -1359,6 +1498,11 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/remote/pair":
                 b = self.body()
                 return self.send(200, remote_pair(b.get("pin"), b.get("name")))
+            m = re.match(r"^/api/rules/([a-z0-9-]+)(/reset)?$", path)
+            if m:
+                if m.group(2):
+                    return self.send(200, rule_reset(m.group(1)))
+                return self.send(200, rule_save(m.group(1), self.body().get("text")))
             if path == "/api/login":
                 return self.send(200, login(self.body().get("password")))
             if path == "/api/stop-all":
@@ -1385,6 +1529,11 @@ def main():
     threading.Thread(target=journal_follow, daemon=True).start()
     threading.Thread(target=power_guard, daemon=True).start()
     threading.Thread(target=remote_watch, daemon=True).start()
+    threading.Thread(target=audio_guard, daemon=True).start()
+    try:
+        rules_seed(); rules_opencode()
+    except Exception as e:
+        event("ai", f"AI rules: {e}", "error")
     status()
     event("agent", f"dashboard engine started on port {port}")
     ThreadingHTTPServer((host, port), H).serve_forever()

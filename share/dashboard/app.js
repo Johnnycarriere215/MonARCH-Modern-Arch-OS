@@ -806,21 +806,40 @@ $("#saveSettings").onclick = () => {
 
 // ── chat (the chat model only; switching asks first) ───────────────────
 const chatMsgs = [];
-function chatRender(pending) {
-  $("#chatLog").innerHTML = chatMsgs.map((m) => `<div class="msg ${m.role}"><span>${m.role === "user" ? "you" : "ai"}</span><p>${esc(m.content)}</p></div>`).join("") +
-    (pending ? `<div class="msg assistant"><span>ai</span><p class="dim">thinking…</p></div>` : "");
-  $("#chatLog").scrollTop = 1e9;
+function chatRender(pending, force) {
+  const log = $("#chatLog"), near = log.scrollTop + log.clientHeight >= log.scrollHeight - 60;
+  log.innerHTML = chatMsgs.map((m) => `<div class="msg ${m.role}"><span>${m.role === "user" ? "you" : "ai"}</span><p>${esc(m.content)}</p></div>`).join("") +
+    (pending ? `<div class="msg assistant"><span>ai</span><p class="dim">thinking…</p></div>` : "") +
+    (!chatMsgs.length && !pending ? `<p class="dim small">Pick a mode (the AI rules it follows) and ask. The conversation is forgotten when the model is unloaded.</p>` : "");
+  // only follow the conversation when you are already at the bottom
+  if (force || near) log.scrollTop = log.scrollHeight;
 }
+// calmer wheel: smaller steps, and the page does not scroll along at the ends
+$("#chatLog").addEventListener("wheel", (e) => {
+  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+  $("#chatLog").scrollTop += Math.max(-60, Math.min(60, step * 0.35));
+}, { passive: false });
+function chatForget(why) {
+  if (!chatMsgs.length) return;
+  chatMsgs.length = 0; chatRender(false, true);
+  if (why) flash(why);
+}
+$("#chatClear").onclick = () => chatForget();
+$("#chatMode").onchange = () => localStorage.setItem("monarch.chatmode", $("#chatMode").value);
+chatRender();
 $("#chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#chatInput").value.trim(); if (!text) return;
-  $("#chatInput").value = ""; chatMsgs.push({ role: "user", content: text }); chatRender(true);
+  $("#chatInput").value = ""; chatMsgs.push({ role: "user", content: text }); chatRender(true, true);
+  const mode = $("#chatMode").value;
   try {
-    let r = await post("/api/chat", { messages: chatMsgs });
+    let r = await post("/api/chat", { messages: chatMsgs, mode });
     if (r.needs_model) {
       if (!(await useModel("chat"))) { chatMsgs.pop(); chatRender(); return; }
       for (let i = 0; i < 300; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const st = await api("/api/status"); if (st.ai.model === "chat" && !st.ai.loading && !st.ai.switching) break; }
-      r = await post("/api/chat", { messages: chatMsgs });
+      r = await post("/api/chat", { messages: chatMsgs, mode });
     }
     chatMsgs.push({ role: "assistant", content: r.reply ?? "(no answer)" });
   } catch (err) { chatMsgs.push({ role: "assistant", content: "error: " + err.message }); }
@@ -1016,12 +1035,68 @@ function signinState(s) {
   if (!out) signinShown = false;
   $("#moonBtn").title = out ? "sign in on the machine first" : "The machine's desktop in a window (Moonlight)";
 }
+
+// AI rules: the instructions the models follow, kept on the machine
+let RULESL = [], RCUR = null, RSAVED = "";
+async function loadRules() {
+  try { RULESL = await api("/api/rules"); } catch { return; }
+  const sel = $("#chatMode"), keep = sel.value || localStorage.getItem("monarch.chatmode") || "";
+  sel.innerHTML = `<option value="">plain</option>` + RULESL.map((r) => `<option value="${esc(r.name)}">${esc(r.title)}</option>`).join("");
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "";
+}
+function rulesTabs() {
+  $("#rulesTabs").innerHTML = RULESL.map((r) => `<button type="button" role="tab" data-rule="${esc(r.name)}" aria-selected="${r.name === RCUR}">${esc(r.title)}</button>`).join("");
+}
+async function rulesOpen(name) {
+  if (RCUR && $("#rulesText").value !== RSAVED && !(await ask("Leave without saving? Your changes to this file are lost.", "leave"))) return;
+  try {
+    const r = await api(`/api/rules/${name}`); RCUR = name; RSAVED = r.text; $("#rulesText").value = r.text;
+    const info = RULESL.find((x) => x.name === name);
+    $("#rulesUse").textContent = (info?.use || "") + ` · ~/AI-Rules/${name}.md`;
+    $("#rulesReset").hidden = !info?.default; $("#rulesMsg").textContent = ""; rulesTabs();
+  } catch (e) { flash("rules: " + e.message); }
+}
+async function rulesShow() {
+  await loadRules(); if (!RULESL.length) return flash("no rules on the machine yet");
+  $("#settings").open && $("#settings").close();
+  $("#rulesDlg").showModal(); RCUR = null; rulesOpen(($("#chatMode").value || "general-coding"));
+}
+$("#rulesBtn").onclick = rulesShow; $("#settingsRules").onclick = rulesShow;
+$("#rulesTabs").onclick = (e) => { const b = e.target.closest("[data-rule]"); if (b && b.dataset.rule !== RCUR) rulesOpen(b.dataset.rule); };
+$("#rulesText").addEventListener("input", () => { $("#rulesTabs [aria-selected=true]")?.classList.toggle("dirty", $("#rulesText").value !== RSAVED); });
+$("#rulesText").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); $("#rulesSave").click(); }
+  if (e.key === "Tab") { e.preventDefault(); const t = e.target, a = t.selectionStart; t.setRangeText("  ", a, t.selectionEnd, "end"); }
+});
+$("#rulesSave").onclick = async () => {
+  if (!RCUR) return; const m = $("#rulesMsg"); m.className = "msg"; m.textContent = "saving…";
+  try { await post(`/api/rules/${RCUR}`, { text: $("#rulesText").value }); RSAVED = $("#rulesText").value; rulesTabs(); m.textContent = "saved on the machine ✓ used from the next message"; }
+  catch (e) { m.className = "msg bad"; m.textContent = e.message; }
+};
+$("#rulesReset").onclick = async () => {
+  if (!RCUR || !(await ask(`Put "${RCUR}" back to the MonARCH default? Your version is kept in ~/AI-Rules/.history.`, "restore"))) return;
+  try { await post(`/api/rules/${RCUR}/reset`); RSAVED = ""; const n = RCUR; RCUR = null; await rulesOpen(n); $("#rulesMsg").textContent = "default restored ✓"; } catch (e) { flash(e.message); }
+};
+$("#rulesNew").onclick = async () => {
+  const n = (prompt("Name for the new rules (e.g. writing, web-design):") || "").trim().toLowerCase().replace(/\s+/g, "-");
+  if (!n) return; if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(n)) return flash("names: lowercase letters, numbers and -");
+  try { await post(`/api/rules/${n}`, { text: `# ${n.replace(/-/g, " ")}\n\nYou are an expert at ${n.replace(/-/g, " ")}. Explain how you want the model to work here.\n` }); await loadRules(); RCUR = null; rulesOpen(n); }
+  catch (e) { flash(e.message); }
+};
+$("#rulesDlg").addEventListener("cancel", async (e) => { if ($("#rulesText").value !== RSAVED) { e.preventDefault(); if (await ask("Close without saving?", "close")) { RSAVED = $("#rulesText").value; $("#rulesDlg").close(); } } });
+// the conversation is forgotten when the model it was with is unloaded
+let chatHadModel = null;
+function chatWatch(ai) {
+  if (chatHadModel && !ai.model) chatForget("model unloaded: the chat was cleared");
+  chatHadModel = ai.model || null;
+}
 let workN = 0;
 function work(s) {
   signinState(s);
   if (workN % 2 === 0) refreshTerms();
   if (workN % 5 === 0) api("/api/remote").then(remoteNote).catch(() => {});
-  if (workN % 30 === 0) { loadProjects(); loadKeys(); }
+  chatWatch(s.ai);
+  if (workN % 30 === 0) { loadProjects(); loadKeys(); loadRules(); }
   workN++;
 }
 workNote();

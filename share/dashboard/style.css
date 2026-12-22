@@ -244,3 +244,24 @@ dialog.signin .row { justify-content: center; } dialog.signin #signinGo { paddin
 @media (max-width: 680px) { .work { padding-left: 12px; padding-right: 12px; } .ocgroup select { max-width: 150px; } dialog.wide { width: 94vw; } }
 .top button, .top .pill, .top .live, .top #clock { white-space: nowrap; }
 @media (max-width: 680px) { .termmenu { position: fixed; left: 4vw; right: 4vw; top: 52px; width: auto; } }
+
+/* chat: more room, calmer scrolling */
+.deck { grid-template-columns: 1.1fr .85fr 1.7fr 1fr; }
+#p-chat { max-height: 640px; min-height: 480px; }
+#chatLog { overscroll-behavior: contain; scroll-behavior: auto; }
+#chatLog .msg p { white-space: pre-wrap; }
+.chathead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.chathead #chatMode { margin-left: auto; font-size: 11px; padding: 1px 6px; text-transform: none; letter-spacing: 0; max-width: 140px; }
+button.mini { font-size: 10.5px; padding: 1px 7px; letter-spacing: .04em; }
+@media (max-width: 1180px) { .deck { grid-template-columns: 1fr 1fr; } #p-chat { grid-column: 1 / -1; } }
+@media (max-width: 680px) { .deck { grid-template-columns: 1fr; } #p-chat { min-height: 420px; } }
+
+/* rules editor */
+dialog.rules { width: 980px; }
+.rtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.rtabs button { text-transform: none; }
+.rtabs button[aria-selected="true"] { background: var(--acc); color: var(--deep); border-color: var(--acc); }
+.rtabs button.dirty::after { content: " •"; }
+#rulesText { width: 100%; min-height: 52vh; resize: vertical; background: var(--deep); color: var(--fg); border: 1px solid var(--sel); padding: 12px 14px;
+  font: 12.5px/1.5 "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace; tab-size: 2; margin-bottom: 10px; }
+#rulesText:focus { outline: none; border-color: var(--acc); }

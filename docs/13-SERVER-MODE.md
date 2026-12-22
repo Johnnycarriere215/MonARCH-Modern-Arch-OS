@@ -163,6 +163,19 @@ Onna by default), switchable in the top bar.
   `~/.config/monarch/ai-remote.keys`; the machine's own key (`ai.key`) is
   separate. Adding or revoking restarts the AI (about 30 s) and reloads the
   model that was loaded.
+- **AI rules** (✎ rules in the chat, or ⚙ › AI rules): the instructions the
+  models follow, as Markdown files in `~/AI-Rules` (general coding, game dev,
+  3D modeling, music making; add your own). Edit and save in the dashboard and
+  the machine uses them from the next message: OpenCode on this machine reads
+  `general-coding.md` in every session and has one agent per other file
+  (switch with Tab), and the dashboard chat has them as modes. The last 20
+  saved versions of each are in `~/AI-Rules/.history`; "restore default" puts
+  MonARCH's version back.
+- **Chat:** the conversation lives only in the open page and is forgotten
+  when the model is unloaded (or with **clear**).
+- **Sound:** in server mode the machine's own speakers stay muted; while you
+  are connected with Moonlight the sound plays on the device you connect
+  from. Laptop mode leaves sound alone.
 - **The lid:** closing it locks the screen right away. In server mode nothing
   else changes (the AI, jobs, Link and remote desktop keep running); in laptop
   mode it then sleeps as before.

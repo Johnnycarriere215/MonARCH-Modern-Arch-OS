@@ -107,7 +107,10 @@
     <div id="files" class="list"></div>
   </div>
   <div class="panel" id="p-chat">
-    <h3><span>[11]</span> chat <em id="chatModel"></em></h3>
+    <h3 class="chathead"><span>[11]</span> chat <em id="chatModel"></em>
+      <select id="chatMode" title="Rules the chat follows (edit them: ✎ rules)"><option value="">plain</option></select>
+      <button type="button" id="rulesBtn" class="ghost mini" title="Edit the AI rules">✎ rules</button>
+      <button type="button" id="chatClear" class="ghost mini" title="Forget this conversation">clear</button></h3>
     <div id="chatLog" class="list chat"></div>
     <form id="chatForm" class="row"><span class="prompt">❯</span><input id="chatInput" placeholder="ask the chat model" autocomplete="off"><button>send</button></form>
   </div>
@@ -143,7 +146,23 @@
     <p class="dim">Where this machine's dashboard engine is (leave empty when this page is served by it; from a website, its secure Link address: <code>monarch link web</code>), and its token: <code>cat ~/.config/monarch/agent.token</code></p>
     <label>address <input id="apiBase" placeholder="https://your-machine.your-tailnet.ts.net"></label>
     <label>token <input id="apiToken" type="password" autocomplete="off"></label>
-    <div class="row"><button value="save" id="saveSettings">save</button><button value="cancel" class="ghost">cancel</button></div>
+    <div class="row"><button value="save" id="saveSettings">save</button><button value="cancel" class="ghost">cancel</button><span class="grow"></span><button type="button" id="settingsRules" class="ghost">✎ AI rules</button></div>
+  </form>
+</dialog>
+
+<dialog id="rulesDlg" class="wide rules">
+  <form method="dialog" id="rulesForm">
+    <h3>:: AI rules <em class="dim">~/AI-Rules on the machine · OpenCode and the chat follow them</em></h3>
+    <div class="rtabs" id="rulesTabs" role="tablist"></div>
+    <p class="dim small" id="rulesUse"></p>
+    <textarea id="rulesText" spellcheck="false" aria-label="rules text"></textarea>
+    <div class="row">
+      <button type="button" id="rulesSave">save to the machine</button>
+      <button type="button" id="rulesReset" class="ghost">restore default</button>
+      <button type="button" id="rulesNew" class="ghost">+ new</button>
+      <span id="rulesMsg" class="msg"></span><span class="grow"></span>
+      <button value="close" class="ghost">close</button>
+    </div>
   </form>
 </dialog>
 <dialog id="termDlg" class="wide">
