@@ -194,11 +194,14 @@ def favor():
     return (read(Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "monarch" / "ai-favor").strip() or "model")
 
 
+AI_MODELS = ("chat", "fast", "code", "muse")
+
+
 def ai_state():
     env = ai_env()
     st = {"installed": bool(env), "running": unit_active(f"monarch-ai@{USER}.service"),
           "model": "", "label": "", "loading": False, "models": [], "busy": False, "favor": favor(),
-          "names": {"chat": env.get("CHAT_NAME", ""), "fast": env.get("FAST_NAME", ""), "code": env.get("CODE_NAME", "")},
+          "names": {k: env.get(k.upper() + "_NAME", "") for k in AI_MODELS},
           "tokens_per_s": None, "prompt_tokens_per_s": None, "decoded": 0, "port": env.get("PORT", "8080"),
           "switching": AI_SWITCH.get("text", "")}
     if not st["running"]:
@@ -208,7 +211,7 @@ def ai_state():
     if not mid:
         return st
     st["model"] = mid; st["loading"] = s == "loading"
-    st["label"] = {"chat": "chat · ", "fast": "fast · ", "code": "code · "}.get(mid, "") + st["names"].get(mid, mid)
+    st["label"] = (mid + " · " if mid in AI_MODELS else "") + st["names"].get(mid, mid)
     try:
         for sl in ai_api("GET", f"/slots?model={mid}"):
             if sl.get("is_processing"):
@@ -239,10 +242,12 @@ def ai_wait(mid, want, secs):
 
 
 def ai_use(want, confirm=False):
-    """Load chat, fast or code. If another is loaded, refuse unless confirmed (the
+    """Load chat, fast, code or muse. If another is loaded, refuse unless confirmed (the
     person must OK stopping it); then unload it, check it is gone, load."""
-    if want not in ("chat", "fast", "code"):
-        raise ValueError("model must be chat, fast or code")
+    if want not in AI_MODELS:
+        raise ValueError("model must be chat, fast, code or muse")
+    if (ai_env().get(want.upper() + "_NAME") or "none") == "none":
+        raise ValueError(f"the {want} model is not installed")
     if not unit_active(f"monarch-ai@{USER}.service"):
         subprocess.run(["systemctl", "start", f"monarch-ai@{USER}.service"], timeout=30)
         time.sleep(3)
@@ -516,7 +521,7 @@ def llm(prompt, engine):
         return r.stdout
     cur, st = ai_loaded()
     if not cur:
-        raise RuntimeError("no local model is loaded: load one from the dashboard (chat, fast or code), or pick Claude")
+        raise RuntimeError("no local model is loaded: load one from the dashboard (chat, fast, code or muse), or pick Claude")
     if st == "loading":
         ai_wait(cur, "loaded", 900)
     r = ai_api("POST", "/v1/chat/completions", {"model": cur, "temperature": 0.2,

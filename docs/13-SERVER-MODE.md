@@ -30,31 +30,33 @@ the other machine.
 
 ## Local AI — `monarch ai`
 
-llama.cpp (`llama-server` in router mode) with three models, **one in memory
+llama.cpp (`llama-server` in router mode) with up to four models, **one in memory
 at a time**:
 
 | | Model | For | Speed on the reference laptop (i7-8665U, CPU) |
 |---|---|---|---|
 | `chat` | Qwen3.5 4B Q4_K_M (2.7 GB) | chatting, running the dashboard; not code | ~7.5 tokens/s writing |
 | `fast` | Qwen3.6 35B-A3B UD-Q4_K_M (22.1 GB), 64k context | coding with tools (OpenCode); a mixture of experts, ~3B parameters work per word | ~7.6 tokens/s writing, ~26 reading |
-| `code` | Muse Glimmer 1.5 30B Q6_K (22.9 GB), 64k context | coding and everything else | ~1 token/s writing, ~4 reading |
+| `code` | Qwen3.8 27B UD-Q4_K_M (16.6 GB), 64k context | the hardest coding problems; dense, so slow here | ~1.2 tokens/s writing, ~3.9 reading |
+| `muse` | Muse Glimmer 1.5 30B Q6_K (22.9 GB), 64k context; optional, used when it is in `~/models` | writing and everything else | ~1 token/s writing, ~4 reading |
 
-- `monarch ai use chat|fast|code` switches. If another model is loaded it asks
+- `monarch ai use chat|fast|code|muse` switches, and so do the buttons in the
+  dashboard's **models** bar (one per model; the loaded one is lit). If another model is loaded it asks
   first (and says when it is busy answering), unloads it, checks it is gone,
   then loads the new one. The dashboard asks the same question.
 - `monarch ai done` unloads the loaded model and frees its memory.
 - On the reference laptop OpenCode's first answer takes ~11 minutes with `fast`
-  (its own instructions are ~6,400 tokens to read) and ~38 with `code`.
-- Server mode loads the fast coding model at startup (Muse if `fast` is not
-  installed; `MONARCH_AI_DEFAULT=chat|fast|code monarch ai setup` changes it); laptop mode loads nothing
+  (its own instructions are ~6,400 tokens to read) and ~38 with Muse.
+- Server mode loads the fast coding model at startup (the next installed one if
+  `fast` is not there; `MONARCH_AI_DEFAULT=chat|fast|code|muse monarch ai setup` changes it); laptop mode loads nothing
   until you ask (`monarch ai start`).
 - Pure CPU beats the Intel UHD 620 here for both reading and writing
   (`monarch ai bench`), so the graphics chip is not used (`no-op-offload`).
-- API: `http://127.0.0.1:8080/v1` (OpenAI-compatible), model `chat`, `fast` or `code`,
+- API: `http://127.0.0.1:8080/v1` (OpenAI-compatible), model `chat`, `fast`, `code` or `muse`,
   with the key from `monarch ai key`. From your devices over Link:
   `http://<Link address>:8080/v1`. Never open to the internet: the firewall
   only lets in `tailscale0`.
-- OpenCode is set up for all three (`~/.config/opencode/opencode.json`, provider
+- OpenCode is set up for every installed model (`~/.config/opencode/opencode.json`, provider
   `monarch`, default `monarch/fast`). Another machine's OpenCode:
 
   ```json
@@ -72,7 +74,8 @@ at a time**:
   ```
 
 - A new machine: `monarch ai install` (builds the latest llama.cpp, downloads
-  the three models and Whisper with checksums, ~48 GB, asks first).
+  the chat, fast and smart models and Whisper with checksums, ~42 GB, asks first;
+  Muse is not downloaded, but is used if you put it in `~/models`).
 
 ### Priorities and battery
 
@@ -114,15 +117,17 @@ Onna by default), switchable in the top bar.
 - On this machine: MonARCH menu › System › Server & AI › Dashboard.
 - From anywhere: the site (the AndBoom repo, password-protected) talks to this
   machine over Link. Make the engine reachable over HTTPS on your tailnet,
-  then allow the site:
+  then allow the site (the first time, Tailscale may print a link to allow
+  HTTPS for your devices; open it, then run it again):
 
   ```bash
-  tailscale serve --bg --https=7443 http://127.0.0.1:7700
-  echo "https://<site>" >> ~/.config/monarch/agent-origins
-  systemctl --user restart monarch-agentd
+  monarch link web https://<site>
   ```
 
-  In the site: ⚙ → `https://<machine>.<tailnet>.ts.net:7443` and the token.
+  In the site: ⚙ → `https://<machine>.<tailnet>.ts.net` and the token. The
+  device you use must be on your Link (Tailscale signed in); a plain
+  `http://` Link address does not work from an https site.
+- From another of your devices without the site: `http://<Link address>:7700`.
 
 **Jobs:** transcribe (Whisper small.en → .txt, .srt, .json in
 `~/Server/output`); edit (the transcript goes to the loaded local model or to

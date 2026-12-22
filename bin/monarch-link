@@ -10,6 +10,9 @@
 #   monarch link pair         open the remote desktop's pairing page here
 #   monarch link dashboard    open this machine's dashboard (signed in)
 #   monarch link off | on     disconnect / reconnect this machine
+#   monarch link web [site]   give the dashboard a secure (https) Link address,
+#                             so a dashboard website (e.g. https://example.dev)
+#                             can reach it; still only from your own devices
 #
 # MonARCH Link is a private network between YOUR devices only, encrypted end
 # to end with WireGuard (Tailscale does the connecting, through any router).
@@ -89,6 +92,20 @@ setup() {
   echo "(monarch link pair), then pair Moonlight from your other device."
 }
 
+web() {
+  local site=${1:-} cfg="${XDG_CONFIG_HOME:-$HOME/.config}/monarch" name
+  tailscale serve --bg --https=443 http://127.0.0.1:7700 || die "Tailscale refused; if it printed a link, open it once to allow HTTPS for your devices, then run this again"
+  name=$(tailscale status --json | python3 -c "import json,sys; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))")
+  if [[ -n $site ]]; then
+    [[ $site == https://* ]] || die "the site must start with https://"
+    touch "$cfg/agent-origins"; chmod 600 "$cfg/agent-origins"
+    grep -qxF "$site" "$cfg/agent-origins" || echo "$site" >> "$cfg/agent-origins"
+    systemctl --user restart monarch-agentd.service
+    ok "$site may talk to the dashboard (with its token)"
+  fi
+  ok "dashboard: https://$name (only your Link devices can open it; it still asks for the token)"
+}
+
 connect() {
   local host=${1:-}; [[ -n $host ]] || die "which machine? monarch link connect <name or address>"
   command -v moonlight >/dev/null || command -v moonlight-qt >/dev/null || die "install Moonlight first: sudo pacman -S moonlight-qt"
@@ -103,6 +120,7 @@ case "${1:-status}" in
   dashboard) systemctl --user start monarch-agentd.service 2>/dev/null; sleep 0.5
              tok=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/agent.token" 2>/dev/null)
              xdg-open "http://127.0.0.1:7700/#token=$tok" >/dev/null 2>&1 & ;;
+  web)       web "${2:-}" ;;
   off)       tailscale down && ok "Link disconnected (monarch link on to reconnect)" ;;
   on)        tailscale up && ok "Link connected" ;;
   -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;

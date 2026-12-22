@@ -501,13 +501,14 @@ menu_server() {
   local prof; prof=$(cat /var/lib/monarch/profile 2>/dev/null || echo laptop)
   local ai; ai=$(monarch-ai 2>/dev/null | sed -n 's/^Loaded: *//p'); ai=${ai:-nothing loaded}
   case $(pick "Server & AI" "󰒋  Server mode: $prof (switch…)" "󰆧  Dashboard (this machine at a glance)" \
-           "󰭹  Local AI: chat model (Qwen)" "󰓅  Local AI: fast coding model (Qwen MoE)" "󰘦  Local AI: coding model (Muse, slow)" "󰍛  Local AI: done, free the memory ($ai)" \
+           "󰭹  Local AI: chat model (Qwen)" "󰓅  Local AI: fast coding model (Qwen MoE)" "󰘦  Local AI: smart coding model (Qwen 27B, slow)" "󰏪  Local AI: Muse (slowest)" "󰍛  Local AI: done, free the memory ($ai)" \
            "󰌢  OpenCode on the local model" "󰖟  MonARCH Link (your devices)" "󰍹  Remote desktop: pair a device" "󰋼  Local AI status" | strip) in
     "Server mode"*) setsid monarch-server switch >/dev/null 2>&1 & ;;
     Dashboard*)     setsid monarch-link dashboard >/dev/null 2>&1 & ;;
     *"chat model"*) present "Local AI" "monarch ai use chat" ;;
     *"fast coding"*) present "Local AI" "monarch ai use fast" ;;
-    *"coding model"*) present "Local AI" "monarch ai use code" ;;
+    *"smart coding"*) present "Local AI" "monarch ai use code" ;;
+    *"Local AI: Muse"*) present "Local AI" "monarch ai use muse" ;;
     *"done, free"*) present "Local AI" "monarch ai done" ;;
     OpenCode*)      "$TERM_CMD" --title OpenCode -e opencode & ;;
     "MonARCH Link"*) present "MonARCH Link" "monarch link; echo; monarch link status >/dev/null 2>&1 || { read -rp 'Set it up now? [y/N] ' a; [[ \$a == [yY]* ]] && monarch link setup; }" ;;

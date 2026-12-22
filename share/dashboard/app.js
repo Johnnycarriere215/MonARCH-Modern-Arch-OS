@@ -72,7 +72,28 @@ function node(k, state, st, body, act = "", level = 0) {
   ACT[k] = { level: Math.max(0, Math.min(1, level)), state };
 }
 const kv = (rows) => `<div class="kv">${rows.map(([a, b]) => `<span>${esc(a)} <b>${esc(b)}</b></span>`).join("")}</div>`;
-const MODEL_NAME = { chat: "chat model (Qwen)", fast: "fast coding model (Qwen MoE)", code: "coding model (Muse)" };
+const MODEL_NAME = { chat: "chat model (Qwen 4B)", fast: "fast coding model (Qwen MoE)", code: "smart coding model (Qwen 27B)", muse: "Muse" };
+// what each model is for, and how fast it writes on the reference laptop
+const MODEL_INFO = {
+  fast: ["quick coding, OpenCode", "~7.6 tok/s"],
+  code: ["hardest problems; leave it running", "~1.2 tok/s"],
+  muse: ["writing, anything; the slowest", "~1 tok/s"],
+  chat: ["chat and the dashboard; not code", "~7.5 tok/s"],
+};
+function models(ai) {
+  const box = $("#models"); if (!box) return;
+  if (!ai.installed) { box.innerHTML = ""; return; }
+  const card = (k) => {
+    const name = ai.names?.[k], have = name && name !== "none", on = ai.model === k;
+    const tag = !have ? "not installed" : on ? (ai.loading ? "loading…" : ai.busy ? "writing" : "loaded") : ai.switching && ai.switching.includes(k) ? "loading…" : "load";
+    return `<button class="mcard${on ? " on" : ""}${on && ai.busy ? " busy" : ""}" data-model="${k}" ${!have ? "disabled" : ""} ${on ? 'aria-current="true"' : ""} title="${have ? (on ? "loaded now" : "load the " + MODEL_NAME[k]) : "not in ~/models"}">` +
+      `<b>${k}</b><span class="tag">${tag}</span><i>${esc(have ? name : "—")}</i><small>${MODEL_INFO[k][0]}</small><em>${MODEL_INFO[k][1]}</em></button>`;
+  };
+  const html = `<h3><span>[00]</span> models <em>one runs at a time · click to switch</em>` +
+    `<button class="unload ghost" data-aidone ${ai.model ? "" : "disabled"} title="unload it and free the memory">unload</button></h3>` +
+    `<div class="mgrid">${["fast", "code", "muse", "chat"].map(card).join("")}</div>`;
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
 
 function nodes(s) {
   const c = s.cpu.total;
@@ -97,11 +118,9 @@ function nodes(s) {
   if (!ai.installed) node("ai", "", "not set up", `<div class="big">—</div>` + kv([["run", "monarch ai setup"]]));
   else {
     const st = !ai.running ? "off" : ai.switching ? ai.switching + "…" : ai.loading ? "loading…" : !ai.model ? "empty" : ai.busy ? "writing" : "ready";
-    const btn = (k) => `<button data-model="${k}" class="${ai.model === k ? "on" : ""}" title="load the ${MODEL_NAME[k]}">${k}</button>`;
     node("ai", ai.switching || ai.loading ? "warn" : ai.model ? "on" : "", st,
       `<div class="big">${ai.model ? (tps ? tps.toFixed(1) : "—") : "off"}<small>${ai.model ? "tok/s" : ""}</small></div>${spark(push("ai", ai.busy ? Math.max(tps, .3) : 0), 10)}` +
-      kv([["model", ai.model ? ({ chat: "Qwen chat", fast: "Qwen fast code", code: "Muse code" }[ai.model] || ai.model) : "none"], ["favors", ai.favor], ["decoded", ai.busy ? ai.decoded : "—"]]),
-      btn("chat") + btn("fast") + btn("code") + `<button data-aidone ${ai.model ? "" : "disabled"} title="unload it and free the memory">done</button>` +
+      kv([["model", ai.model ? ({ chat: "Qwen chat", fast: "Qwen fast code", code: "Qwen 27B code", muse: "Muse" }[ai.model] || ai.model) : "none"], ["favors", ai.favor], ["decoded", ai.busy ? ai.decoded : "—"]]),
       `<button data-favor="${ai.favor === "whisper" ? "model" : "whisper"}" title="who gets the CPU and memory first">favor ${ai.favor === "whisper" ? "model" : "whisper"}</button>`,
       ai.busy ? 1 : ai.model ? .35 : 0);
   }
@@ -655,7 +674,10 @@ async function refreshEvents() {
   if (!ev.length) return;
   since = ev[ev.length - 1].t;
   const box = $("#events");
-  box.insertAdjacentHTML("afterbegin", ev.reverse().map((e) => `<div class="ev ${e.level}"><span class="t">${hhmm(e.t)}</span><span class="s">${esc(e.source)}</span><span class="x">${esc(e.text)}</span></div>`).join(""));
+  // [UFW BLOCK] lines are the firewall doing its job (mostly the router's own
+  // broadcasts); they drowned out everything else
+  const shown = ev.filter((e) => !String(e.text).startsWith("[UFW BLOCK]"));
+  box.insertAdjacentHTML("afterbegin", shown.reverse().map((e) => `<div class="ev ${e.level}" title="${esc(e.text)}"><span class="t">${hhmm(e.t)}</span><span class="s">${esc(e.source)}</span><span class="x">${esc(e.text)}</span></div>`).join(""));
   while (box.children.length > 250) box.lastChild.remove();
 }
 async function download(name) {
@@ -725,7 +747,9 @@ drop.ondragleave = () => drop.classList.remove("over");
 drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files); };
 $("#fileInput").onchange = (e) => upload(e.target.files);
 function openSettings(msg) {
-  $("#apiBase").value = cfg.base; $("#apiToken").value = cfg.token;
+  // the refresh loop calls this every 2 s while there is no token: fill the
+  // boxes only when the dialog first opens, never over what is being typed
+  if (!$("#settings").open) { $("#apiBase").value = cfg.base; $("#apiToken").value = cfg.token; }
   if (msg) $("#settings p").firstChild.textContent = msg + " ";
   if (!$("#settings").open) $("#settings").showModal();
 }
@@ -767,7 +791,7 @@ async function tick(all) {
     const p = $("#profile"); p.textContent = s.profile + " mode"; p.className = "pill " + s.profile;
     $("#live").className = "live"; $("#live").textContent = "● live";
     const ai = s.ai; $("#chatModel").textContent = ai.model === "chat" ? (ai.names?.chat || "chat model") : ai.model ? "the coding model is loaded" : "no model loaded";
-    nodes(s); wires(); eye(s); readout(s); warnings(s);
+    nodes(s); models(s.ai); wires(); eye(s); readout(s); warnings(s);
     if (all || n % 3 === 0) { refreshJobs(); refreshFiles(); }
     refreshEvents();
   } catch (e) {

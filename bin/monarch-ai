@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#DESC: Local AI: chat, fast and coding models, one in memory at a time
+#DESC: Local AI: chat, fast, smart and Muse models, one in memory at a time
 #
 #   monarch ai                  status: which model is loaded, busy?, speed, memory
-#   monarch ai use chat|fast|code
+#   monarch ai use chat|fast|code|muse
 #                               switch the loaded model. If another one is
 #                               loaded, it asks first (and says if it is busy),
 #                               unloads it, checks it is gone, then loads this one
@@ -17,21 +17,24 @@
 #                               when plugged in (default); or keep going
 #   monarch ai install [--yes]  everything on a new machine: build the latest
 #                               llama.cpp, download the three models and Whisper
-#                               (~48 GB, asks first), then setup
+#                               (~42 GB, asks first), then setup
 #   monarch ai setup            (re)write the config from ~/models
-#   monarch ai bench [chat|fast|code]  tokens per second, CPU vs Intel graphics
+#   monarch ai bench [chat|fast|code|muse]  tokens per second, CPU vs Intel graphics
 #   monarch ai key              the API key (for your other devices)
 #   monarch ai logs             follow the server log
 #
-# The three models (~/.config/monarch/ai-models.ini):
+# The models (~/.config/monarch/ai-models.ini):
 #   chat  a small Qwen: chatting and running the dashboard. Fast. Not for code.
-#   fast  Qwen3.6 35B-A3B: coding with tools, much faster than Muse (only ~3B
-#         of its parameters work per word). The usual pick for OpenCode here.
-#   code  Muse Glimmer 30B: coding and everything else. Smart, slow on this CPU.
+#   fast  Qwen3.6 35B-A3B: coding with tools, quick (only ~3B of its
+#         parameters work per word). The usual pick for OpenCode here.
+#   code  Qwen3.8 27B: the smartest coder; slow on a laptop CPU. For hard
+#         problems you can leave running.
+#   muse  Muse Glimmer 30B, if it is in ~/models: writing and everything else.
+#         The slowest.
 # Only one is ever in memory: llama.cpp's router runs with --models-max 1 and
 # never loads a model by itself, so nothing switches without you.
 # API (OpenAI-compatible): http://127.0.0.1:8080/v1, or your Link address from
-# your devices, with the key; pick the model with "model": "chat", "fast" or "code".
+# your devices, with the key; pick the model with "model": "chat", "fast", "code" or "muse".
 set -uo pipefail
 _src=${BASH_SOURCE[0]}
 while [[ -L "$_src" ]]; do
@@ -63,7 +66,7 @@ loaded() { models | awk '$2=="loaded"||$2=="loading"{print $1; exit}'; }
 busy() {   # is the model answering something right now?
   api GET "/slots?model=$1" 2>/dev/null | python3 -c 'import json,sys; print(any(s.get("is_processing") for s in json.load(sys.stdin)))' 2>/dev/null | grep -q True
 }
-label() { case $1 in chat) echo "chat model ($(get CHAT_NAME))" ;; fast) echo "fast coding model ($(get FAST_NAME))" ;; code) echo "coding model ($(get CODE_NAME))" ;; *) echo "$1" ;; esac; }
+label() { case $1 in chat) echo "chat model ($(get CHAT_NAME))" ;; fast) echo "fast coding model ($(get FAST_NAME))" ;; code) echo "smart coding model ($(get CODE_NAME))" ;; muse) echo "Muse ($(get MUSE_NAME))" ;; *) echo "$1" ;; esac; }
 
 find_server() {
   local c
@@ -78,7 +81,7 @@ status() {
   [[ -f $envf ]] || { echo "Local AI is not set up: monarch ai setup"; return 0; }
   if ! running; then echo "Local AI: off (monarch ai start)"; return 0; fi
   local cur; cur=$(loaded)
-  if [[ -z $cur ]]; then echo "Local AI: on, no model loaded (monarch ai use chat|fast|code)"
+  if [[ -z $cur ]]; then echo "Local AI: on, no model loaded (monarch ai use chat|fast|code|muse)"
   else
     local how; how=$(models | awk -v m="$cur" '$1==m{print $2}')
     if [[ $how == loading ]]; then printf 'Loading:  %s (takes about a minute)\n' "$(label "$cur")"
@@ -89,7 +92,7 @@ status() {
   local rss; rss=$(ps -C llama-server -o rss= 2>/dev/null | awk '{s+=$1} END{printf "%.1f", s/1048576}')
   printf 'Memory:   %s GiB\n' "$rss"
   printf 'Favors:   %s\n' "$(cat "$favorf" 2>/dev/null || echo model)"
-  printf 'Here:     http://127.0.0.1:%s/v1   (model "chat", "fast" or "code")\n' "$(port)"
+  printf 'Here:     http://127.0.0.1:%s/v1   (model "chat", "fast", "code" or "muse")\n' "$(port)"
   local ip; ip=$(tailscale ip -4 2>/dev/null | head -1)
   [[ -n $ip ]] && printf 'Link:     http://%s:%s/v1   (key: monarch ai key)\n' "$ip" "$(port)"
   return 0
@@ -106,7 +109,8 @@ wait_state() {   # model state [seconds]
 
 use() {
   local want=${1:-} yes=${2:-}
-  [[ $want == chat || $want == fast || $want == code ]] || die "which one? monarch ai use chat | fast | code"
+  [[ $want == chat || $want == fast || $want == code || $want == muse ]] || die "which one? monarch ai use chat | fast | code | muse"
+  grep -qx "\[$want\]" "$ini" 2>/dev/null || die "the $want model is not installed (monarch ai setup lists what is)"
   running || { systemctl start "$unit" || die "could not start the AI service"; sleep 3; }
   local cur; cur=$(loaded)
   if [[ $cur == "$want" ]]; then ok "$(label "$want") is already loaded"; return 0; fi
@@ -137,18 +141,19 @@ done_() {
 
 setup() {
   local server; server=$(find_server); [[ -n $server ]] || die "no llama-server found (build llama.cpp first)"
-  local code chat fast threads
-  code=$(ls -1 "$HOME"/models/*Muse*Q6_K*.gguf "$HOME"/models/*Muse*.gguf 2>/dev/null | head -n1)
+  local code chat fast muse threads
+  code=$(ls -1 "$HOME"/models/Qwen*-27B*.gguf 2>/dev/null | head -n1)
+  muse=$(ls -1 "$HOME"/models/*Muse*Q6_K*.gguf "$HOME"/models/*Muse*.gguf 2>/dev/null | head -n1)
   chat=$(ls -1 "$HOME"/models/Qwen*-4B*.gguf 2>/dev/null | head -n1)
   fast=$(ls -1 "$HOME"/models/Qwen*-A3B*.gguf 2>/dev/null | head -n1)
-  [[ -n $code || -n $chat || -n $fast ]] || die "no models in ~/models"
+  [[ -n $code || -n $chat || -n $fast || -n $muse ]] || die "no models in ~/models"
   threads=$(lscpu -p=core | grep -v '^#' | sort -u | wc -l)
   mkdir -p "$cfg" "${XDG_STATE_HOME:-$HOME/.local/state}/monarch/ai-slots"
   [[ -s $keyf ]] || { ( umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=' > "$keyf" ); }
   local cctx=${MONARCH_AI_CODE_CTX:-65536} hctx=${MONARCH_AI_CHAT_CTX:-32768}
   local cngl=${MONARCH_AI_CODE_NGL:-0} hngl=${MONARCH_AI_CHAT_NGL:-0}
-  local fctx=${MONARCH_AI_FAST_CTX:-65536}
-  local deflt=code; [[ -n $fast ]] && deflt=fast   # the fast coder when it is there
+  local fctx=${MONARCH_AI_FAST_CTX:-65536} mctx=${MONARCH_AI_MUSE_CTX:-65536}
+  local deflt=""; for m in fast code muse chat; do v=${!m}; [[ -n $v ]] && { deflt=$m; break; }; done   # the fast coder when it is there
   cat > "$envf" <<EOF
 # MonARCH local AI (monarch ai setup). Read by monarch-ai@$USER.service.
 LLAMA_SERVER="$server"
@@ -162,6 +167,7 @@ DEFAULT="${MONARCH_AI_DEFAULT:-$deflt}"
 CODE_NAME="$(basename "${code:-none}" .gguf)"
 CHAT_NAME="$(basename "${chat:-none}" .gguf)"
 FAST_NAME="$(basename "${fast:-none}" .gguf)"
+MUSE_NAME="$(basename "${muse:-none}" .gguf)"
 EOF
   {
     echo "; MonARCH local AI models (monarch ai setup). One loaded at a time."
@@ -176,36 +182,44 @@ EOF
     echo "; pure CPU: on this machine it beats the Intel graphics (monarch ai bench), and"
     echo "; handing long prompts to the graphics chip fails on big models"
     echo "no-op-offload = true"
+    echo "; device = none below: without it the CPU-only model is still copied into the"
+    echo "; graphics driver's memory, which cannot be freed, and the memory guard kills it"
     echo "no-webui = true"
     echo "; on battery the dashboard engine saves the answer in progress here"
     echo "slot-save-path = ${XDG_STATE_HOME:-$HOME/.local/state}/monarch/ai-slots"
     if [[ -n $code ]]; then
-      echo; echo "; coding and everything else"
-      echo "[code]"; echo "model = $code"; echo "c = $cctx"; echo "n-gpu-layers = $cngl"
+      echo; echo "; the smartest coder: dense, slow on a laptop CPU"
+      echo "[code]"; echo "model = $code"; echo "c = $cctx"; echo "n-gpu-layers = $cngl"; (( cngl )) || echo "device = none"
+    fi
+    if [[ -n $muse ]]; then
+      echo; echo "; Muse: writing and everything else"
+      echo "[muse]"; echo "model = $muse"; echo "c = $mctx"; echo "n-gpu-layers = 0"; echo "device = none"
     fi
     if [[ -n $fast ]]; then
       echo; echo "; coding, fast: a mixture of experts, ~3B parameters work per word"
-      echo "[fast]"; echo "model = $fast"; echo "c = $fctx"; echo "n-gpu-layers = 0"
+      echo "[fast]"; echo "model = $fast"; echo "c = $fctx"; echo "n-gpu-layers = 0"; echo "device = none"
     fi
     if [[ -n $chat ]]; then
       echo; echo "; chat and the dashboard (not for code)"
-      echo "[chat]"; echo "model = $chat"; echo "c = $hctx"; echo "n-gpu-layers = $hngl"
+      echo "[chat]"; echo "model = $chat"; echo "c = $hctx"; echo "n-gpu-layers = $hngl"; (( hngl )) || echo "device = none"
       echo "; answer straight away (no hidden thinking): chat should feel quick"
       echo "reasoning = off"
     fi
   } > "$ini"
-  opencode_config "$cctx" "$hctx" "$fctx"
-  ok "local AI set up: code = $(basename "${code:-none}"), fast = $(basename "${fast:-none}"), chat = $(basename "${chat:-none}")"
+  opencode_config "$cctx" "$hctx" "$fctx" "$mctx"
+  ok "local AI set up: fast = $(basename "${fast:-none}"), code = $(basename "${code:-none}"), muse = $(basename "${muse:-none}"), chat = $(basename "${chat:-none}")"
 }
 
 opencode_config() {
   local f="$HOME/.config/opencode/opencode.json"
   mkdir -p "${f%/*}"
   [[ -f $f ]] && cp -p "$f" "$f.bak-$(date +%Y%m%d%H%M%S)"
-  python3 - "$f" "$1" "$2" "$keyf" "$(get CODE_NAME)" "$(get CHAT_NAME)" "$3" "$(get FAST_NAME)" <<'PY'
+  python3 - "$f" "$1" "$2" "$keyf" "$(get CODE_NAME)" "$(get CHAT_NAME)" "$3" "$(get FAST_NAME)" "$4" "$(get MUSE_NAME)" <<'PY'
 import json, sys, os, re
 f, cctx, hctx, keyf, cname, hname = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6]
 fctx, fname = int(sys.argv[7]), sys.argv[8]
+mctx, mname = int(sys.argv[9]), sys.argv[10]
+have = lambda n: bool(n) and n != "none"
 d = {}
 if os.path.exists(f):
     txt = re.sub(r'^\s*//.*$', '', open(f).read(), flags=re.M)
@@ -225,21 +239,23 @@ d.setdefault("providers", {})["monarch"] = {
     "settings": {"baseURL": "http://127.0.0.1:8080/v1",
                  "apiKey": "{file:" + keyf.replace(os.path.expanduser("~"), "~") + "}",
                  "headerTimeout": False, "chunkTimeout": False},
-    "models": {"code": model("code", "Muse (code, slow) - " + cname, cctx),
-               "chat": model("chat", "Qwen (chat) - " + hname, hctx)},
+    "models": {},
 }
-if fname and fname != "none":
-    d["providers"]["monarch"]["models"]["fast"] = model("fast", "Qwen MoE (code, fast) - " + fname, fctx)
+M = d["providers"]["monarch"]["models"]
+if have(fname): M["fast"] = model("fast", "Qwen MoE (code, fast) - " + fname, fctx)
+if have(cname): M["code"] = model("code", "Qwen 27B (code, smart, slow) - " + cname, cctx)
+if have(mname): M["muse"] = model("muse", "Muse (slowest) - " + mname, mctx)
+if have(hname): M["chat"] = model("chat", "Qwen (chat) - " + hname, hctx)
 # keep a default the user picked; otherwise the fast coder when it is there
 if not str(d.get("model", "")).startswith("monarch/") or d.get("model") == "monarch/code":
-    d["model"] = "monarch/fast" if fname and fname != "none" else "monarch/code"
+    d["model"] = "monarch/fast" if have(fname) else "monarch/code"
 open(f, "w").write(json.dumps(d, indent=2) + "\n")
 PY
 }
 
 # name|Hugging Face repo|file
 MODELS=(
-  "code|AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF|Muse-Glimmer-1.5-30B-Uncensored-Q6_K.gguf"
+  "code|unsloth/Qwen3.8-27B-GGUF|Qwen3.8-27B-UD-Q4_K_M.gguf"
   "chat|unsloth/Qwen3.5-4B-GGUF|Qwen3.5-4B-Q4_K_M.gguf"
   "fast|unsloth/Qwen3.6-35B-A3B-GGUF|Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
   "whisper|ggerganov/whisper.cpp|ggml-small.en.bin"
@@ -262,8 +278,8 @@ for s in json.load(sys.stdin)['siblings']:
 install_all() {
   local yes=${1:-}
   echo "This builds the latest llama.cpp in ~/src/llama.cpp and downloads:"
-  echo "  coding model  Muse Glimmer 30B Q6_K    22.9 GB"
   echo "  fast coder    Qwen3.6 35B-A3B Q4_K_M   22.1 GB"
+  echo "  smart coder   Qwen3.8 27B Q4_K_M       16.6 GB"
   echo "  chat model    Qwen3.5 4B Q4_K_M         2.7 GB"
   echo "  Whisper       small.en (transcription)  0.5 GB"
   echo "into ~/models ($(df -h --output=avail "$HOME" | tail -1 | tr -d ' ') free). Nothing already there is deleted."
