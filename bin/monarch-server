@@ -32,7 +32,7 @@
 # here, or boot with monarch.profile=server on the kernel command line.
 #
 # Called by the session (not for typing): session, screen on|off,
-# remote begin|end, lid-watch.
+# remote begin|end|reclaim, lid-watch.
 set -uo pipefail
 
 _src=${BASH_SOURCE[0]}
@@ -169,20 +169,57 @@ session() {
 has_external() { hyprctl monitors -j 2>/dev/null | python3 -c "import json,sys; print(any(m['name']!='$internal' and m['name']!='$headless' for m in json.load(sys.stdin)))" 2>/dev/null | grep -q True; }
 
 # Lid closed in server mode: the screen goes off (it keeps running).
+# Lid opened during a remote session: someone is at the laptop, so it gets its
+# screen and keyboard back. Also ends a remote session whose stream died.
 lid_watch() {
-  local f last=open st
-  f=$(ls /proc/acpi/button/lid/*/state 2>/dev/null | head -1); [[ -n $f ]] || exit 0
+  local f last=open st n=0
+  f=$(ls /proc/acpi/button/lid/*/state 2>/dev/null | head -1)
   while sleep 2; do
+    if (( ++n % 15 == 0 )) && [[ -f $remote_flag ]] && remote_dead; then
+      remote_reclaim "the stream timed out"
+    fi
+    [[ -n $f ]] || continue
     st=$(awk '{print $2}' "$f")
     [[ $st == "$last" ]] && continue
     last=$st
     if [[ $st == closed ]]; then
       has_external || dpms off
       loginctl lock-session
+    elif [[ -f $remote_flag ]]; then
+      remote_reclaim "lid opened"
     else
-      [[ -f $remote_flag ]] || dpms on
+      dpms on
     fi
   done
+}
+
+# Sunshine never runs "remote end" when a stream drops (a "Ping Timeout"): the
+# laptop would keep its own screen and keyboard off. True when the last word
+# from Sunshine since the session began is a timeout, over 90 s ago.
+remote_dead() {
+  local since last t
+  since=$(stat -c %Y "$remote_flag" 2>/dev/null) || return 1
+  last=$(journalctl -t sunshine --since "@$since" -o short-unix --no-pager \
+           -g "CLIENT CONNECTED|CLIENT DISCONNECTED|Ping Timeout" 2>/dev/null | tail -1)
+  [[ $last == *"Ping Timeout"* ]] || return 1
+  t=${last%%.*}
+  (( $(date +%s) - t > 90 ))
+}
+
+# Give the laptop back: Sunshine closes the stream (and runs "remote end"),
+# else it is ended here. The laptop shows its lock screen.
+remote_reclaim() {
+  if [[ ! -f $remote_flag ]]; then dpms on; return 0; fi
+  logger -t monarch-server "remote session ended here: ${1:-asked}"
+  local c="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/sunshine.creds" u p
+  if [[ -r $c ]]; then
+    read -r u p < <(tr '\n' ' ' < "$c")
+    printf 'user = "%s:%s"\n' "$u" "$p" | curl -sk -m 5 -K - -X POST https://localhost:47990/api/apps/close >/dev/null 2>&1
+    for _ in 1 2 3 4 5 6 7 8; do [[ -f $remote_flag ]] || break; sleep 1; done
+  fi
+  [[ -f $remote_flag ]] && remote end
+  local f; f=$(ls /proc/acpi/button/lid/*/state 2>/dev/null | head -1)
+  [[ -n $f && $(awk '{print $2}' "$f") == closed ]] || dpms on
 }
 
 screen() {
@@ -222,6 +259,7 @@ remote() {
       pkill -f "monarch-dropzone" 2>/dev/null
       setsid -f "$MONARCH_HOME/bin/monarch-dropzone" --output "$headless" >/dev/null 2>&1 </dev/null
       logger -t monarch-server "remote session started" ;;
+    reclaim) remote_reclaim "${2:-asked}" ;;
     end)
       pkill -f "monarch-dropzone" 2>/dev/null
       internal_inputs true
@@ -357,7 +395,7 @@ case "${1:-status}" in
   session)        session ;;
   lid-watch)      lid_watch ;;
   screen)         screen "${2:-}" ;;
-  remote)         remote "${2:-}" ;;
+  remote)         remote "${2:-}" "${3:-}" ;;
   -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;
   *)              die "unknown: monarch server ${1}. Try: monarch server --help" ;;
 esac

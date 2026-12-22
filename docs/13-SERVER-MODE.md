@@ -196,6 +196,11 @@ Onna by default), switchable in the top bar.
   for maintenance** does the same and then powers it off (turn it back on with
   its power button: the dashboard can't). It starts again in maintenance, with
   no model and no jobs, until you press **end maintenance**.
+- **Getting the laptop back from a remote session:** while you stream, the
+  laptop's own screen and keyboard are off. If the stream drops (the PC sleeps,
+  the network goes), they come back by themselves after 90 seconds; opening the
+  lid brings them back at once, and so does `monarch-server remote reclaim`
+  (bind it to a key, e.g. the power button). You land on the lock screen.
 - **Stay awake:** `touch ~/.config/monarch/stay-awake` and nothing idles any
   more, in either mode (no screensaver, idle lock, screen off or sleep), like
   the shell's idle inhibitor left on; delete the file to undo (takes effect at
