@@ -1,0 +1,13 @@
+# The dashboard's update button: a full system update for user %i (snapshot
+# first). The dashboard engine restarts the machine when it is done.
+[Unit]
+Description=MonARCH: system update for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/monarch/monarch-system-update %i
+TimeoutStartSec=3h
+Nice=5
+IOSchedulingClass=idle

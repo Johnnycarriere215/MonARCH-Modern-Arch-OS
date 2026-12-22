@@ -1,6 +1,7 @@
 // MonARCH: people in the wheel group may switch server mode on and off for
 // the session (start/stop monarch-server.target and the local AI service)
-// without a password prompt, pick the mode for the next start, and restart
+// without a password prompt, run the dashboard's system update (their own
+// instance only), pick the mode for the next start, and restart
 // the machine (the dashboard's restart button, also from your Link devices),
 // or shut it down (the dashboard's "shut down for maintenance").
 // Nothing else: sleeping and other units still ask.
@@ -9,7 +10,8 @@ polkit.addRule(function(action, subject) {
         var unit = action.lookup("unit");
         if (unit == "monarch-server.target" || unit == "monarch-lid-inhibit.service" ||
             unit == "monarch-server-power.service" || /^monarch-ai@.*\.service$/.test(unit) ||
-            unit == "monarch-profile-set@server.service" || unit == "monarch-profile-set@laptop.service") {
+            unit == "monarch-profile-set@server.service" || unit == "monarch-profile-set@laptop.service" ||
+            unit == "monarch-system-update@" + subject.user + ".service") {
             return polkit.Result.YES;
         }
     }

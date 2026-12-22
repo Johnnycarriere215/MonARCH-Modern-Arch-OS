@@ -24,7 +24,8 @@ it once per browser.
                                 status says "restarting" for a few seconds first
   GET  /files/<name>            download an output
 """
-import json, os, re, shutil, signal, subprocess, sys, threading, time, uuid, secrets, urllib.request
+import json
+import hmac, os, re, shutil, signal, subprocess, sys, threading, time, uuid, secrets, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
@@ -386,6 +387,7 @@ def status():
         "next_profile": read("/var/lib/monarch/profile", profile).strip() or profile,
         "restarting": RESTART or None,
         "maintenance": maint_state(),
+        "updating": UPD["watching"] or None,
         "uptime": float(read("/proc/uptime", "0 0").split()[0]),
         "load": [float(x) for x in read("/proc/loadavg", "0 0 0").split()[:3]],
         "cpu": {"total": per[0] if per else 0, "cores": per[1:], "temp": temps()},
@@ -812,6 +814,11 @@ def restart(mode, confirm):
         if r.returncode:
             raise ValueError("could not set the mode for the next start (monarch server install): " + (r.stderr or "").strip()[:200])
     RESTART.update({"at": time.time(), "mode": mode, "grace": 6})
+    try:
+        cur, _ = ai_loaded()
+        RESTORE.write_text(json.dumps({"model": cur, "at": time.time()}))
+    except Exception:
+        pass
     event("service", f"restart pressed: restarting into {mode} mode", "warning")
 
     def go():
@@ -1419,6 +1426,136 @@ def maint_state():
         return {"at": MAINTF.stat().st_mtime}
 
 
+# ── system update from the dashboard: password, root service, restart ────
+UPD_PW = CFG / "update-password"
+UPD_ST = Path("/run/monarch/update.json")
+UPD_LOG = Path("/run/monarch/update.log")
+UPD_UNIT = f"monarch-system-update@{USER}.service"
+UPD = {"tries": [], "watching": False, "pending": None, "pending_at": 0}
+RESTORE = STATE.parent / "restore-after-restart"
+
+
+def upd_pw_check(pw):
+    try:
+        kind, n, salt, h = UPD_PW.read_text().strip().split("$")
+        got = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), int(n)).hex()
+        return kind == "pbkdf2_sha256" and hmac.compare_digest(got, h)
+    except Exception:
+        return False
+
+
+def upd_pending():
+    if time.time() - UPD["pending_at"] > 900 or UPD["pending"] is None:
+        def look():
+            try:
+                r = subprocess.run(["checkupdates"], capture_output=True, text=True, timeout=120)
+                pk = [l.split()[0] for l in r.stdout.splitlines() if l.strip()]
+                a = subprocess.run(["paru", "-Qua"], capture_output=True, text=True, timeout=120)
+                au = [l.split()[0] for l in a.stdout.splitlines() if l.strip()]
+                UPD["pending"] = {"system": len(pk), "aur": len(au), "names": (pk + au)[:60],
+                                  "kernel": any(p in ("linux", "linux-cachyos") or p.startswith("linux-cachyos") for p in pk)}
+            except Exception:
+                UPD["pending"] = {"error": "could not check"}
+        UPD["pending_at"] = time.time()
+        threading.Thread(target=look, daemon=True).start()
+    return UPD["pending"]
+
+
+def update_state():
+    st = {}
+    try:
+        st = json.loads(UPD_ST.read_text())
+    except Exception:
+        pass
+    log = ""
+    try:
+        log = "\n".join(UPD_LOG.read_text(errors="replace").splitlines()[-40:])
+    except Exception:
+        pass
+    return {"password_set": UPD_PW.exists(), "running": unit_active(UPD_UNIT), "status": st or None,
+            "log": log, "pending": upd_pending()}
+
+
+def update_start(password):
+    now = time.time()
+    UPD["tries"] = [t for t in UPD["tries"] if now - t < 60]
+    if len(UPD["tries"]) >= 5:
+        raise ValueError("too many tries: wait a minute")
+    if not UPD_PW.exists():
+        raise ValueError("no update password yet: set one on the machine with  monarch server update-password")
+    UPD["tries"].append(now)
+    if not upd_pw_check(password or ""):
+        event("service", "update: wrong password", "warning")
+        raise ValueError("wrong update password")
+    if RESTART or unit_active(UPD_UNIT):
+        return {"ok": True, "already": True}
+    if MAINTF.exists():
+        raise ValueError("end maintenance first (the update restarts the machine)")
+    r = subprocess.run(["systemctl", "start", "--no-block", UPD_UNIT], capture_output=True, text=True, timeout=30)
+    if r.returncode:
+        raise ValueError("could not start the update (monarch server install): " + (r.stderr or "").strip()[:200])
+    event("service", "SYSTEM UPDATE started from the dashboard: snapshot, packages, MonARCH, AUR; then it restarts", "warning")
+    threading.Thread(target=update_watch, daemon=True).start()
+    return {"ok": True}
+
+
+def update_watch():
+    if UPD["watching"]:
+        return
+    UPD["watching"] = True
+    seen, last = False, ""
+    try:
+        for _ in range(3 * 3600 // 5):
+            time.sleep(5)
+            active = unit_active(UPD_UNIT)   # first: the status is final once it has ended
+            try:
+                st = json.loads(UPD_ST.read_text())
+            except Exception:
+                st = {}
+            seen = seen or active or st.get("state") == "running"
+            if st.get("step") and st.get("step") != last and st.get("state") == "running":
+                last = st["step"]; event("service", f"update: {last}")
+            if seen and not active:
+                if st.get("state") == "done":
+                    event("service", "update finished: restarting, it comes back as it was", "warning")
+                    restart(read("/run/monarch/profile", "laptop").strip() or "laptop", True)
+                else:
+                    event("service", "update stopped: " + (st.get("step") or "see the log") + " (no restart; the machine is as it was)", "error")
+                return
+    finally:
+        UPD["watching"] = False
+
+
+def restore_after_restart():
+    """After a restart: load the model that was loaded before it."""
+    try:
+        want = json.loads(RESTORE.read_text()).get("model")
+    except Exception:
+        return
+    RESTORE.unlink(missing_ok=True)
+    if not want or MAINTF.exists():
+        return
+    server = read("/run/monarch/profile", "laptop").strip() == "server"
+    for i in range(120):   # the AI server may still be starting (up to 10 min)
+        time.sleep(5)
+        try:
+            cur, st = ai_loaded()
+        except Exception:
+            cur, st = None, None
+        if AI_SWITCH or (cur and st != "loaded"):
+            continue
+        if server and not cur and i < 36:   # server mode loads its default model first
+            continue
+        if cur == want:
+            event("ai", f"back as before the restart: the {want} model is loaded"); return
+        if unit_active(f"monarch-ai@{USER}.service") or ai_env():
+            try:
+                ai_use(want, confirm=True); event("ai", f"loading the {want} model, as before the restart")
+            except Exception as e:
+                event("ai", f"could not load {want} again: {e}", "error")
+            return
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "monarch-agentd"
 
@@ -1493,6 +1630,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send(404, {"error": str(e)})
             if path == "/api/remote":
                 return self.send(200, remote_state())
+            if path == "/api/update":
+                return self.send(200, update_state())
             if path == "/api/rules":
                 return self.send(200, rules_list())
             m = re.match(r"^/api/rules/([a-z0-9-]+)$", path)
@@ -1585,6 +1724,8 @@ class H(BaseHTTPRequestHandler):
                 if m.group(2):
                     return self.send(200, rule_reset(m.group(1)))
                 return self.send(200, rule_save(m.group(1), self.body().get("text")))
+            if path == "/api/update":
+                return self.send(200, update_start(self.body().get("password")))
             if path == "/api/maintenance":
                 b = self.body(); a = b.get("action")
                 if a == "on":
@@ -1621,6 +1762,9 @@ def main():
     threading.Thread(target=power_guard, daemon=True).start()
     threading.Thread(target=remote_watch, daemon=True).start()
     threading.Thread(target=audio_guard, daemon=True).start()
+    threading.Thread(target=restore_after_restart, daemon=True).start()
+    if unit_active(UPD_UNIT):
+        threading.Thread(target=update_watch, daemon=True).start()
     try:
         rules_seed(); rules_opencode()
     except Exception as e:

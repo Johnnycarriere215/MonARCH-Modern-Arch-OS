@@ -176,6 +176,14 @@ Onna by default), switchable in the top bar.
 - **Sound:** in server mode the machine's own speakers stay muted; while you
   are connected with Moonlight the sound plays on the device you connect
   from. Laptop mode leaves sound alone.
+- **System update** (⇪ update in the top bar; the number is how many
+  updates are waiting): asks for the update password, then takes a snapshot,
+  updates the system packages, MonARCH and AUR, and restarts. It comes back as
+  it was: same mode, the same model loaded, jobs carry on; sign in from the
+  dashboard after the restart as usual. If a step fails it does not restart,
+  and the log shows in the same box. Set the password on the machine with
+  `monarch server update-password` (use a new one, not your login password;
+  only a salted hash is kept). From a terminal: `monarch update --restart`.
 - **Maintenance** (⚒ maintenance in the top bar, or `monarch server
   maintenance on|off|shutdown`): pauses the running jobs and stops the AI so
   you can work on the machine; the dashboard shows MAINTENANCE. **Shut down

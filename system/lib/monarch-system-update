@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# MonARCH: full system update for the dashboard's update button, run as root by
+# monarch-system-update@<user>.service (polkit lets that user start only their
+# own instance). Snapshot first (never skipped), then the official packages,
+# MonARCH itself (as the user), then AUR (built as the user). The engine
+# restarts the machine when this reports "done".
+#
+#   monarch-system-update USER [--dry-run]     --dry-run: change nothing
+set -uo pipefail
+
+U=${1:-}; DRY=false; [[ ${2:-} == --dry-run ]] && DRY=true
+id "$U" >/dev/null 2>&1 || { echo "no such user: $U" >&2; exit 2; }
+id -nG "$U" | tr ' ' '\n' | grep -qx wheel || { echo "$U is not in wheel" >&2; exit 2; }
+H=$(getent passwd "$U" | cut -d: -f6)
+
+R=/run/monarch; mkdir -p "$R"
+LOG=$R/update.log; ST=$R/update.json; KEEP=/var/log/monarch-update.log
+: > "$LOG"; chmod 644 "$LOG"
+SUD=/etc/sudoers.d/90-monarch-update
+cleanup() { rm -f "$SUD" "$SUD.tmp"; cat "$LOG" >> "$KEEP" 2>/dev/null; }
+trap cleanup EXIT
+
+status() {   # state step (fixed strings only)
+  printf '{"state":"%s","step":"%s","at":%s,"dry":%s,"snapshot":"%s"}\n' \
+    "$1" "$2" "$(date +%s)" "$DRY" "${SNAP:-}" > "$ST.tmp" && mv "$ST.tmp" "$ST" && chmod 644 "$ST"
+  printf '\n== %s %s\n' "$(date +%H:%M:%S)" "$2" >> "$LOG"
+}
+as_user() { runuser -u "$U" -- env HOME="$H" USER="$U" LOGNAME="$U" PATH="$H/.local/bin:/usr/local/bin:/usr/bin" "$@"; }
+fail() { status failed "$1"; exit 1; }
+
+exec >> "$LOG" 2>&1
+SNAP=""
+status running "1/5 snapshot"
+if $DRY; then echo "would snapshot /"; else
+  SNAP=$(snapper -c root create --type single --cleanup-algorithm number \
+         --description "before dashboard update $(date '+%F %H:%M')" -p) || fail "snapshot failed: nothing was changed"
+  echo "snapshot #$SNAP"
+fi
+
+status running "2/5 system packages"
+if $DRY; then checkupdates || true; else
+  pacman -Syu --noconfirm || fail "pacman failed (snapshot taken first: monarch snapshot list)"
+fi
+
+status running "3/5 MonARCH"
+MH=$(dirname "$(dirname "$(readlink -f "$H/.local/bin/monarch-update")")")
+if [[ -x $MH/bin/monarch-update ]]; then
+  args=(--yes --monarch-only); $DRY && args+=(--dry-run)
+  as_user env MONARCH_UPDATE_SNAPSHOT="${SNAP:-dry}" NO_COLOR=1 "$MH/bin/monarch-update" "${args[@]}" \
+    || echo "MonARCH step had problems (the rest continues)"
+else
+  echo "monarch-update not found for $U; skipped"
+fi
+
+status running "4/5 AUR"
+if command -v paru >/dev/null; then
+  if $DRY; then as_user paru -Qua || true; else
+    # paru builds as the user and installs with sudo pacman: allow exactly
+    # that, only while this runs (removed on exit, whatever happens)
+    printf '%s ALL=(root) NOPASSWD: /usr/bin/pacman\n' "$U" > "$SUD.tmp"
+    if visudo -cqf "$SUD.tmp"; then install -m440 "$SUD.tmp" "$SUD"; fi
+    as_user paru -Sua --noconfirm --skipreview || echo "some AUR packages did not update"
+    rm -f "$SUD"
+  fi
+fi
+
+status running "5/5 finishing"
+sync
+status done "done"

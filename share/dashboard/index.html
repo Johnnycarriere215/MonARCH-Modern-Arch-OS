@@ -26,6 +26,7 @@
   <label class="theme dim" title="the eye in the middle">eye <select id="eyeStyle"><option value="rumb">rumb</option><option value="flame">great eye</option><option value="aperture">aperture</option><option value="radar">radar</option><option value="void">void</option><option value="ascii">ascii</option><option value="circuit">circuit</option></select></label>
   <span id="clock" class="dim"></span>
   <span id="live" class="live">● live</span>
+  <button id="updBtn" class="ghost" title="Update the system, then restart and come back as it was">⇪ update <b id="updCount"></b></button>
   <button id="maintBtn" class="ghost" title="Stop the server work to work on the machine, or shut it down for maintenance">⚒ maintenance</button>
   <button id="restartBtn" class="ghost" title="Restart the machine; it comes back on its own">⟳ restart</button>
   <button id="stopAll" class="danger" title="Stop the AI and every job now">■ stop all</button>
@@ -139,6 +140,23 @@
     <label>come back in <select id="restartMode"><option value="server">server mode</option><option value="laptop">laptop mode</option></select></label>
     <p class="dim" id="restartNote"></p>
     <div class="row"><button value="yes" class="danger">⟳ restart now</button><button value="no" class="ghost">cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="updDlg" class="wide">
+  <form method="dialog" id="updForm">
+    <h3>:: system update</h3>
+    <p id="updText" class="dim"></p>
+    <pre id="updLog" class="screen" hidden></pre>
+    <div id="updAsk">
+      <p class="small dim">Snapshot first (you can boot back into it), then system packages, MonARCH and AUR. Then it restarts and comes back as it was: same mode, the same model loaded, jobs carry on. After the restart, sign in from this page as usual.</p>
+      <label>update password <input type="password" id="updPw" autocomplete="off"></label>
+      <p id="updMsg" class="msg"></p>
+    </div>
+    <div class="row">
+      <button type="button" id="updGo" class="danger">⇪ update and restart</button>
+      <span class="grow"></span><button value="close" class="ghost">close</button>
+    </div>
   </form>
 </dialog>
 

@@ -1119,12 +1119,45 @@ $("#maintBtn").onclick = async () => {
     tick();
   } catch (e) { flash("maintenance: " + e.message); }
 };
+
+// system update: password, then the machine updates, restarts and comes back
+let UPDS = null, updN = 0;
+async function updLoad() { try { UPDS = await api("/api/update"); } catch { UPDS = null; } updDraw(); }
+function updDraw() {
+  const u = UPDS, p = u?.pending, st = u?.status, run = u?.running || st?.state === "running";
+  const n = p && !p.error ? p.system + p.aur : 0;
+  $("#updCount").textContent = run ? "…" : n ? String(n) : "";
+  $("#updBtn").classList.toggle("hot", !!run);
+  if (!$("#updDlg").open) return;
+  const pend = !p ? "checking for updates…" : p.error ? "could not check for updates" :
+    n ? `${p.system} system and ${p.aur} AUR update${n === 1 ? "" : "s"} waiting${p.kernel ? ", including the kernel" : ""}: ${p.names.slice(0, 12).join(", ")}${p.names.length > 12 ? "…" : ""}` : "Everything is up to date (checked in the last 15 minutes).";
+  $("#updText").textContent = run ? `Updating: ${st?.step || "starting"}. Keep this open or close it; it restarts by itself when done.` :
+    st?.state === "failed" ? `The last update stopped at: ${st.step}. Nothing was restarted. The log is below.` : pend;
+  $("#updLog").hidden = !(run || st?.state === "failed") || !u?.log;
+  if (!$("#updLog").hidden) { const l = $("#updLog"); l.textContent = u.log; l.scrollTop = l.scrollHeight; }
+  $("#updAsk").hidden = !!run; $("#updGo").hidden = !!run;
+  if (!u?.password_set) { $("#updMsg").className = "msg bad"; $("#updMsg").textContent = "No update password yet. On the machine run: monarch server update-password"; }
+}
+$("#updBtn").onclick = async () => { $("#updMsg").textContent = ""; $("#updPw").value = ""; $("#updDlg").showModal(); updDraw(); await updLoad(); $("#updPw").focus(); };
+$("#updPw").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#updGo").click(); } });
+$("#updGo").onclick = async () => {
+  const m = $("#updMsg"); m.className = "msg"; m.textContent = "checking…";
+  try {
+    await post("/api/update", { password: $("#updPw").value }); $("#updPw").value = "";
+    m.textContent = "started"; await updLoad();
+  } catch (e) { m.className = "msg bad"; m.textContent = e.message; $("#updPw").value = ""; $("#updPw").focus(); }
+};
+function updTick(s) {
+  updN++;
+  const run = s.updating || UPDS?.running;
+  if (updN === 1 || updN % (run || $("#updDlg").open ? 2 : 60) === 0) updLoad();
+}
 let workN = 0;
 function work(s) {
   signinState(s);
   if (workN % 2 === 0) refreshTerms();
   if (workN % 5 === 0) api("/api/remote").then(remoteNote).catch(() => {});
-  chatWatch(s.ai); maintShow(s);
+  chatWatch(s.ai); maintShow(s); updTick(s);
   if (workN % 30 === 0) { loadProjects(); loadKeys(); loadRules(); }
   workN++;
 }

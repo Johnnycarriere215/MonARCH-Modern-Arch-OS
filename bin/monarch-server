@@ -8,6 +8,8 @@
 #   monarch server startup list|add|remove ...
 #                                  startup apps for server mode only
 #   monarch server install         (re)install the system pieces (needs sudo)
+#   monarch server update-password set the password the dashboard's update
+#                                  button asks for (not your login password)
 #   monarch server maintenance [on|off|shutdown]
 #                                  stop jobs and the AI to work on the machine;
 #                                  shutdown also powers it off (it starts in
@@ -83,7 +85,7 @@ install_system() {
   local s="$MONARCH_HOME/system"
   sudo install -Dm644 "$s"/systemd/*.service "$s"/systemd/*.socket "$s"/systemd/*.target -t /etc/systemd/system/
   sudo install -Dm755 "$s"/lib/monarch-profile-boot "$s"/lib/monarch-server-power "$s"/lib/monarch-profile-set \
-    "$s"/lib/monarch-remote-login -t /usr/local/lib/monarch/
+    "$s"/lib/monarch-remote-login "$s"/lib/monarch-system-update -t /usr/local/lib/monarch/
   sudo install -Dm644 "$s"/polkit/50-monarch-server.rules /etc/polkit-1/rules.d/50-monarch-server.rules
   sudo mkdir -p /var/lib/monarch; [[ -f $saved_file ]] || echo laptop | sudo tee "$saved_file" >/dev/null
   sudo systemctl daemon-reload
@@ -230,6 +232,29 @@ remote() {
 
 # maintenance goes through the dashboard engine (it pauses jobs and the AI
 # the same way the dashboard does)
+# the dashboard's update button asks for this; only a salted hash is kept
+update_password() {
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/update-password"
+  python3 - "$f" <<'PYH'
+import getpass, hashlib, os, secrets, sys
+f = sys.argv[1]
+print("The dashboard's update button will ask for this password.")
+print("Use a new one, not your login password. Empty: remove it (the button then refuses).")
+a = getpass.getpass("New update password: ")
+if not a:
+    if os.path.exists(f): os.unlink(f)
+    print("removed: the update button is off until you set one"); sys.exit(0)
+if len(a) < 8: sys.exit("too short: at least 8 characters")
+if getpass.getpass("Again: ") != a: sys.exit("they did not match; nothing changed")
+salt = secrets.token_bytes(16); n = 600000
+h = hashlib.pbkdf2_hmac("sha256", a.encode(), salt, n)
+os.makedirs(os.path.dirname(f), exist_ok=True)
+fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, f"pbkdf2_sha256${n}${salt.hex()}${h.hex()}\n".encode()); os.close(fd)
+print("saved: the dashboard's update button is ready")
+PYH
+}
+
 maint_cmd() {
   local tok api=http://127.0.0.1:7700 cfgd="${XDG_CONFIG_HOME:-$HOME/.config}/monarch"
   tok=$(cat "$cfgd/agent.token" 2>/dev/null) || die "the dashboard engine is not set up"
@@ -254,6 +279,7 @@ case "${1:-status}" in
   switch)         switch_gui ;;
   install)        install_system ;;
   maintenance)    maint_cmd "${2:-}" ;;
+  update-password) update_password ;;
   startup)        shift; sub=${1:-list}; shift || true
                   MONARCH_STARTUP_TARGET=server exec "$MONARCH_HOME/bin/monarch-startup-$sub" "$@" ;;
   session)        session ;;

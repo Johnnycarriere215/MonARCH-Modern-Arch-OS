@@ -24,6 +24,9 @@ Usage:
   --yes           do not ask before starting
   --no-aur        skip AUR packages (they are the slow, breakable part)
   --monarch-only  MonARCH itself and its migrations; no pacman, no AUR
+  --restart       when done, restart and come back as it was (same mode,
+                  the same model loaded, jobs carry on). The dashboard's
+                  update button does all of this for you.
 
 The order is not negotiable
 
@@ -48,6 +51,7 @@ DRY_RUN=false
 ASSUME_YES=false
 DO_AUR=true
 MONARCH_ONLY=false
+RESTART_AFTER=false
 
 SETTINGS="$MONARCH_CONFIG_DIR/monarch/settings.toml"
 
@@ -78,6 +82,11 @@ step_snapshot() {
 
   if [[ "$DRY_RUN" == true ]]; then
     step "would snapshot / before touching anything"
+    return 0
+  fi
+  # the dashboard's system updater takes the snapshot itself, as root
+  if [[ -n "${MONARCH_UPDATE_SNAPSHOT:-}" && "$MONARCH_UPDATE_SNAPSHOT" =~ ^[0-9]+$ ]]; then
+    ok "snapshot #$MONARCH_UPDATE_SNAPSHOT (taken by the system updater)"
     return 0
   fi
 
@@ -294,6 +303,7 @@ main() {
       -y|--yes)       ASSUME_YES=true ;;
       --no-aur)       DO_AUR=false ;;
       --monarch-only) MONARCH_ONLY=true ;;
+      --restart)      RESTART_AFTER=true ;;
       *) err "unknown argument: $1"; printf '\n'; usage >&2; exit 1 ;;
     esac
     shift
@@ -322,6 +332,18 @@ main() {
 
   # The cache is now wrong either way — either we just updated, or we tried.
   rm -f "$MONARCH_STATE_DIR/update-available" 2>/dev/null || true
+
+  if [[ "$RESTART_AFTER" == true && "$DRY_RUN" == false ]]; then
+    local tok mode
+    tok=$(cat "$MONARCH_CONFIG_DIR/monarch/agent.token" 2>/dev/null || true)
+    mode=$(cat /run/monarch/profile 2>/dev/null || printf laptop)
+    if [[ -n "$tok" ]] && curl -sf -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' \
+         -d "{\"mode\":\"$mode\",\"confirm\":true}" http://127.0.0.1:7700/api/restart >/dev/null; then
+      loud "Restarting in a few seconds; it comes back as it was ($mode mode)."
+    else
+      info "restarting now"; systemctl reboot
+    fi
+  fi
 }
 
 main "$@"
