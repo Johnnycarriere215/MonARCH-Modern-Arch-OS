@@ -1431,6 +1431,11 @@ UPD_PW = CFG / "update-password"
 UPD_ST = Path("/run/monarch/update.json")
 UPD_LOG = Path("/run/monarch/update.log")
 UPD_UNIT = f"monarch-system-update@{USER}.service"
+def upd_running():
+    # a oneshot service is "activating" for as long as it runs
+    return sh(["systemctl", "is-active", UPD_UNIT]) in ("active", "activating", "reloading")
+
+
 UPD = {"tries": [], "watching": False, "pending": None, "pending_at": 0}
 RESTORE = STATE.parent / "restore-after-restart"
 
@@ -1472,7 +1477,7 @@ def update_state():
         log = "\n".join(UPD_LOG.read_text(errors="replace").splitlines()[-40:])
     except Exception:
         pass
-    return {"password_set": UPD_PW.exists(), "running": unit_active(UPD_UNIT), "status": st or None,
+    return {"password_set": UPD_PW.exists(), "running": upd_running(), "status": st or None,
             "log": log, "pending": upd_pending()}
 
 
@@ -1487,7 +1492,7 @@ def update_start(password):
     if not upd_pw_check(password or ""):
         event("service", "update: wrong password", "warning")
         raise ValueError("wrong update password")
-    if RESTART or unit_active(UPD_UNIT):
+    if RESTART or upd_running():
         return {"ok": True, "already": True}
     if MAINTF.exists():
         raise ValueError("end maintenance first (the update restarts the machine)")
@@ -1507,7 +1512,7 @@ def update_watch():
     try:
         for _ in range(3 * 3600 // 5):
             time.sleep(5)
-            active = unit_active(UPD_UNIT)   # first: the status is final once it has ended
+            active = upd_running()   # first: the status is final once it has ended
             try:
                 st = json.loads(UPD_ST.read_text())
             except Exception:
@@ -1763,7 +1768,7 @@ def main():
     threading.Thread(target=remote_watch, daemon=True).start()
     threading.Thread(target=audio_guard, daemon=True).start()
     threading.Thread(target=restore_after_restart, daemon=True).start()
-    if unit_active(UPD_UNIT):
+    if upd_running():
         threading.Thread(target=update_watch, daemon=True).start()
     try:
         rules_seed(); rules_opencode()
