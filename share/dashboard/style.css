@@ -265,3 +265,10 @@ dialog.rules { width: 980px; }
 #rulesText { width: 100%; min-height: 52vh; resize: vertical; background: var(--deep); color: var(--fg); border: 1px solid var(--sel); padding: 12px 14px;
   font: 12.5px/1.5 "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace; tab-size: 2; margin-bottom: 10px; }
 #rulesText:focus { outline: none; border-color: var(--acc); }
+
+/* maintenance */
+.pill.maint { color: var(--warn); border-color: var(--warn); animation: blink 2.4s steps(2) infinite; }
+.pill[hidden] { display: none; }
+body.maint .models, body.maint #p-jobs { opacity: .5; }
+.maintlist { padding-left: 18px; margin: 6px 0 14px; line-height: 1.55; } .maintlist li { margin-bottom: 6px; } .maintlist b { color: var(--fg); font-weight: 400; }
+#maintDlg { max-width: 620px; }

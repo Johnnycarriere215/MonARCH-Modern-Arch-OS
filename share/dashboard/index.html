@@ -15,6 +15,7 @@
   <span id="host" class="dim">connecting…</span>
   <span id="profile" class="pill"></span>
   <span id="power" class="pill"></span>
+  <span id="maintPill" class="pill maint" hidden>⚒ maintenance</span>
   <button id="signinChip" class="chip" hidden title="Nobody is signed in on the machine: sign in from here">⏻ sign in</button>
   <span class="grow"></span>
   <div class="termwrap">
@@ -25,6 +26,7 @@
   <label class="theme dim" title="the eye in the middle">eye <select id="eyeStyle"><option value="rumb">rumb</option><option value="flame">great eye</option><option value="aperture">aperture</option><option value="radar">radar</option><option value="void">void</option><option value="ascii">ascii</option><option value="circuit">circuit</option></select></label>
   <span id="clock" class="dim"></span>
   <span id="live" class="live">● live</span>
+  <button id="maintBtn" class="ghost" title="Stop the server work to work on the machine, or shut it down for maintenance">⚒ maintenance</button>
   <button id="restartBtn" class="ghost" title="Restart the machine; it comes back on its own">⟳ restart</button>
   <button id="stopAll" class="danger" title="Stop the AI and every job now">■ stop all</button>
   <button id="settingsBtn" class="ghost" title="Address and token">⚙</button>
@@ -137,6 +139,24 @@
     <label>come back in <select id="restartMode"><option value="server">server mode</option><option value="laptop">laptop mode</option></select></label>
     <p class="dim" id="restartNote"></p>
     <div class="row"><button value="yes" class="danger">⟳ restart now</button><button value="no" class="ghost">cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="maintDlg">
+  <form method="dialog">
+    <h3>:: maintenance</h3>
+    <p id="maintText"></p>
+    <ul class="dim small maintlist">
+      <li><b>maintenance (stay on)</b>: running jobs pause, the AI stops and frees its memory, no new jobs or models start. You work on the machine; this page says MAINTENANCE.</li>
+      <li><b>shut down for maintenance</b>: the same, then it powers off. It <b>can't be turned on from here</b>: press its power button. It starts in maintenance (no model, no jobs) until you end it.</li>
+      <li><b>end maintenance</b>: the AI starts with its default model and the paused jobs carry on.</li>
+    </ul>
+    <div class="row">
+      <button value="on" id="maintOn">⚒ maintenance (stay on)</button>
+      <button value="shutdown" id="maintOff" class="danger">⏻ shut down for maintenance</button>
+      <button value="off" id="maintEnd" hidden>✓ end maintenance</button>
+      <span class="grow"></span><button value="cancel" class="ghost">cancel</button>
+    </div>
   </form>
 </dialog>
 

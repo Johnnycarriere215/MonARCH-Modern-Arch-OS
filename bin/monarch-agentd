@@ -248,6 +248,8 @@ def ai_use(want, confirm=False):
     person must OK stopping it); then unload it, check it is gone, load."""
     if want not in AI_MODELS:
         raise ValueError("model must be chat, fast, code or muse")
+    if MAINTF.exists():
+        raise ValueError("the machine is in maintenance: end it first (⚒ maintenance)")
     if (ai_env().get(want.upper() + "_NAME") or "none") == "none":
         raise ValueError(f"the {want} model is not installed")
     if not unit_active(f"monarch-ai@{USER}.service"):
@@ -383,6 +385,7 @@ def status():
         "signed_in": _slow["data"].get("signed_in", True),
         "next_profile": read("/var/lib/monarch/profile", profile).strip() or profile,
         "restarting": RESTART or None,
+        "maintenance": maint_state(),
         "uptime": float(read("/proc/uptime", "0 0").split()[0]),
         "load": [float(x) for x in read("/proc/loadavg", "0 0 0").split()[:3]],
         "cpu": {"total": per[0] if per else 0, "cores": per[1:], "temp": temps()},
@@ -658,6 +661,9 @@ def resume_after_battery():
     if not PAUSED:
         return
     info = dict(PAUSED); PAUSED.clear(); save_pause()
+    if MAINTF.exists():
+        event("power", "plugged in; staying stopped (maintenance)")
+        return
     event("power", "plugged in: starting everything that was running again")
     resume_jobs()
     m = info.get("model")
@@ -679,6 +685,8 @@ def resume_after_battery():
 
 
 def resume_jobs():
+    if MAINTF.exists():
+        return
     with qcond:
         for j in sorted(JOBS.values(), key=lambda j: j.get("created", 0)):
             if j["state"] == "paused":
@@ -742,6 +750,8 @@ def worker():
 
 
 def add_job(spec):
+    if MAINTF.exists():
+        raise ValueError("the machine is in maintenance: end it first (⚒ maintenance)")
     f = Path(spec.get("file", "")).name
     if spec.get("type") not in ("transcribe", "edit") or not (FOOTAGE / f).is_file():
         raise ValueError("need a type (transcribe or edit) and a file from the footage folder")
@@ -1337,6 +1347,78 @@ def audio_guard():
         time.sleep(15)
 
 
+# ── maintenance: stop the server work so you can work on the machine ─────
+# The flag survives a shutdown: after it, the machine starts with no model
+# and no jobs until maintenance is ended (dashboard or monarch server).
+MAINTF = STATE.parent / "maintenance"
+
+
+def in_maintenance():
+    return MAINTF.exists()
+
+
+def maintenance_on(why="maintenance"):
+    if not in_maintenance():
+        MAINTF.write_text(json.dumps({"at": time.time(), "why": why}))
+        event("service", f"MAINTENANCE: stopping jobs and the AI ({why})", "warning")
+    with lock:
+        live = [j for j in JOBS.values() if j["state"] in ("running", "queued")]
+    for j in live:
+        j["state"] = "paused"; job_log(j, "paused: maintenance (runs again when maintenance ends)")
+    for jid, p in list(PROCS.items()):
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except Exception:
+            pass
+    with qcond:
+        QUEUE.clear()
+    save_jobs()
+    if unit_active(f"monarch-ai@{USER}.service"):
+        subprocess.run(["systemctl", "stop", f"monarch-ai@{USER}.service"], capture_output=True, timeout=60)
+        event("service", "AI stopped, its memory freed (maintenance)")
+    os.sync()
+    return {"ok": True, "maintenance": maint_state()}
+
+
+def maintenance_off():
+    if not in_maintenance():
+        return {"ok": True, "maintenance": maint_state()}
+    MAINTF.unlink(missing_ok=True)
+    event("service", "maintenance ended: starting the AI and the paused jobs again")
+    if ai_env():
+        subprocess.run(["systemctl", "start", "--no-block", f"monarch-ai@{USER}.service"], capture_output=True, timeout=30)
+    resume_jobs()
+    return {"ok": True, "maintenance": maint_state()}
+
+
+def maintenance_shutdown(confirm):
+    if not confirm:
+        return {"needs_confirm": True}
+    if RESTART:
+        return {"ok": True, "already": True, **RESTART}
+    maintenance_on("shut down for maintenance")
+    RESTART.update({"at": time.time(), "mode": "maintenance", "off": True, "grace": 6})
+    event("service", "shutting down for maintenance; it starts in maintenance when you turn it on", "warning")
+
+    def go():
+        time.sleep(6)
+        r = subprocess.run(["systemctl", "poweroff"], capture_output=True, text=True)
+        if r.returncode:
+            RESTART.clear()
+            event("service", "shutdown refused: " + (r.stderr or "").strip()[:200] + " (monarch server install)", "error")
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True, **RESTART}
+
+
+def maint_state():
+    if not in_maintenance():
+        return None
+    try:
+        return json.loads(MAINTF.read_text() or "{}")
+    except Exception:
+        return {"at": MAINTF.stat().st_mtime}
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "monarch-agentd"
 
@@ -1503,6 +1585,15 @@ class H(BaseHTTPRequestHandler):
                 if m.group(2):
                     return self.send(200, rule_reset(m.group(1)))
                 return self.send(200, rule_save(m.group(1), self.body().get("text")))
+            if path == "/api/maintenance":
+                b = self.body(); a = b.get("action")
+                if a == "on":
+                    return self.send(200, maintenance_on())
+                if a == "off":
+                    return self.send(200, maintenance_off())
+                if a == "shutdown":
+                    return self.send(200, maintenance_shutdown(bool(b.get("confirm"))))
+                return self.send(400, {"error": "action: on, off or shutdown"})
             if path == "/api/login":
                 return self.send(200, login(self.body().get("password")))
             if path == "/api/stop-all":

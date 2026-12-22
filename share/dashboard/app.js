@@ -741,18 +741,25 @@ function restarting(s) {
   // the engine says so for a few seconds before it goes down; every open page
   // remembers it, so it keeps saying "restarting" while the machine is off
   let r = rstate();
-  if (s?.restarting && !r) { r = { at: Date.now() - (Date.now() / 1000 - s.restarting.at) * 1000, mode: s.restarting.mode }; rset(r); }
+  if (s?.restarting && !r) { r = { at: Date.now() - (Date.now() / 1000 - s.restarting.at) * 1000, mode: s.restarting.mode, off: !!s.restarting.off }; rset(r); }
   if (!r) return null;
   const gone = (Date.now() - r.at) / 1000;
   if (s && !s.restarting) {
-    if (s.uptime < gone) flash(`Back up after ${Math.round(gone)} s, in ${s.profile} mode.`);
+    if (s.uptime < gone) flash(r.off ? "The machine is back on, in maintenance: ⚒ maintenance › end maintenance when you are done." : `Back up after ${Math.round(gone)} s, in ${s.profile} mode.`);
     rset(null); return null;   // came back (or the restart was refused: see live events)
   }
-  if (gone > 900) { rset(null); return null; }
+  if (gone > 900 && !r.off) { rset(null); return null; }
   return { ...r, gone };
 }
 function showRestarting(r) {
   const t = Math.round(r.gone), mmss = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  if (r.off) {
+    const h = Math.floor(t / 3600), since = h ? `${h}h ${Math.floor(t % 3600 / 60)}m` : mmss;
+    $("#live").className = "live wait"; $("#live").textContent = `⏻ off for maintenance ${since}`;
+    document.body.classList.add("restarting");
+    $("#readout").innerHTML = `<div class="h">❯ off for maintenance :: ${since}</div><div class="a">› ${t < 10 ? "shutting down" : "powered off; turn it on with its power button. It starts in maintenance"}<span class="cur"></span></div>`;
+    return;
+  }
   $("#live").className = "live wait"; $("#live").textContent = `⟳ restarting ${mmss}`;
   document.body.classList.add("restarting");
   $("#readout").innerHTML = `<div class="h">❯ restarting into ${esc(r.mode)} mode :: ${mmss}</div><div class="a">› ${t < 8 ? "shutting down" : t < 150 ? "starting up; usually back in 1–2 minutes" : "taking longer than usual; it may be waiting at the boot screen"}<span class="cur"></span></div>`;
@@ -1090,12 +1097,34 @@ function chatWatch(ai) {
   if (chatHadModel && !ai.model) chatForget("model unloaded: the chat was cleared");
   chatHadModel = ai.model || null;
 }
+
+// maintenance: pause the server work to work on the machine, or power it off
+function maintShow(s) {
+  const m = s.maintenance; $("#maintPill").hidden = !m;
+  document.body.classList.toggle("maint", !!m);
+  $("#maintBtn").textContent = m ? "⚒ end maintenance" : "⚒ maintenance";
+}
+$("#maintBtn").onclick = async () => {
+  const d = $("#maintDlg"), m = last?.maintenance;
+  $("#maintText").textContent = m ? `In maintenance since ${new Date(m.at * 1000).toLocaleTimeString()}. Jobs are paused and the AI is stopped.` : "Stop the server work so you can work on the machine.";
+  $("#maintOn").hidden = !!m; $("#maintEnd").hidden = !m;
+  d.returnValue = ""; d.showModal();
+  const a = await new Promise((res) => { d.onclose = () => res(d.returnValue); });
+  if (!["on", "off", "shutdown"].includes(a)) return;
+  if (a === "shutdown" && !(await ask("Power the machine off? You need its power button to turn it back on. Jobs pause and the AI stops first.", "power off"))) return;
+  try {
+    const r = await post("/api/maintenance", { action: a, confirm: true });
+    if (a === "shutdown" && r.ok) { rset({ at: Date.now(), mode: "maintenance", off: true }); flash("shutting down for maintenance…"); }
+    else flash(a === "on" ? "maintenance: jobs paused, AI stopped" : "maintenance ended: the AI and jobs are starting");
+    tick();
+  } catch (e) { flash("maintenance: " + e.message); }
+};
 let workN = 0;
 function work(s) {
   signinState(s);
   if (workN % 2 === 0) refreshTerms();
   if (workN % 5 === 0) api("/api/remote").then(remoteNote).catch(() => {});
-  chatWatch(s.ai);
+  chatWatch(s.ai); maintShow(s);
   if (workN % 30 === 0) { loadProjects(); loadKeys(); loadRules(); }
   workN++;
 }

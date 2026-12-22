@@ -176,6 +176,12 @@ Onna by default), switchable in the top bar.
 - **Sound:** in server mode the machine's own speakers stay muted; while you
   are connected with Moonlight the sound plays on the device you connect
   from. Laptop mode leaves sound alone.
+- **Maintenance** (⚒ maintenance in the top bar, or `monarch server
+  maintenance on|off|shutdown`): pauses the running jobs and stops the AI so
+  you can work on the machine; the dashboard shows MAINTENANCE. **Shut down
+  for maintenance** does the same and then powers it off (turn it back on with
+  its power button: the dashboard can't). It starts again in maintenance, with
+  no model and no jobs, until you press **end maintenance**.
 - **The lid:** closing it locks the screen right away. In server mode nothing
   else changes (the AI, jobs, Link and remote desktop keep running); in laptop
   mode it then sleeps as before.

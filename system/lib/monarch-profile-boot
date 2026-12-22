@@ -11,7 +11,9 @@ if [[ $p == server ]]; then
   # back ready), for each person who set it up and did not turn it off
   for h in /home/*; do
     u=${h##*/}; id "$u" >/dev/null 2>&1 || continue
-    [[ -f $h/.config/monarch/ai.env && ! -f $h/.local/state/monarch/ai-off-in-server ]] \
+    # maintenance (dashboard ⚒): no model until it is ended
+    [[ -f $h/.config/monarch/ai.env && ! -f $h/.local/state/monarch/ai-off-in-server \
+       && ! -f $h/.local/state/monarch/maintenance ]] \
       && systemctl start --no-block "monarch-ai@$u.service"
   done
 fi

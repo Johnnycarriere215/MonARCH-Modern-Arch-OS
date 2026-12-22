@@ -8,6 +8,10 @@
 #   monarch server startup list|add|remove ...
 #                                  startup apps for server mode only
 #   monarch server install         (re)install the system pieces (needs sudo)
+#   monarch server maintenance [on|off|shutdown]
+#                                  stop jobs and the AI to work on the machine;
+#                                  shutdown also powers it off (it starts in
+#                                  maintenance); off starts everything again
 #
 # Server mode is the same MonARCH: your files, apps and settings do not move.
 # Only the startup differs:
@@ -223,12 +227,33 @@ remote() {
   esac
 }
 
+
+# maintenance goes through the dashboard engine (it pauses jobs and the AI
+# the same way the dashboard does)
+maint_cmd() {
+  local tok api=http://127.0.0.1:7700 cfgd="${XDG_CONFIG_HOME:-$HOME/.config}/monarch"
+  tok=$(cat "$cfgd/agent.token" 2>/dev/null) || die "the dashboard engine is not set up"
+  case $1 in
+    ""|status) curl -sf -H "Authorization: Bearer $tok" "$api/api/status" | python3 -c '
+import json,sys,time; m=json.load(sys.stdin).get("maintenance")
+print("maintenance: on since " + time.strftime("%H:%M %d %b", time.localtime(m["at"])) if m else "maintenance: off")' ;;
+    on|off|shutdown)
+      [[ $1 == shutdown ]] && { read -rp "Stop everything and power off? [y/N] " a; [[ $a == [yY]* ]] || return 0; }
+      curl -sf -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
+        -d "{\"action\":\"$1\",\"confirm\":true}" "$api/api/maintenance" >/dev/null || die "the dashboard engine did not answer"
+      case $1 in on) ok "maintenance: jobs paused, AI stopped" ;; off) ok "maintenance ended: AI and jobs starting" ;;
+                  shutdown) ok "powering off in a few seconds; it starts in maintenance" ;; esac ;;
+    *) die "monarch server maintenance [on|off|shutdown]" ;;
+  esac
+}
+
 case "${1:-status}" in
   status|"")      status ;;
   on)             turn server "${2:-}" ;;
   off)            turn laptop "${2:-}" ;;
   switch)         switch_gui ;;
   install)        install_system ;;
+  maintenance)    maint_cmd "${2:-}" ;;
   startup)        shift; sub=${1:-list}; shift || true
                   MONARCH_STARTUP_TARGET=server exec "$MONARCH_HOME/bin/monarch-startup-$sub" "$@" ;;
   session)        session ;;
