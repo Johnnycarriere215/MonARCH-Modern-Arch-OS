@@ -15,13 +15,13 @@ if "LD_PRELOAD" not in os.environ and os.path.exists("/usr/lib/libgtk4-layer-she
     os.environ["LD_PRELOAD"] = "/usr/lib/libgtk4-layer-shell.so"
     os.execv(sys.executable, [sys.executable] + sys.argv)
 
-import json, threading, urllib.request
+import json, threading, time, urllib.parse, urllib.request
 from pathlib import Path
 
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, GObject, Gtk  # noqa: E402
 
 try:
     gi.require_version("Gtk4LayerShell", "1.0")
@@ -31,6 +31,16 @@ except (ValueError, ImportError):
 
 CFG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "monarch"
 PORT = os.environ.get("MONARCH_AGENT_PORT", "7700")
+LOG = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "monarch" / "dropzone.log"
+
+
+def log(*a):
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a") as f:
+            f.write(time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a) + "\n")
+    except OSError:
+        pass
 CSS = b"""
 window { background: transparent; }
 .box { background: rgba(20,20,22,.88); color: #d4bd99; border: 1px solid #d4bd99; border-radius: 10px 0 0 10px;
@@ -92,12 +102,37 @@ def main():
             if secs:
                 GLib.timeout_add_seconds(secs, lambda: (show("⇢\nto my\nPC", None, 0), False)[1])
 
-        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop.connect("enter", lambda *a: (show("⇢\n\ndrop to send\nto your PC", "over", 0), Gdk.DragAction.COPY)[1])
-        drop.connect("leave", lambda *a: show("⇢\nto my\nPC", None, 0))
+        # any drag over the box, whatever it carries (logged, to see what arrives)
+        hover = Gtk.DropControllerMotion()
+        hover.connect("enter", lambda c, *a: (log("drag over the box:", c.get_drop() and c.get_drop().get_formats().to_string()),
+                                              show("⇢\n\ndrop to send\nto your PC", "over", 0)))
+        hover.connect("leave", lambda *a: (log("drag left the box"), show("⇢\nto my\nPC", None, 0)))
+        label.add_controller(hover)
+
+        # files, or a list of file links / paths as text (some apps only offer that)
+        drop = Gtk.DropTarget.new(GObject.TYPE_NONE, Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+        drop.set_gtypes([Gdk.FileList, GObject.TYPE_STRING])
+        drop.connect("enter", lambda *a: Gdk.DragAction.COPY)
+        drop.connect("motion", lambda *a: Gdk.DragAction.COPY)
+
+        def as_paths(value):
+            if isinstance(value, Gdk.FileList):
+                return [f.get_path() for f in value.get_files() if f.get_path()]
+            out = []
+            for line in str(value or "").splitlines():
+                line = line.strip()
+                if line.startswith("file://"):
+                    out.append(urllib.parse.unquote(urllib.parse.urlparse(line).path))
+                elif line.startswith("/") and os.path.exists(line):
+                    out.append(line)
+            return out
 
         def dropped(_t, value, _x, _y):
-            paths = [f.get_path() for f in value.get_files() if f.get_path()]
+            paths = as_paths(value)
+            log("dropped:", type(value).__name__, paths or repr(value)[:200])
+            if not paths:
+                show("✗ that is not\na file", "err", 5)
+                return True
             show("sending…", None, 0)
 
             def work():
@@ -105,6 +140,7 @@ def main():
                 for p in paths:
                     name, err = send(p)
                     (sent if name else errs).append(name or f"{Path(p).name}: {err}")
+                log("sent:", sent, "errors:", errs)
                 GLib.idle_add(lambda: show(("✓ sent\n" + "\n".join(n[:14] for n in sent[:3])) if sent and not errs
                                            else ("✗ " + "\n".join(e[:40] for e in errs[:2])), "ok" if not errs else "err", 5 if not errs else 9))
             threading.Thread(target=work, daemon=True).start()
@@ -112,6 +148,7 @@ def main():
         drop.connect("drop", dropped)
         label.add_controller(drop)
         win.present()
+        log("box shown on", out or "the default screen", "layer shell" if LS else "plain window")
         if os.environ.get("MONARCH_DROPZONE_TEST"):   # shows the dragged-over look for a moment
             GLib.timeout_add(800, lambda: (show("⇢\n\ndrop to send\nto your PC", "over", 3), False)[1])
 
