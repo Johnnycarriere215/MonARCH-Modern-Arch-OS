@@ -186,6 +186,9 @@ EOF
     echo "; pure CPU: on this machine it beats the Intel graphics (monarch ai bench), and"
     echo "; handing long prompts to the graphics chip fails on big models"
     echo "no-op-offload = true"
+    echo "; keep the weights as they are on disk: repacking copies them into private"
+    echo "; memory (~10 GB more for a 35B model, pushed to swap) and reads prompts slower"
+    echo "no-repack = true"
     echo "; device = none below: without it the CPU-only model is still copied into the"
     echo "; graphics driver's memory, which cannot be freed, and the memory guard kills it"
     echo "no-webui = true"
@@ -320,7 +323,7 @@ bench() {
   local t; t=$(lscpu -p=core | grep -v '^#' | sort -u | wc -l)
   local f='^\| '
   echo "== CPU only ($t threads)"
-  "$bin" -m "$model" -t "$t" -ngl 0 -nopo 1 -fa on -p 512 -n 32 -r 1 2>/dev/null | grep -E "$f"
+  "$bin" -m "$model" -t "$t" -ngl 0 -nopo 1 --repack 0 -fa on -p 512 -n 32 -r 1 2>/dev/null | grep -E "$f"
   echo "== Intel graphics (Vulkan)"
   "$bin" -m "$model" -t "$t" -ngl 99 -ub 128 -fa on -p 512 -n 32 -r 1 2>/dev/null | grep -E "$f"
   echo "pp = reading prompts, tg = writing; tokens per second. The AI uses pure CPU (no-op-offload in ai-models.ini)."

@@ -196,6 +196,10 @@ Onna by default), switchable in the top bar.
   for maintenance** does the same and then powers it off (turn it back on with
   its power button: the dashboard can't). It starts again in maintenance, with
   no model and no jobs, until you press **end maintenance**.
+- **Stay awake:** `touch ~/.config/monarch/stay-awake` and nothing idles any
+  more, in either mode (no screensaver, idle lock, screen off or sleep), like
+  the shell's idle inhibitor left on; delete the file to undo (takes effect at
+  the next sign-in, or stop `hypridle` now).
 - **The lid:** closing it locks the screen right away. In server mode nothing
   else changes (the AI, jobs, Link and remote desktop keep running); in laptop
   mode it then sleeps as before.

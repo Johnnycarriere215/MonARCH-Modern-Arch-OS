@@ -2,6 +2,10 @@
 #DESC: Start the idle daemon with the laptop or server settings (autostart)
 # Laptop mode: hypridle.conf (screensaver, lock, sleep after 30 min).
 # Server mode: hypridle-server.conf (lock + screen off at 2 min, never sleeps).
+# Stay awake: with ~/.config/monarch/stay-awake present nothing idles at all (no
+# screensaver, lock, screen off or sleep), in either mode, like the shell's idle
+# inhibitor left on. The lid and the lock key still lock.
+[[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/stay-awake" ]] && exit 0
 conf="$HOME/.config/hypr/hypridle.conf"
 [[ ${MONARCH_PROFILE:-laptop} == server && -f "$HOME/.config/hypr/hypridle-server.conf" ]] \
   && conf="$HOME/.config/hypr/hypridle-server.conf"
