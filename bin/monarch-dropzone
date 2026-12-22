@@ -35,7 +35,7 @@ CSS = b"""
 window { background: transparent; }
 .box { background: rgba(20,20,22,.88); color: #d4bd99; border: 1px solid #d4bd99; border-radius: 10px 0 0 10px;
        padding: 14px 10px; font: 12px monospace; }
-.box.over { background: rgba(212,189,153,.95); color: #141416; }
+.box.over { background: rgba(212,189,153,.95); color: #141416; font-size: 20px; border-width: 2px; }
 .box.ok { border-color: #8fbf7f; color: #8fbf7f; }
 .box.err { border-color: #e06c75; color: #e06c75; }
 """
@@ -82,6 +82,9 @@ def main():
 
         def show(text, cls, secs=4):
             label.set_label(text)
+            # big while something is dragged over it, so it is easy to hit
+            big = cls == "over"
+            label.set_size_request(320 if big else -1, 360 if big else -1)
             for c in ("over", "ok", "err"):
                 label.remove_css_class(c)
             if cls:
@@ -90,12 +93,12 @@ def main():
                 GLib.timeout_add_seconds(secs, lambda: (show("⇢\nto my\nPC", None, 0), False)[1])
 
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop.connect("enter", lambda *a: (show("drop\nhere", "over", 0), Gdk.DragAction.COPY)[1])
+        drop.connect("enter", lambda *a: (show("⇢\n\ndrop to send\nto your PC", "over", 0), Gdk.DragAction.COPY)[1])
         drop.connect("leave", lambda *a: show("⇢\nto my\nPC", None, 0))
 
         def dropped(_t, value, _x, _y):
             paths = [f.get_path() for f in value.get_files() if f.get_path()]
-            show("sending…", "over", 0)
+            show("sending…", None, 0)
 
             def work():
                 sent, errs = [], []
@@ -109,6 +112,8 @@ def main():
         drop.connect("drop", dropped)
         label.add_controller(drop)
         win.present()
+        if os.environ.get("MONARCH_DROPZONE_TEST"):   # shows the dragged-over look for a moment
+            GLib.timeout_add(800, lambda: (show("⇢\n\ndrop to send\nto your PC", "over", 3), False)[1])
 
     app.connect("activate", activate)
     app.run([])
