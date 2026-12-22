@@ -10,6 +10,9 @@
 #   monarch server install         (re)install the system pieces (needs sudo)
 #   monarch server update-password set the password the dashboard's update
 #                                  button asks for (not your login password)
+#   monarch server adblock [off]   ad blocking for every device on your tailnet
+#                                  (AdGuard Home on this machine's Tailscale
+#                                  address); off stops it
 #   monarch server maintenance [on|off|shutdown]
 #                                  stop jobs and the AI to work on the machine;
 #                                  shutdown also powers it off (it starts in
@@ -255,6 +258,70 @@ print("saved: the dashboard's update button is ready")
 PYH
 }
 
+adblock() {
+  local cfgf="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/adguard.json" ip ui=127.0.0.1:3080 i
+  if [[ ${1:-} == off ]]; then
+    sudo systemctl disable --now adguardhome && tailscale serve --https=8445 off 2>/dev/null
+    ok "ad blocking is off. In the Tailscale admin page (DNS) remove this machine as a nameserver, or devices cannot look names up."
+    return
+  fi
+  ip=$(tailscale ip -4 2>/dev/null | head -1)
+  [[ -n $ip ]] || die "Tailscale is not up here: ad blocking answers on this machine's Tailscale address (monarch link setup)"
+  pacman -Qq adguardhome >/dev/null 2>&1 || sudo pacman -S --needed --noconfirm adguardhome || die "could not install adguardhome"
+  sudo install -Dm644 "$MONARCH_HOME/system/systemd/adguardhome.service.d/monarch.conf" /etc/systemd/system/adguardhome.service.d/monarch.conf
+  sudo systemctl daemon-reload
+  if [[ ! -s $cfgf ]] || ! sudo test -f /var/lib/adguardhome/AdGuardHome.yaml; then
+    # first run: AdGuard Home starts its setup page; answer it right away, so
+    # the admin page only ever listens on this machine (Tailscale serves it)
+    sudo systemctl enable --now adguardhome || die "AdGuard Home did not start"
+    # (the setup page is on port 3000; the admin page moves to $ui)
+    for i in $(seq 30); do curl -fs "http://127.0.0.1:3000/control/install/get_addresses" >/dev/null && break; sleep 1; done
+    python3 - "$cfgf" "$ip" "$ui" <<'PYA' || die "could not set up AdGuard Home"
+import json, os, secrets, sys, urllib.request
+f, ip, ui = sys.argv[1:]
+c = {"url": "http://" + ui, "user": "monarch", "password": secrets.token_urlsafe(24)}
+body = {"web": {"ip": ui.split(":")[0], "port": int(ui.split(":")[1])}, "dns": {"ip": ip, "port": 53},
+        "username": c["user"], "password": c["password"]}
+r = urllib.request.Request("http://127.0.0.1:3000/control/install/configure", data=json.dumps(body).encode(),
+                           headers={"Content-Type": "application/json"}, method="POST")
+urllib.request.urlopen(r, timeout=20).read()
+os.makedirs(os.path.dirname(f), exist_ok=True)
+fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(fd, json.dumps(c).encode()); os.close(fd)
+PYA
+    sleep 3
+  fi
+  sudo systemctl enable --now adguardhome >/dev/null 2>&1
+  for i in $(seq 30); do curl -fs -o /dev/null "http://$ui/" && break; sleep 1; done
+  # encrypted lookups out (DNS over HTTPS), the default block list on
+  python3 - "$cfgf" <<'PYB' || warn "could not set the upstream DNS (set it in the admin page)"
+import base64, json, sys, urllib.request
+c = json.load(open(sys.argv[1]))
+auth = "Basic " + base64.b64encode(f"{c['user']}:{c['password']}".encode()).decode()
+def call(path, body):
+    r = urllib.request.Request(c["url"] + path, data=json.dumps(body).encode(), method="POST",
+                               headers={"Content-Type": "application/json", "Authorization": auth})
+    urllib.request.urlopen(r, timeout=20).read()
+call("/control/dns_config", {"upstream_dns": ["https://dns.quad9.net/dns-query", "https://cloudflare-dns.com/dns-query"],
+                             "bootstrap_dns": ["9.9.9.9", "1.1.1.1"], "upstream_mode": "load_balance"})
+call("/control/protection", {"enabled": True})
+PYB
+  tailscale serve --bg --https=8445 "http://$ui" >/dev/null 2>&1 || warn "could not publish the admin page on the tailnet (tailscale serve)"
+  ok "ad blocking answers on $ip (port 53)"
+  local name; name=$(tailscale status --json 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))" 2>/dev/null)
+  cat <<EOT
+
+One step left, in your browser (Tailscale admin page, DNS):
+  1. open https://login.tailscale.com/admin/dns
+  2. Nameservers > Add nameserver > Custom... > $ip > Save
+  3. turn on "Override DNS servers" (Override local DNS)
+Every device on your tailnet then blocks ads. If this machine is off, those
+devices cannot look names up: turn Tailscale off on them, or undo step 3.
+
+Admin page (tailnet only): https://${name:-this-machine}:8445
+  user monarch, password in ~/.config/monarch/adguard.json
+EOT
+}
+
 maint_cmd() {
   local tok api=http://127.0.0.1:7700 cfgd="${XDG_CONFIG_HOME:-$HOME/.config}/monarch"
   tok=$(cat "$cfgd/agent.token" 2>/dev/null) || die "the dashboard engine is not set up"
@@ -279,6 +346,7 @@ case "${1:-status}" in
   switch)         switch_gui ;;
   install)        install_system ;;
   maintenance)    maint_cmd "${2:-}" ;;
+  adblock)        adblock "${2:-}" ;;
   update-password) update_password ;;
   startup)        shift; sub=${1:-list}; shift || true
                   MONARCH_STARTUP_TARGET=server exec "$MONARCH_HOME/bin/monarch-startup-$sub" "$@" ;;

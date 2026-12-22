@@ -49,6 +49,9 @@ TOKEN = TOKEN_FILE.read_text().strip()
 # Pages allowed to call the API from a browser: this machine, and your site.
 ORIGINS = {o.strip() for o in (CFG / "agent-origins").read_text().split()} if (CFG / "agent-origins").exists() else set()
 
+sys.path.insert(0, str(MONARCH / "share" / "agentd"))
+import monarch_addons as addons   # Night shift, code chat, playtest, notices, clipboard, backups, ad blocking
+
 lock = threading.RLock()
 EVENTS = []          # (time, source, level, text)
 JOBS = {}            # id -> dict
@@ -398,6 +401,7 @@ def status():
         "services": _slow["data"], "processes": top_procs(),
         "activity": activity, "warnings": warnings,
         "jobs": {"running": len(running), "total": len(JOBS)},
+        **addons.status_extra(),
     }
 
 
@@ -869,7 +873,9 @@ def journal_follow():
 # ── HTTP ─────────────────────────────────────────────────────────────────
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
         ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".srt": "text/plain; charset=utf-8",
-        ".mp4": "video/mp4", ".woff2": "font/woff2"}
+        ".mp4": "video/mp4", ".woff2": "font/woff2",
+        ".glb": "model/gltf-binary", ".stl": "model/stl", ".step": "model/step", ".zip": "application/zip",
+        ".apk": "application/vnd.android.package-archive", ".deb": "application/vnd.debian.binary-package"}
 
 
 # ── AI keys for other machines (OpenCode on your PC) ─────────────────────
@@ -1596,6 +1602,16 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_file(self, p, download=True):
+        self.send_response(200)
+        self.send_header("Content-Type", MIME.get(p.suffix.lower(), "application/octet-stream"))
+        self.send_header("Content-Length", str(p.stat().st_size))
+        if download:
+            self.send_header("Content-Disposition", f'attachment; filename="{p.name}"')
+        self.cors(); self.end_headers()
+        with p.open("rb") as fh:
+            shutil.copyfileobj(fh, self.wfile)
+
     def authed(self):
         a = self.headers.get("Authorization", "")
         q = parse_qs(urlparse(self.path).query).get("token", [""])[0]
@@ -1669,6 +1685,16 @@ class H(BaseHTTPRequestHandler):
                             shutil.copyfileobj(fh, self.wfile)
                         return
                 return self.send(404, {"error": "no such file"})
+            try:
+                r = addons.get(path, q)
+            except ValueError as e:
+                return self.send(404, {"error": str(e)})
+            except Exception as e:
+                return self.send(500, {"error": str(e)})
+            if isinstance(r, tuple) and r[0] == "file":
+                return self.send_file(r[1], download=r[1].suffix.lower() not in (".png", ".svg"))
+            if r is not None:
+                return self.send(200, r)
             return self.send(404, {"error": "unknown"})
         # the dashboard itself
         rel = path.lstrip("/") or "index.html"
@@ -1755,6 +1781,10 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/stop-all":
                 stop_all()
                 return self.send(200, {"ok": True})
+            if path != "/api/upload":
+                r = addons.post(path, self.body())
+                if r is not None:
+                    return self.send(200, r)
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         except Exception as e:
@@ -1772,6 +1802,7 @@ def main():
     if "--host" in a:
         host = a[a.index("--host") + 1]
     load_jobs()
+    addons.init(globals()); addons.start()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=journal_follow, daemon=True).start()
     threading.Thread(target=power_guard, daemon=True).start()

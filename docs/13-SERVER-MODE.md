@@ -204,6 +204,57 @@ Onna by default), switchable in the top bar.
 `~/Server/output`); edit (the transcript goes to the loaded local model or to
 Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
 
+### Add-ons in the dashboard
+
+- **Night shift** (+ task): work for the local AI while you sleep, each task
+  with its own start time (once, every day or weekdays) and time limit.
+  *Code* tasks run OpenCode headless in a separate git worktree of the project
+  (your own checkout is not touched), run the tests (the command you give, or
+  `npm test` / `cargo test` / `pytest` / Godot's headless check when it finds
+  one), then commit and push straight to the default branch. With **review
+  first**, when the tests fail, or when it runs out of time, the work goes to
+  the branch `nightshift/<id>` instead, with **merge** and **throw away** in
+  its report. It never force-pushes. *3D* tasks have the model write a
+  Sculta script (using Sculta's own reference and recipes), check it with
+  `sculta eval --strict`, retry with the errors up to six times, and save GLB,
+  STL, STEP and a preview in `~/3D/sculta/<name>/`. One task runs at a time;
+  tasks wait during maintenance and system updates. Reports are kept 30 days
+  (`~/.local/share/monarch/nightshift/reports`).
+- **Ask about a project** (chat mode *project: …*): the engine keeps a small
+  full-text index of the project's tracked text files
+  (`~/.local/state/monarch/codeindex`, a few MB each, updated as files change),
+  sends the model only the best few excerpts and asks for `file:line`
+  citations. It uses the small chat model, unless another model is busy
+  working, then it borrows that one rather than interrupting it.
+- **Playtest**: add a Godot project (on the machine, or `owner/name` on
+  GitHub). Every 10 minutes it looks for new commits and exports a Linux
+  build (Android too only if you switch **+📱** on for that game). The last
+  five builds are kept (`~/.local/share/monarch/playtest`); Godot's export
+  templates are fetched once and only the platforms used are kept (~150 MB).
+  The desktop app's **▶ play** downloads the build and starts it.
+- **Clipboard**: text shared between the dashboard, the apps (tray: *Share my
+  clipboard* / *Paste the latest shared clip here*) and the machine itself.
+  The last 20 clips, up to 100 kB each, in a file only you can read;
+  **clear all** forgets them.
+- **Backups**: your PC's projects go to a restic store on the machine
+  (`~/Backups/pc`, deduplicated and compressed). In the desktop app on the PC:
+  **back up this PC** (needs `restic` on the PC and Tailscale SSH to the
+  machine). It backs up now and every night at 03:30, skipping build output
+  and caches, and keeps 7 daily, 4 weekly and 6 monthly backups. Delete one,
+  or everything older than N days, from the dashboard; it warns past 50 GB.
+- **Ad blocking**: `monarch server adblock` installs AdGuard Home with DNS on
+  the machine's Tailscale address only and its admin page on this machine
+  (published to the tailnet at `https://<machine>:8445`). Then in the
+  Tailscale admin page, DNS: add the machine as a nameserver and turn on
+  *Override DNS servers*. Lookups go out encrypted (DNS over HTTPS). If the
+  machine is off, devices that use it cannot look names up: turn Tailscale
+  off on them or undo the override. `monarch server adblock off` stops it.
+- **Apps**: the latest MonARCH app builds (Arch package, .deb, AppImage, APK)
+  for download, from `~/.local/share/monarch/apps`.
+- **Notices**: night shift results, builds, backups, waiting updates, a full
+  disk, heat and the ad blocker being down are numbered notices
+  (`/api/notices`); the MonARCH app shows each as a notification.
+
 ## Games — `monarch game`
 
 `monarch game new <name>` makes a Godot 4 project in `~/Games` set up for AI

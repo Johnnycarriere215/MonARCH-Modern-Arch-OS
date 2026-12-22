@@ -91,6 +91,39 @@
   </div>
 </section>
 
+<section class="addons" aria-label="night shift, playtest, clipboard, backups, ad blocking">
+  <div class="wcard ns">
+    <h3><span>[15]</span> night shift <em id="nsNote">coding and 3D models while you sleep</em>
+      <button type="button" id="nsAdd" class="mini">+ task</button></h3>
+    <div id="nsList" class="nslist"></div>
+  </div>
+  <div class="wcard">
+    <h3><span>[16]</span> playtest <em>Godot builds of your games, for the PC</em></h3>
+    <div id="ptList" class="keylist"></div>
+    <form id="ptForm" class="row"><select id="ptSrc" title="a Godot project on the machine"></select><input id="ptRepo" placeholder="or GitHub owner/name" autocomplete="off"><button>+ game</button></form>
+  </div>
+  <div class="wcard">
+    <h3><span>[17]</span> clipboard <em>shared between your devices</em>
+      <button type="button" id="clipLaptop" class="ghost mini" title="Share what is copied on the machine">⇡ machine's</button>
+      <button type="button" id="clipClear" class="ghost mini" title="Forget every clip">clear all</button></h3>
+    <form id="clipForm" class="row"><input id="clipText" placeholder="paste text to share" autocomplete="off"><button>share</button></form>
+    <div id="clipList" class="keylist cliplist"></div>
+  </div>
+  <div class="wcard">
+    <h3><span>[18]</span> backups <em id="bkNote">your PC's projects, kept on the machine</em></h3>
+    <div id="bkList" class="keylist"></div>
+    <div class="row wrap" id="bkActs"></div>
+  </div>
+  <div class="wcard">
+    <h3><span>[19]</span> ad blocking <em>for every device on your tailnet</em></h3>
+    <div id="adState" class="adstate"></div>
+  </div>
+  <div class="wcard">
+    <h3><span>[20]</span> apps <em>the MonARCH app for your PC and phone</em></h3>
+    <div id="appList" class="keylist"></div>
+  </div>
+</section>
+
 <section class="deck">
   <div class="panel" id="p-jobs">
     <h3><span>[09]</span> jobs <em id="jobCount"></em></h3>
@@ -243,6 +276,32 @@
       Asking for one that is not in memory loads it (1–3 min) and unloads the other. Tailnet only, never the internet.</p>
     <div class="row"><button type="button" id="keyDlgSetup" hidden>set up opencode on this pc</button><button type="button" data-copy="#keyDlgCfg" class="ghost">copy</button><span class="grow"></span><button value="close" class="ghost">done</button></div>
     <p id="keyDlgMsg" class="msg"></p>
+  </form>
+</dialog>
+
+<dialog id="nsDlg" class="wide">
+  <form id="nsForm" method="dialog">
+    <h3>:: night shift task <em id="nsDlgNote"></em></h3>
+    <div class="row"><label>what<select id="nsKind"><option value="code">code in a project</option><option value="3d">3D model (Sculta)</option></select></label>
+      <label id="nsProjL">project<select id="nsProj"></select></label>
+      <label>model<select id="nsModel"><option value="fast">fast</option><option value="code">code (smart, slow)</option><option value="chat">chat (small)</option><option value="muse">muse</option></select></label></div>
+    <label>title<input id="nsTitle" maxlength="80" placeholder="short name (optional)"></label>
+    <label>prompt<textarea id="nsPrompt" rows="7" placeholder="what it should do, in as much detail as you like"></textarea></label>
+    <div class="row"><label>start<input id="nsWhen" type="datetime-local"></label>
+      <label>repeat<select id="nsRepeat"><option value="once">once</option><option value="daily">every day</option><option value="weekdays">weekdays</option></select></label>
+      <label>time limit<select id="nsLimit"><option value="1">1 h</option><option value="2">2 h</option><option value="4">4 h</option><option value="6" selected>6 h</option><option value="8">8 h</option><option value="12">12 h</option></select></label></div>
+    <div class="row" id="nsCodeOpts"><label class="check"><input type="checkbox" id="nsReview"> review first (its own branch, not main)</label>
+      <label>test command<input id="nsTest" placeholder="found on its own if empty, e.g. npm test"></label></div>
+    <p class="dim small">Results go straight to main when the tests pass, unless you tick review first. Tasks wait during maintenance and system updates.</p>
+    <div class="row"><button value="save" id="nsSave">save</button><button value="cancel" class="ghost" formnovalidate>cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="nsRep" class="wide">
+  <form method="dialog">
+    <h3>:: report <em id="nsRepTitle"></em></h3>
+    <div id="nsRepBody" class="nsrep"></div>
+    <div class="row"><span id="nsRepActs" class="row"></span><span class="grow"></span><button value="close" class="ghost">close</button></div>
   </form>
 </dialog>
 

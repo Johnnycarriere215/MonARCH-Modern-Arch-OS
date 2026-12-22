@@ -248,7 +248,7 @@ dialog.signin .row { justify-content: center; } dialog.signin #signinGo { paddin
 /* chat: more room, calmer scrolling */
 .deck { grid-template-columns: 1.1fr .85fr 1.7fr 1fr; }
 #p-chat { max-height: 640px; min-height: 480px; }
-#chatLog { overscroll-behavior: contain; scroll-behavior: auto; }
+#chatLog { scroll-behavior: auto; }   /* the wheel scrolls the chat, then the page at its ends */
 #chatLog .msg p { white-space: pre-wrap; }
 .chathead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .chathead #chatMode { margin-left: auto; font-size: 11px; padding: 1px 6px; text-transform: none; letter-spacing: 0; max-width: 140px; }
@@ -278,3 +278,30 @@ body.maint .models, body.maint #p-jobs { opacity: .5; }
 #updBtn.hot { color: var(--warn); border-color: var(--warn); animation: blink 2.4s steps(2) infinite; }
 #updDlg { width: 760px; } #updLog { max-height: 320px; overflow: auto; font-size: 11.5px; }
 #updAsk label { display: flex; gap: 10px; align-items: center; margin-top: 8px; } #updAsk input { flex: 1; }
+
+/* add-ons: night shift, playtest, clipboard, backups, ad blocking, apps */
+.addons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 6px 24px 10px; }
+.addons .ns { grid-column: span 2; grid-row: span 2; display: flex; flex-direction: column; }
+.addons h3 .mini, .wcard h3 .mini { float: right; margin-left: 6px; font-size: 10px; padding: 1px 8px; text-transform: none; letter-spacing: 0; }
+.nslist { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; max-height: 340px; scrollbar-width: thin; }
+.nsr { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.nsr .st { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--mut); }
+.nsr .st.running { color: var(--acc); animation: blink 1.6s steps(2) infinite; } .nsr .st.failed { color: var(--red); }
+.nsr .st.needs_review, .nsr .st.waiting { color: var(--warn); } .nsr .st.done, .nsr .st.scheduled { color: var(--cyan); }
+.nsr b { font-weight: 400; color: var(--fg2); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nsr small { color: var(--mut); font-size: 11px; }
+.nsr .acts { display: flex; gap: 4px; } .nsr .acts button, .keylist .kr .acts button { font-size: 11px; padding: 1px 8px; margin: 0; }
+.keylist .kr .acts { margin-left: auto; display: flex; gap: 4px; }
+.cliplist { max-height: 150px; overflow-y: auto; margin-top: 8px; }
+.cliplist .kr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.adstate .big { font-size: 22px; color: var(--fg2); } .adstate p { margin: 4px 0 8px; }
+.nsrep { max-height: 62vh; overflow-y: auto; } .nsrep pre { background: var(--bg2); padding: 8px; white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 300px; overflow-y: auto; }
+.nsrep img { max-width: 100%; border: 1px solid var(--sel); background: var(--bg2); }
+.nsrep .dl a { margin-right: 12px; color: var(--acc); }
+dialog textarea { background: var(--bg2); color: var(--fg); border: 1px solid var(--sel); font: inherit; padding: 6px; resize: vertical; }
+dialog label.check { flex-direction: row; align-items: center; gap: 6px; }
+.d-add { color: var(--cyan); } .d-del { color: var(--red); } .d-hunk { color: var(--mag); }
+@media (max-width: 1180px) { .addons { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 680px) { .addons { grid-template-columns: 1fr; padding-left: 12px; padding-right: 12px; } .addons .ns { grid-column: auto; grid-row: auto; } .nsr { grid-template-columns: 1fr; } }
+.warn-inline { color: var(--warn); } .addons h4 , .nsrep h4 { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--acc); font-weight: 400; } .nsrep h4 em { text-transform: none; letter-spacing: 0; }
+dialog label.check input { flex: 0 0 auto; min-width: 0; width: auto; } #nsCodeOpts > label:last-child { flex: 1; } #nsCodeOpts > label:last-child input { width: 100%; }

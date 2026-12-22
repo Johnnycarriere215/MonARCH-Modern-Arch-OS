@@ -821,13 +821,6 @@ function chatRender(pending, force) {
   // only follow the conversation when you are already at the bottom
   if (force || near) log.scrollTop = log.scrollHeight;
 }
-// calmer wheel: smaller steps, and the page does not scroll along at the ends
-$("#chatLog").addEventListener("wheel", (e) => {
-  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  e.preventDefault();
-  const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-  $("#chatLog").scrollTop += Math.max(-60, Math.min(60, step * 0.35));
-}, { passive: false });
 function chatForget(why) {
   if (!chatMsgs.length) return;
   chatMsgs.length = 0; chatRender(false, true);
@@ -841,6 +834,13 @@ $("#chatForm").addEventListener("submit", async (e) => {
   const text = $("#chatInput").value.trim(); if (!text) return;
   $("#chatInput").value = ""; chatMsgs.push({ role: "user", content: text }); chatRender(true, true);
   const mode = $("#chatMode").value;
+  if (mode.startsWith("project:")) {
+    try {
+      const r = await post("/api/codechat", { messages: chatMsgs, project: mode.slice(8) });
+      chatMsgs.push({ role: "assistant", content: (r.reply ?? "(no answer)") + (r.sources?.length ? `\n\nread: ${r.sources.join(", ")}` : "") + `\n(${r.model} model, ${r.seconds} s)` });
+    } catch (err) { chatMsgs.push({ role: "assistant", content: "error: " + err.message }); }
+    return chatRender();
+  }
   try {
     let r = await post("/api/chat", { messages: chatMsgs, mode });
     if (r.needs_model) {
@@ -886,7 +886,7 @@ async function openRemote(remoteCmd, title) {
 $("#sshBtn").onclick = () => openRemote("tmux new -A -s pc-ssh", "ssh into the machine");
 async function loadProjects() {
   try {
-    const ps = await api("/api/projects"); const sel = $("#ocDir"); const keep = sel.value || localStorage.getItem("monarch.ocdir");
+    const ps = await api("/api/projects"); PROJECTS = ps; chatProjects(); const sel = $("#ocDir"); const keep = sel.value || localStorage.getItem("monarch.ocdir");
     sel.innerHTML = ps.map((p) => `<option value="${esc(p)}">${esc(p.replace(/^~\/(Documents\/GitHub\/)?/, ""))}</option>`).join("") + `<option value="~">~ (home)</option>`;
     if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
   } catch {}
@@ -1081,6 +1081,7 @@ async function loadRules() {
   const sel = $("#chatMode"), keep = sel.value || localStorage.getItem("monarch.chatmode") || "";
   sel.innerHTML = `<option value="">plain</option>` + RULESL.map((r) => `<option value="${esc(r.name)}">${esc(r.title)}</option>`).join("");
   sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "";
+  chatProjects();
 }
 function rulesTabs() {
   $("#rulesTabs").innerHTML = RULESL.map((r) => `<button type="button" role="tab" data-rule="${esc(r.name)}" aria-selected="${r.name === RCUR}">${esc(r.title)}</button>`).join("");
@@ -1190,9 +1191,242 @@ function work(s) {
   if (workN % 5 === 0) api("/api/remote").then(remoteNote).catch(() => {});
   chatWatch(s.ai); maintShow(s); updTick(s);
   if (workN % 30 === 0) { loadProjects(); loadKeys(); loadRules(); }
+  addonsTick(s);
   workN++;
 }
 workNote();
+
+// ── add-ons: night shift, playtest, clipboard, backups, ad blocking, apps ──
+// Files behind the token: a plain browser saves them through a blob; the
+// desktop app catches [data-get] and saves them natively.
+async function getAuthed(path, name) {
+  const r = await fetch(cfg.base + path, { headers: { Authorization: "Bearer " + cfg.token } });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+}
+document.addEventListener("click", (e) => {
+  const g = e.target.closest?.("[data-get]"); if (!g) return;
+  e.preventDefault(); getAuthed(g.dataset.get, g.dataset.name || g.dataset.get.split("/").pop()).catch((err) => flash(err.message));
+});
+const ago = (t) => { const s = Date.now() / 1000 - t; return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
+const when = (t) => { const d = new Date(t * 1000), now = new Date(); const day = d.toDateString() === now.toDateString() ? "today" : d.toDateString() === new Date(Date.now() + 864e5).toDateString() ? "tomorrow" : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }); return day + " " + d.toTimeString().slice(0, 5); };
+let PROJECTS = [];
+
+// night shift
+const NS_LABEL = { scheduled: "scheduled", waiting: "waiting", running: "running", done: "done", failed: "failed", needs_review: "needs a look", cancelled: "cancelled" };
+let NSL = [];
+async function nsRefresh() {
+  try { const r = await api("/api/nightshift"); NSL = r.tasks; nsRender(r); } catch {}
+}
+function nsRender(r) {
+  $("#nsNote").textContent = r.blocked ? `waiting: ${r.blocked}` : r.running ? "working now" : "coding and 3D models while you sleep";
+  if (!NSL.length) { $("#nsList").innerHTML = `<p class="dim small">Nothing scheduled. + task: say what to do and when; it runs on the machine with the local AI and leaves a report here.</p>`; return; }
+  $("#nsList").innerHTML = NSL.map((t) => {
+    const st = t.state, last = t.last;
+    const info = st === "running" ? `running ${up(t.elapsed || 0)} · ${t.model}` :
+      ["scheduled", "waiting"].includes(st) ? `${when(t.run_at)}${t.repeat !== "once" ? " · " + (t.repeat === "daily" ? "every day" : "weekdays") : ""} · ${t.model}` :
+      last ? `${last.outcome} ${ago(last.ended)}` : "";
+    const where = t.kind === "3d" ? "3D model" : (t.project || "").replace(/^~\/(Documents\/GitHub\/)?/, "");
+    const acts = [
+      last ? `<button class="ghost" data-nsrep="${last.report}" data-nst="${t.id}">report</button>` : "",
+      st === "running" ? `<button class="danger" data-nsact="cancel" data-id="${t.id}">stop</button>` : `<button class="ghost" data-nsact="run-now" data-id="${t.id}" title="run it now">▶</button>`,
+      st !== "running" ? `<button class="ghost" data-nsedit="${t.id}">edit</button><button class="ghost" data-nsact="delete" data-id="${t.id}" title="delete this task">✕</button>` : "",
+    ].join("");
+    return `<div class="nsr"><span class="st ${st}">${NS_LABEL[st] || st}</span><div><b>${esc(t.title)}</b><small>${esc(where)} · ${esc(info)}</small></div><span class="acts">${acts}</span></div>`;
+  }).join("");
+}
+function nsDialog(t) {
+  const d = $("#nsDlg"); d.dataset.id = t?.id || "";
+  $("#nsDlgNote").textContent = t ? "editing" : "new";
+  $("#nsKind").value = t?.kind || "code"; $("#nsModel").value = t?.model || "fast";
+  $("#nsProj").innerHTML = PROJECTS.map((p) => `<option value="${esc(p)}">${esc(p.replace(/^~\/(Documents\/GitHub\/)?/, ""))}</option>`).join("");
+  if (t?.project) $("#nsProj").value = t.project;
+  $("#nsTitle").value = t?.title || ""; $("#nsPrompt").value = t?.prompt || "";
+  const at = new Date(((t?.run_at) || (Date.now() / 1000 + 600)) * 1000); at.setSeconds(0, 0);
+  $("#nsWhen").value = new Date(at - at.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  $("#nsRepeat").value = t?.repeat || "once"; $("#nsLimit").value = String(t?.limit_h || 6);
+  $("#nsReview").checked = !!t?.review; $("#nsTest").value = t?.test_cmd || "";
+  nsKind(); d.showModal();
+}
+function nsKind() { const code = $("#nsKind").value === "code"; $("#nsProjL").hidden = !code; $("#nsCodeOpts").hidden = !code; }
+$("#nsKind").onchange = nsKind;
+$("#nsAdd").onclick = () => nsDialog(null);
+$("#nsForm").addEventListener("submit", async (e) => {
+  if (e.submitter?.value !== "save") return;
+  e.preventDefault();
+  const id = $("#nsDlg").dataset.id;
+  const b = { kind: $("#nsKind").value, project: $("#nsProj").value, model: $("#nsModel").value, title: $("#nsTitle").value.trim(),
+    prompt: $("#nsPrompt").value, run_at: new Date($("#nsWhen").value).getTime() / 1000, repeat: $("#nsRepeat").value,
+    limit_h: +$("#nsLimit").value, review: $("#nsReview").checked, test_cmd: $("#nsTest").value.trim() };
+  try { await post(id ? `/api/nightshift/${id}/edit` : "/api/nightshift", b); $("#nsDlg").close(); nsRefresh(); }
+  catch (err) { flash("night shift: " + err.message); }
+});
+function diffHtml(d) {
+  return esc(d).split("\n").map((l) => l.startsWith("+") && !l.startsWith("+++") ? `<span class="d-add">${l}</span>` : l.startsWith("-") && !l.startsWith("---") ? `<span class="d-del">${l}</span>` : l.startsWith("@@") ? `<span class="d-hunk">${l}</span>` : l).join("\n");
+}
+async function nsReport(rid, tid) {
+  let r; try { r = await api(`/api/nightshift/report/${rid}`); } catch (e) { return flash(e.message); }
+  $("#nsRepTitle").textContent = `${r.title} · ${r.outcome} · ${new Date(r.started * 1000).toLocaleString()} · ${up(r.ended - r.started)}`;
+  let h = "";
+  if (r.why) h += `<p class="warn-inline">${esc(r.why)}</p>`;
+  if (r.error) h += `<p class="warn-inline">${esc(r.error)}</p>`;
+  if (r.kind === "3d" && r.outcome === "built") {
+    h += `<p><img id="nsImg" alt="preview of the model"></p><p class="dl">${(r.files || []).filter((f) => f !== "preview.png").map((f) => `<a href="#" data-get="/api/nightshift/report/${rid}/file/${encodeURIComponent(f)}" data-name="${esc(f)}">⇣ ${esc(f)}</a>`).join("")}</p><p class="dim small">Saved on the machine in ${esc(r.folder)}</p>`;
+  }
+  if (r.ai_summary) h += `<h4>what the AI says</h4><pre>${esc(r.ai_summary)}</pre>`;
+  if (r.commit) h += `<p class="dim">commit ${esc(r.commit)} · ${r.files_changed} files${r.outcome === "needs_review" ? ` · branch ${esc(r.branch)}` : ` · on ${esc(r.branch_target)}`}</p>`;
+  if (r.tests) h += `<h4>tests: ${r.tests.ok ? "passed" : "FAILED"} <em class="dim">${esc(r.tests.cmd)}</em></h4><pre>${esc(r.tests.output)}</pre>`;
+  if (r.diffstat) h += `<h4>changes</h4><pre>${esc(r.diffstat)}</pre>`;
+  if (r.diff) h += `<details><summary>full diff</summary><pre>${diffHtml(r.diff)}</pre></details>`;
+  if (r.attempts) h += `<h4>Sculta</h4>` + r.attempts.map((a, i) => `<pre>${i + 1}. ${a.ok ? "built" : "rejected"}\n${esc(a.output)}</pre>`).join("");
+  if (!r.diff && r.log_tail) h += `<details><summary>AI log</summary><pre>${esc(r.log_tail)}</pre></details>`;
+  $("#nsRepBody").innerHTML = h || `<p class="dim">Nothing to show.</p>`;
+  const t = NSL.find((x) => x.id === tid);
+  $("#nsRepActs").innerHTML = t?.state === "needs_review" && r.commit ? `<button type="button" data-nsact="merge" data-id="${tid}">merge into ${esc(r.branch_target)}</button><button type="button" class="danger" data-nsact="discard" data-id="${tid}">throw away</button>` : "";
+  $("#nsRep").showModal();
+  if (r.kind === "3d" && r.outcome === "built") {
+    try { const b = await fetch(cfg.base + `/api/nightshift/report/${rid}/file/preview.png`, { headers: { Authorization: "Bearer " + cfg.token } }); $("#nsImg").src = URL.createObjectURL(await b.blob()); } catch {}
+  }
+}
+document.addEventListener("click", async (e) => {
+  const rep = e.target.closest?.("[data-nsrep]"); if (rep) return nsReport(rep.dataset.nsrep, rep.dataset.nst);
+  const ed = e.target.closest?.("[data-nsedit]"); if (ed) return nsDialog(NSL.find((t) => t.id === ed.dataset.nsedit));
+  const a = e.target.closest?.("[data-nsact]"); if (!a) return;
+  const act = a.dataset.nsact, t = NSL.find((x) => x.id === a.dataset.id);
+  const sure = { delete: `Delete the task "${t?.title}" and its schedule? Reports stay for 30 days.`, cancel: `Stop "${t?.title}" now? What it changed so far is thrown away.`,
+    discard: `Throw away what "${t?.title}" made? Its branch is deleted.`, merge: `Put what "${t?.title}" made on the main branch and push it?` }[act];
+  if (sure && !(await ask(sure, act === "merge" ? "merge" : "yes"))) return;
+  try { const r = await post(`/api/nightshift/${a.dataset.id}/${act}`); if (r.blocked) flash(`It starts after the ${r.blocked}.`); if (["merge", "discard"].includes(act)) $("#nsRep").close(); nsRefresh(); }
+  catch (err) { flash("night shift: " + err.message); }
+});
+
+// playtest
+let PTL = { games: [] };
+async function ptRefresh() {
+  try { PTL = await api("/api/playtest"); } catch { return; }
+  const sel = $("#ptSrc"), keep = sel.value;
+  sel.innerHTML = `<option value="">a project on the machine…</option>` + PROJECTS.map((p) => `<option value="${esc(p)}">${esc(p.replace(/^~\/(Documents\/GitHub\/)?/, ""))}</option>`).join("");
+  sel.value = keep;
+  $("#ptList").innerHTML = PTL.games.map((g) => {
+    const b = g.builds?.[0], building = PTL.building === g.id;
+    const state = building ? `<span class="st running">building…</span>` : b ? (b.ok ? `${esc(b.commit)} · ${ago(b.t)}` : `<span class="warn-inline">failed ${ago(b.t)}</span>`) : "no build yet";
+    const play = b?.ok ? b.files.map((f) => f.endsWith(".zip") ? (NATIVE?.playBuild ? `<button data-play="/api/playtest/${g.id}/${b.dir}/${encodeURIComponent(f)}" data-name="${esc(f)}">▶ play</button>` : `<button class="ghost" data-get="/api/playtest/${g.id}/${b.dir}/${encodeURIComponent(f)}" data-name="${esc(f)}">⇣ pc</button>`) : `<button class="ghost" data-get="/api/playtest/${g.id}/${b.dir}/${encodeURIComponent(f)}" data-name="${esc(f)}">⇣ apk</button>`).join("") : "";
+    return `<div class="kr"><b>${esc(g.name)}</b><span>${state}${g.mobile ? " · +android" : ""}</span><span class="acts">${play}<button class="ghost" data-pt="build" data-id="${g.id}" title="build now">⟳</button><button class="ghost" data-pt="mobile" data-on="${g.mobile ? "" : "1"}" data-id="${g.id}" title="${g.mobile ? "stop making Android builds" : "also make Android builds"}">${g.mobile ? "−📱" : "+📱"}</button><button class="ghost" data-pt="remove" data-id="${g.id}" title="stop building this game">✕</button></span></div>`;
+  }).join("") || `<p class="dim small">Add a Godot game: it builds for the PC every time you push${PTL.godot ? "" : " (Godot is not installed on the machine)"}.</p>`;
+}
+$("#ptForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const source = $("#ptRepo").value.trim() || $("#ptSrc").value; if (!source) return flash("Pick a project or type a GitHub repo.");
+  try { await post("/api/playtest", { source }); $("#ptRepo").value = ""; flash("Added: the first build starts now (the first one also fetches Godot's export templates once)."); ptRefresh(); }
+  catch (err) { flash("playtest: " + err.message); }
+});
+document.addEventListener("click", async (e) => {
+  const p = e.target.closest?.("[data-play]");
+  if (p) { try { flash("Downloading the build…"); await NATIVE.playBuild(p.dataset.play, p.dataset.name); } catch (err) { flash("play: " + err); } return; }
+  const a = e.target.closest?.("[data-pt]"); if (!a) return;
+  const g = PTL.games.find((x) => x.id === a.dataset.id);
+  if (a.dataset.pt === "remove" && !(await ask(`Stop building ${g?.name}? Its builds on the machine are deleted (your code is not touched).`, "yes"))) return;
+  try { await post(`/api/playtest/${a.dataset.id}/${a.dataset.pt}`, { on: !!a.dataset.on }); ptRefresh(); } catch (err) { flash("playtest: " + err.message); }
+});
+
+// clipboard
+async function clipRefresh() {
+  let r; try { r = await api("/api/clipboard"); } catch { return; }
+  $("#clipList").innerHTML = r.clips.map((c) => `<div class="kr"><b title="${esc(c.text.slice(0, 400))}">${esc(c.text.slice(0, 200))}</b><span>${esc(c.from)} · ${ago(c.t)}</span><span class="acts"><button class="ghost" data-clip="${c.id}">copy</button></span></div>`).join("") || `<p class="dim small">Nothing shared yet.</p>`;
+  $("#clipList").clips = r.clips;
+}
+$("#clipForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); const text = $("#clipText").value; if (!text.trim()) return;
+  try { await post("/api/clipboard", { text, from: NATIVE ? "pc app" : /Android|iPhone/.test(navigator.userAgent) ? "phone" : "browser" }); $("#clipText").value = ""; clipRefresh(); } catch (err) { flash("clipboard: " + err.message); }
+});
+$("#clipLaptop").onclick = async () => { try { await post("/api/clipboard/laptop"); clipRefresh(); } catch (err) { flash("clipboard: " + err.message); } };
+$("#clipClear").onclick = async () => { if (await ask("Forget every shared clip?", "clear")) { await post("/api/clipboard/clear").catch(() => {}); clipRefresh(); } };
+document.addEventListener("click", async (e) => {
+  const c = e.target.closest?.("[data-clip]"); if (!c) return;
+  const clip = ($("#clipList").clips || []).find((x) => x.id === c.dataset.clip);
+  try { await navigator.clipboard.writeText(clip.text); c.textContent = "✓"; setTimeout(() => (c.textContent = "copy"), 1500); }
+  catch { flash("This browser blocked copying: select the text instead."); }
+});
+
+// backups
+let BK = null;
+async function bkRefresh(force) {
+  try { BK = await api("/api/backups" + (force ? "?refresh=1" : "")); } catch { return; }
+  if (!BK.ready) {
+    $("#bkNote").textContent = "not set up yet";
+    $("#bkList").innerHTML = `<p class="dim small">${NATIVE?.backupSetup ? "Back up this PC: your projects go to the machine every night at 03:30, only what changed." : "Set it up from the MonARCH app on your PC: ⚙ → back up this PC."}</p>`;
+    $("#bkActs").innerHTML = NATIVE?.backupSetup ? `<button id="bkSetup">back up this PC</button>` : ""; return;
+  }
+  $("#bkNote").textContent = `${BK.snapshots.length} backups · ${size(BK.size)} on the machine${BK.warn ? " · getting big" : ""}`;
+  $("#bkList").innerHTML = BK.snapshots.slice(0, 30).map((s) => `<div class="kr"><b>${new Date(s.time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</b><span>${esc(s.host)}${s.added != null ? " · +" + size(s.added) : ""}</span><span class="acts"><button class="ghost" data-bkdel="${s.id}" title="delete this backup">✕</button></span></div>`).join("") || `<p class="dim small">No backups yet: the first runs tonight.</p>`;
+  $("#bkActs").innerHTML = `<button class="ghost" id="bkOld">delete older than…</button><button class="ghost" id="bkRef">⟳</button>${NATIVE?.backupSetup ? `<button class="ghost" id="bkSetup">set up this PC again</button>` : ""}`;
+}
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  if (t.id === "bkRef") return bkRefresh(true);
+  if (t.id === "bkSetup") {
+    try {
+      const info = await post("/api/backups/setup"), m = target();
+      if (m.user && (m.ip || m.name)) info.repo = `sftp:${m.user}@${m.ip || m.name}:${info.path}`;   // the address ssh uses
+      flash(await NATIVE.backupSetup(info)); bkRefresh(true);
+    } catch (err) { flash("backups: " + err); } return;
+  }
+  if (t.id === "bkOld") {
+    const days = prompt("Delete backups older than how many days?", "90"); if (!days || !(+days > 0)) return;
+    const n = BK.snapshots.filter((s) => Date.now() - new Date(s.time) > days * 864e5).length;
+    if (!n) return flash("No backups are that old.");
+    if (!(await ask(`Delete ${n} backup${n > 1 ? "s" : ""} older than ${days} days? This cannot be undone.`, "delete"))) return;
+    try { await post("/api/backups/delete", { older_days: +days }); flash("Deleting: it takes a minute to give the space back."); } catch (err) { flash("backups: " + err.message); } return;
+  }
+  const d = t.closest?.("[data-bkdel]"); if (!d) return;
+  const s = BK.snapshots.find((x) => x.id === d.dataset.bkdel);
+  if (!(await ask(`Delete the backup from ${new Date(s.time).toLocaleString()}? This cannot be undone.`, "delete"))) return;
+  try { await post("/api/backups/delete", { ids: [s.id] }); flash("Deleting: it takes a minute to give the space back."); setTimeout(() => bkRefresh(true), 20000); } catch (err) { flash("backups: " + err.message); }
+});
+
+// ad blocking
+async function adRefresh() {
+  let a; try { a = await api("/api/adblock"); } catch { return; }
+  if (!a.installed) { $("#adState").innerHTML = `<p class="dim small">Not set up. On the machine run <code>monarch server adblock</code>, then follow its one step in the Tailscale admin page.</p>`; return; }
+  if (!a.running) { $("#adState").innerHTML = `<p class="warn-inline">The ad blocker is not answering. Devices that use it cannot look up names: on the machine run <code>sudo systemctl restart adguardhome</code>.</p>`; return; }
+  const pct = a.queries ? Math.round(100 * a.blocked / a.queries) : 0;
+  const paused = !a.on && a.paused_until;
+  $("#adState").innerHTML = `<div class="big">${(a.blocked || 0).toLocaleString()} <small class="dim">blocked today · ${pct}% of ${(a.queries || 0).toLocaleString()}</small></div>
+    <p class="${a.on ? "dim" : "warn-inline"}">${a.on ? "on for every device on your tailnet" : paused ? "paused for a few minutes" : "OFF: ads get through"}</p>
+    <div class="row">${a.on ? `<button class="ghost" data-ad="pause">pause 10 min</button><button class="ghost" data-ad="off">turn off</button>` : `<button data-ad="on">turn on</button>`}</div>`;
+}
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest?.("[data-ad]"); if (!a) return;
+  try { await post("/api/adblock", { action: a.dataset.ad }); adRefresh(); } catch (err) { flash("ad blocking: " + err.message); }
+});
+
+// apps
+async function appsRefresh() {
+  let l; try { l = await api("/api/apps"); } catch { return; }
+  const kind = (n) => n.endsWith(".apk") ? "phone (Android)" : n.endsWith(".pkg.tar.zst") ? "Arch / CachyOS" : n.endsWith(".deb") ? "Debian / Ubuntu" : n.endsWith(".AppImage") ? "any Linux" : "checksums";
+  $("#appList").innerHTML = l.map((f) => `<div class="kr"><b>${esc(kind(f.name))}</b><span>${esc(f.name)} · ${size(f.size)}</span><span class="acts"><button class="ghost" data-get="/api/apps/${encodeURIComponent(f.name)}" data-name="${esc(f.name)}">⇣</button></span></div>`).join("") || `<p class="dim small">No app builds on the machine yet.</p>`;
+}
+
+// code chat: ask about a project
+function chatProjects() {
+  const sel = $("#chatMode"); if (!sel || !PROJECTS.length) return;
+  sel.querySelector("optgroup.proj")?.remove();
+  const g = document.createElement("optgroup"); g.className = "proj"; g.label = "ask about a project";
+  g.innerHTML = PROJECTS.map((p) => `<option value="project:${esc(p)}">project: ${esc(p.replace(/^~\/(Documents\/GitHub\/)?/, ""))}</option>`).join("");
+  sel.appendChild(g);
+  const keep = localStorage.getItem("monarch.chatmode"); if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+}
+
+let addN = 0, lastNs = 0;
+function addonsTick(s) {
+  const nsChanged = s.nightshift && (s.nightshift.running || "") + s.notices_last !== lastNs;
+  if (addN % 5 === 0 || nsChanged) { nsRefresh(); lastNs = (s.nightshift?.running || "") + s.notices_last; }
+  if (addN % 5 === 0) clipRefresh();
+  if (addN % 15 === 0 || (s.playtest_building && addN % 5 === 0)) ptRefresh();
+  if (addN % 30 === 0) { bkRefresh(); adRefresh(); }
+  if (addN % 150 === 0) appsRefresh();
+  addN++;
+}
 
 let n = 0;
 async function tick(all) {

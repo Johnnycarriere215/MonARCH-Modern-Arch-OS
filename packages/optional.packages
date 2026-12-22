@@ -50,6 +50,9 @@ sunshine                      # remote desktop host (Moonlight connects to it)
 whisper-cpp                   # transcription for the dashboard's jobs
 ffmpeg                        # footage: audio extraction, edit renders
 opencode                      # coding agent on the local model
+restic                        # the PC backups the dashboard keeps (monarch server)
+adguardhome                   # ad blocking for your tailnet (monarch server adblock)
+godot                         # playtest builds of your games
 cmake                         # building llama.cpp (monarch ai install)
 vulkan-headers
 shaderc
