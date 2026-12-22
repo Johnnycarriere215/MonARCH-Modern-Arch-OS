@@ -36,13 +36,15 @@ at a time**:
 | | Model | For | Speed on the reference laptop (i7-8665U, CPU) |
 |---|---|---|---|
 | `chat` | Qwen3.5 4B Q4_K_M (2.7 GB) | chatting, running the dashboard; not code | ~7.5 tokens/s writing |
-| `fast` | Qwen3.6 35B-A3B UD-Q4_K_M (22.1 GB), 64k context | coding with tools (OpenCode); a mixture of experts, ~3B parameters work per word | FASTSPEED |
+| `fast` | Qwen3.6 35B-A3B UD-Q4_K_M (22.1 GB), 64k context | coding with tools (OpenCode); a mixture of experts, ~3B parameters work per word | ~7.6 tokens/s writing, ~26 reading |
 | `code` | Muse Glimmer 1.5 30B Q6_K (22.9 GB), 64k context | coding and everything else | ~1 token/s writing, ~4 reading |
 
 - `monarch ai use chat|fast|code` switches. If another model is loaded it asks
   first (and says when it is busy answering), unloads it, checks it is gone,
   then loads the new one. The dashboard asks the same question.
 - `monarch ai done` unloads the loaded model and frees its memory.
+- On the reference laptop OpenCode's first answer takes ~11 minutes with `fast`
+  (its own instructions are ~6,400 tokens to read) and ~38 with `code`.
 - Server mode loads the coding model at startup; laptop mode loads nothing
   until you ask (`monarch ai start`).
 - Pure CPU beats the Intel UHD 620 here for both reading and writing
