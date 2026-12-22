@@ -152,7 +152,7 @@ dialog p { line-height: 1.55; } dialog label { display: flex; flex-direction: co
   .stage { grid-template-columns: 1fr 1fr; } .core { grid-column: 1 / -1; grid-row: 1; min-height: 0; }
   #wires { display: none; } .deck { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 680px) { .stage, .deck { grid-template-columns: 1fr; } .top { flex-wrap: wrap; } .theme { display: none; } }
+@media (max-width: 680px) { .stage, .deck { grid-template-columns: 1fr; } .stage { row-gap: 14px; } .top { flex-wrap: wrap; } .theme { display: none; } }
 
 
 /* the great eye: a lidless eye of fire drawn on a canvas over the same box */
