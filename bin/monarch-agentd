@@ -1547,6 +1547,9 @@ def restore_after_restart():
     RESTORE.unlink(missing_ok=True)
     if not want or MAINTF.exists():
         return
+    if not ai_env().get("DEFAULT"):   # DEFAULT="" in ai.env: no model at start-up, not even after a restart
+        event("ai", f"no model loaded at start-up (it loads when something asks for it; {want} was loaded before)")
+        return
     server = read("/run/monarch/profile", "laptop").strip() == "server"
     for i in range(120):   # the AI server may still be starting (up to 10 min)
         time.sleep(5)

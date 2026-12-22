@@ -156,6 +156,8 @@ setup() {
   local cngl=${MONARCH_AI_CODE_NGL:-0} hngl=${MONARCH_AI_CHAT_NGL:-0}
   local fctx=${MONARCH_AI_FAST_CTX:-65536} mctx=${MONARCH_AI_MUSE_CTX:-65536}
   local deflt=""; for m in fast code muse chat; do v=${!m}; [[ -n $v ]] && { deflt=$m; break; }; done   # the fast coder when it is there
+  # setup run again: keep the start-up choice you have, including "nothing"
+  [[ -f $envf ]] && grep -q '^DEFAULT=' "$envf" && deflt=$(get DEFAULT)
   cat > "$envf" <<EOF
 # MonARCH local AI (monarch ai setup). Read by monarch-ai@$USER.service.
 LLAMA_SERVER="$server"
