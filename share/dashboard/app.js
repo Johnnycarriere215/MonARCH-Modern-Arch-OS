@@ -255,9 +255,9 @@ function flameStep() {
         const dist = (e - 1) * Math.sqrt(x * x + y * y) / e;
         const act = BUCK[Math.min(NB - 1, Math.floor(((Math.atan2(y, x) + Math.PI) / (Math.PI * 2)) * NB))];
         const n = fbm(x * 0.05, y * 0.018 + t * 1.4), n2 = vn(x * 0.1, y * 0.05 + t * 2.4);
-        const reach = (10 + 95 * n * n * n + 14 * n2) * (y < 0 ? 1.35 - 0.5 * Math.abs(x) / 230 : 0.4) * heat * (1 + act * 1.4);
+        const reach = (10 + 95 * n * n * n + 14 * n2) * (0.4 + (0.95 - 0.5 * Math.abs(x) / 230) * Math.min(1, Math.max(0, (18 - y) / 40))) * heat * (1 + act * 1.4);
         I = (1 - dist / reach) * (0.75 + 0.5 * n2);
-        if (I > 0) A = Math.min(1, I * 1.7);
+        if (I > 0) A = Math.min(1, I * 1.7) * Math.min(1, (230 - Math.abs(x)) / 34, (150 + y) / 24);   // fade out before the edges
       }
       if (A <= 0) { PIX[p + 3] = 0; continue; }
       const c = Math.max(0, Math.min(255, (I * 205) | 0)) * 3;
