@@ -799,6 +799,7 @@ def service(name, action):
     return r.returncode == 0
 
 
+CLIENTS = {}   # (address, program) -> last request, for /api/clients
 RESTART = {}   # {"at": time, "mode": ...} once a restart was asked for
 
 
@@ -1616,6 +1617,18 @@ class H(BaseHTTPRequestHandler):
         a = self.headers.get("Authorization", "")
         q = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = secrets.compare_digest(a, f"Bearer {TOKEN}") or (q and secrets.compare_digest(q, TOKEN))
+        # who talks to the engine (tailscale serve passes the device's address on)
+        who = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        ua = (self.headers.get("User-Agent") or "?")[:80]
+        with lock:
+            c = CLIENTS.setdefault((who, ua), {"ip": who, "agent": ua, "paths": {}})
+            pth = re.sub(r"/[0-9a-f]{10}/.*$", "/<file>", urlparse(self.path).path)[:60]
+            c.update(last=time.time(), path=pth, ok=bool(ok))
+            c["paths"][pth] = c["paths"].get(pth, 0) + 1
+            if len(c["paths"]) > 60:
+                c["paths"].pop(next(iter(c["paths"])))
+            if len(CLIENTS) > 40:
+                del CLIENTS[min(CLIENTS, key=lambda k: CLIENTS[k]["last"])]
         if not ok:
             self.send(401, {"error": "token needed (~/.config/monarch/agent.token)"})
         return ok
@@ -1635,6 +1648,9 @@ class H(BaseHTTPRequestHandler):
             q = parse_qs(u.query)
             if path == "/api/status":
                 return self.send(200, status())
+            if path == "/api/clients":
+                with lock:
+                    return self.send(200, sorted(CLIENTS.values(), key=lambda c: -c["last"]))
             if path == "/api/events":
                 since = float(q.get("since", ["0"])[0])
                 with lock:

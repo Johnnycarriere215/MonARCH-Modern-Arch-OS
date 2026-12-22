@@ -1063,13 +1063,15 @@ def outbox_add(path):
 def outbox_list():
     with L:
         _load_outbox()
-        return [{k: o[k] for k in ("id", "name", "size", "t")} for o in reversed(OUTBOX)]
+        return [{k: o.get(k) for k in ("id", "name", "size", "t", "got")} for o in reversed(OUTBOX)]
 
 
 def outbox_file(oid, name):
     with L:
         _load_outbox()
         o = next((o for o in OUTBOX if o["id"] == oid and o["name"] == name), None)
+        if o:   # when a device last downloaded it (the dashboard shows "picked up")
+            o["got"] = time.time(); _jsave(OUTF, OUTBOX, private=True)
     if not o:
         raise ValueError("that file is no longer offered (they last a day)")
     return Path(o["path"])
