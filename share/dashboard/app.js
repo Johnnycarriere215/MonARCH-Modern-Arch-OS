@@ -860,6 +860,12 @@ $("#chatForm").addEventListener("submit", async (e) => {
 const NATIVE = window.monarchNative || null;
 let CAPS = { terminal: false, moonlight: false, opencode: false };
 if (NATIVE?.caps) NATIVE.caps().then((c) => { CAPS = c || CAPS; workNote(); }).catch(() => {});
+// ask the app again before each use: Moonlight (or a terminal) may have been
+// installed after the app opened
+async function freshCaps() {
+  if (NATIVE?.caps) { try { CAPS = (await NATIVE.caps()) || CAPS; } catch {} }
+  return CAPS;
+}
 function workNote() { $("#workNote").textContent = CAPS.terminal ? "opens on this computer" : "copy the command (the desktop app opens it for you)"; }
 const target = () => {
   const l = last?.services?.link || {};
@@ -911,15 +917,18 @@ async function moonlight() {
     if (r.needs_signin) return openSignin("Remote desktop needs you signed in on the machine.");
     if (!r.ok) return flash("remote desktop did not start; see live events");
     if (!r.paired) { flash("pair Moonlight first (pair moonlight)"); return pairMoonlight(); }
-    const t = target();
-    if (CAPS.moonlight) { await NATIVE.moonlightStream(t.ip || t.name); flash("remote desktop opening in a new window"); }
-    else showCmd("remote desktop is ready", "Open it with Moonlight on this device:", `moonlight stream ${t.ip || t.name} Desktop`);
-  } catch (e) { flash("remote desktop: " + e.message); }
+    const t = target(), host = t.name || t.ip, cmd = `moonlight stream ${host} Desktop`;
+    if ((await freshCaps()).moonlight) {
+      try { await NATIVE.moonlightStream(host); flash("remote desktop opening in a new window"); }
+      catch (e) { showCmd("remote desktop is ready", `Moonlight did not start (${e?.message || e}). Run this instead:`, cmd); }
+    } else showCmd("remote desktop is ready", "Open it with Moonlight on this device:", cmd);
+  } catch (e) { flash("remote desktop: " + (e?.message || e)); }
   finally { b.disabled = false; b.classList.remove("wait"); b.textContent = "▶ moonlight"; }
 }
 $("#moonBtn").onclick = moonlight;
 async function pairMoonlight() {
-  const t = target(), host = t.ip || t.name, pin = String(Math.floor(1000 + Math.random() * 9000));
+  const t = target(), host = t.name || t.ip, pin = String(Math.floor(1000 + Math.random() * 9000));
+  await freshCaps();
   const done = post("/api/remote/pair", { pin, name: CAPS.platform ? "MonARCH app (" + CAPS.platform + ")" : "Moonlight" });
   if (CAPS.moonlight) { flash("pairing Moonlight…"); NATIVE.moonlightPair(host, pin).catch((e) => flash("moonlight: " + e)); }
   else showCmd("pair Moonlight (once)", `Run this on the device with Moonlight within a minute; the dashboard types PIN ${pin} into the machine for you:`, `moonlight pair ${host} --pin ${pin}`);
