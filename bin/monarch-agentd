@@ -895,9 +895,14 @@ def ai_keys():
     return meta
 
 
-def ai_base_url():
+def ai_base_url(plain=False):
+    """The address other devices use. HTTPS (tailnet only, `monarch link web`)
+    when Tailscale serves it on 8443, else plain HTTP on the AI's own port,
+    which is fine inside the tailnet (WireGuard encrypts it) for most apps."""
     link = _slow["data"].get("link") or link_state()
     host = link.get("name") or link.get("address") or os.uname().nodename
+    if not plain and link.get("name") and ":8443" in sh(["tailscale", "serve", "status"]):
+        return f"https://{host}:8443/v1"
     return f"http://{host}:{ai_env().get('PORT', '8080')}/v1"
 
 
@@ -947,7 +952,8 @@ def ai_key_new(name):
         _write600(RMETA, json.dumps(meta, indent=1))
     event("ai", f"new AI key for {name}")
     ai_restart_keep_model("new key")
-    return {"ok": True, "name": name, "key": key, "base_url": ai_base_url(), "models": ai_remote_models()}
+    return {"ok": True, "name": name, "key": key, "base_url": ai_base_url(), "plain_url": ai_base_url(True),
+            "models": ai_remote_models()}
 
 
 def ai_key_revoke(name):
@@ -1623,7 +1629,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, files())
             if path == "/api/ai/keys":
                 return self.send(200, {"keys": [{"name": k, "created": v["created"], "tail": v["tail"]} for k, v in ai_keys().items()],
-                                       "base_url": ai_base_url(), "models": ai_remote_models()})
+                                       "base_url": ai_base_url(), "plain_url": ai_base_url(True), "models": ai_remote_models()})
             if path == "/api/projects":
                 return self.send(200, projects())
             if path == "/api/terminals":

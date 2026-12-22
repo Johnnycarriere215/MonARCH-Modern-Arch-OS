@@ -1,6 +1,7 @@
 # MonARCH local AI: llama.cpp's llama-server in router mode, run as the user
-# named after the @ (monarch-ai@<user>.service). Two models (chat, code), at
-# most one in memory, never loaded by itself: `monarch ai use chat|code`.
+# named after the @ (monarch-ai@<user>.service). Several models, at most one in
+# memory. A request that names another model loads it (and unloads the one in
+# memory), like a hosted API: OpenCode on another PC can pick any of them.
 # Settings: ~<user>/.config/monarch/ai.env and ai-models.ini (monarch ai setup).
 # Logs: journalctl -u monarch-ai@<user>.
 [Unit]
@@ -12,7 +13,7 @@ Wants=network-online.target
 User=%i
 EnvironmentFile=/home/%i/.config/monarch/ai.env
 ExecStartPre=/bin/sh -c 'test -f /home/%i/.config/monarch/ai-remote.keys || install -m600 /dev/null /home/%i/.config/monarch/ai-remote.keys'
-ExecStart=/bin/sh -c 'exec "$LLAMA_SERVER" --models-preset "$PRESET" --models-max 1 --no-models-autoload --host "$HOST" --port "$PORT" --api-key-file /home/%i/.config/monarch/ai.key --api-key-file /home/%i/.config/monarch/ai-remote.keys'
+ExecStart=/bin/sh -c 'exec "$LLAMA_SERVER" --models-preset "$PRESET" --models-max 1 --host "$HOST" --port "$PORT" --api-key-file /home/%i/.config/monarch/ai.key --api-key-file /home/%i/.config/monarch/ai-remote.keys'
 # load the default model (server mode: the coding model) once the router is up
 ExecStartPost=/bin/sh -c 'test -n "$DEFAULT" || exit 0; for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $(cat /home/%i/.config/monarch/ai.key)" -H "Content-Type: application/json" -d "{\\"model\\":\\"$DEFAULT\\"}" http://127.0.0.1:$PORT/models/load >/dev/null && exit 0; sleep 1; done; exit 0'
 Restart=on-failure

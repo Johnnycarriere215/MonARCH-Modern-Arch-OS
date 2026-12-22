@@ -85,7 +85,7 @@
     <p class="dim small" id="remoteNote"></p>
   </div>
   <div class="wcard">
-    <h3><span>[14]</span> ai keys <em>use these models in OpenCode on another machine</em></h3>
+    <h3><span>[14]</span> ai keys <em>use these models like an API key: OpenCode, Codex, any app</em></h3>
     <div id="keyList" class="keylist"></div>
     <form id="keyForm" class="row"><input id="keyName" placeholder="name of the device, e.g. my pc" maxlength="40" autocomplete="off"><button>+ new key</button></form>
   </div>
@@ -233,10 +233,15 @@
     <p>It's shown <b>only now</b>; copy it or set it up below. Revoke it here any time.</p>
     <label>key <span class="row"><input id="keyDlgKey" readonly><button type="button" data-copy="#keyDlgKey">copy</button></span></label>
     <label>address <span class="row"><input id="keyDlgUrl" readonly><button type="button" data-copy="#keyDlgUrl">copy</button></span></label>
-    <label>OpenCode: add to <code>~/.config/opencode/opencode.json</code> under <code>"provider"</code>
-      <pre id="keyDlgCfg" class="screen small"></pre></label>
-    <p class="dim small">The machine runs one model at a time: load the one you want in the models bar first.</p>
-    <div class="row"><button type="button" id="keyDlgSetup" hidden>set up opencode on this pc</button><button type="button" data-copy="#keyDlgCfg" class="ghost">copy config</button><span class="grow"></span><button value="close" class="ghost">done</button></div>
+    <label>use it in <select id="keyDlgFmt">
+        <option value="opencode">OpenCode</option><option value="codex">Codex CLI</option>
+        <option value="openai">any OpenAI-style app</option><option value="anthropic">any Anthropic-style app</option>
+        <option value="curl">test it (curl)</option></select></label>
+    <p id="keyDlgWhere" class="dim small"></p>
+    <pre id="keyDlgCfg" class="screen small"></pre>
+    <p class="dim small">Works like a hosted API key: ask for any model by name (<span id="keyDlgModels"></span>).
+      Asking for one that is not in memory loads it (1–3 min) and unloads the other. Tailnet only, never the internet.</p>
+    <div class="row"><button type="button" id="keyDlgSetup" hidden>set up opencode on this pc</button><button type="button" data-copy="#keyDlgCfg" class="ghost">copy</button><span class="grow"></span><button value="close" class="ghost">done</button></div>
     <p id="keyDlgMsg" class="msg"></p>
   </form>
 </dialog>

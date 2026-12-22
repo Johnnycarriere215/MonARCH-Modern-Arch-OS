@@ -156,8 +156,14 @@ Onna by default), switchable in the top bar.
   what runs in it, a live view of its screen and a box to type into it (plus
   Ctrl-C, Tab, arrows). kitty needs `listen_on` (in MonARCH's kitty.conf);
   windows opened before that are not listed.
-- **AI keys** ([14]): a key per device for using the local models from
-  OpenCode elsewhere, at `http://<machine>:8080/v1`. Each key is shown once;
+- **AI keys** ([14]): a key per device that works like a hosted API key, in
+  OpenCode, Codex or any app that lets you set the address. The address is
+  `https://<machine>:8443/v1` (tailnet only, set up by `monarch link web`) or
+  `http://<machine>:8080/v1`. It speaks the OpenAI chat and Responses APIs and
+  the Anthropic Messages API (key as `Authorization: Bearer` or `x-api-key`).
+  Ask for any model by name; one that is not in memory is loaded first (a few
+  minutes) and the other unloaded. The key dialog has ready-to-paste setups
+  for each kind of app. Each key is shown once;
   revoke it and only that device stops. Also `monarch ai key new <name>`,
   `monarch ai key list`, `monarch ai key revoke <name>`. Keys live in
   `~/.config/monarch/ai-remote.keys`; the machine's own key (`ai.key`) is

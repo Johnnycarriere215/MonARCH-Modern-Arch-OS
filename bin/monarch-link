@@ -95,6 +95,8 @@ setup() {
 web() {
   local site=${1:-} cfg="${XDG_CONFIG_HOME:-$HOME/.config}/monarch" name
   tailscale serve --bg --https=443 http://127.0.0.1:7700 || die "Tailscale refused; if it printed a link, open it once to allow HTTPS for your devices, then run this again"
+  # the AI's API (keys from the dashboard) at https://<name>:8443/v1, tailnet only
+  tailscale serve --bg --https=8443 http://127.0.0.1:8080 || warn "could not serve the AI over HTTPS (http://<name>:8080/v1 still works)"
   name=$(tailscale status --json | python3 -c "import json,sys; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))")
   if [[ -n $site ]]; then
     [[ $site == https://* ]] || die "the site must start with https://"

@@ -990,14 +990,36 @@ function ocConfig(r) {
   return { "monarch-remote": { name: "MonARCH AI (" + (last?.host || "machine") + ")", package: "@opencode/ai/providers/openai-compatible",
     settings: { baseURL: r.base_url, apiKey: r.key, headerTimeout: false, chunkTimeout: false }, models } };
 }
+// ready-to-paste setups for the key that was just made
+let KEYR = null;
+function keyFmt() {
+  const r = KEYR; if (!r) return;
+  const url = r.base_url, root = url.replace(/\/v1$/, ""), m = Object.keys(r.models)[0] || "fast";
+  const f = {
+    opencode: ["Add to ~/.config/opencode/opencode.json under \"providers\" (or press the button below in the desktop app). Then pick monarch-remote/" + m + " with /models.",
+      JSON.stringify(ocConfig(r), null, 2)],
+    codex: ["Put this in ~/.codex/config.toml, add the export line to ~/.bashrc or your shell's config, then run: codex --profile monarch",
+      `# in your shell config\nexport MONARCH_AI_KEY="${r.key}"\n\n# ~/.codex/config.toml\n[model_providers.monarch]\nname = "MonARCH AI"\nbase_url = "${url}"\nenv_key = "MONARCH_AI_KEY"\nwire_api = "responses"\n# a laptop CPU can read for many minutes before it answers\nstream_idle_timeout_ms = 7200000\nrequest_max_retries = 2\n\n[profiles.monarch]\nmodel_provider = "monarch"\nmodel = "${m}"`],
+    openai: ["Any app with an OpenAI-compatible setting (base URL + API key): chat completions and the Responses API both work.",
+      `Base URL:  ${url}\nAPI key:   ${r.key}\nModel:     ${Object.keys(r.models).join(" | ")}\n\n# or as environment variables\nexport OPENAI_BASE_URL="${url}"\nexport OPENAI_API_KEY="${r.key}"`],
+    anthropic: ["Any app that speaks the Anthropic Messages API and lets you change the address. Ask for a MonARCH model name, not a Claude one.",
+      `Base URL:  ${root}\nAPI key:   ${r.key}   (sent as x-api-key, like Anthropic)\nModel:     ${Object.keys(r.models).join(" | ")}\n\nexport ANTHROPIC_BASE_URL="${root}"\nexport ANTHROPIC_API_KEY="${r.key}"`],
+    curl: ["Run this on the other device. A model that is not in memory takes a few minutes to load first.",
+      `curl ${url}/chat/completions \\\n  -H "Authorization: Bearer ${r.key}" -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"Say hi in five words."}]}'`],
+  }[$("#keyDlgFmt").value];
+  $("#keyDlgWhere").textContent = f[0]; $("#keyDlgCfg").textContent = f[1];
+  $("#keyDlgSetup").hidden = !CAPS.opencode || $("#keyDlgFmt").value !== "opencode";
+}
+$("#keyDlgFmt").onchange = keyFmt;
 $("#keyForm").onsubmit = async (e) => {
   e.preventDefault(); const name = $("#keyName").value.trim(); if (!name) return;
   if (!(await ask(`Make a key for "${name}"? The AI restarts to take it (about 30 s) and loads its model again.`, "make it"))) return;
   try {
     const r = await post("/api/ai/keys", { name }); $("#keyName").value = "";
     $("#keyDlgName").textContent = r.name; $("#keyDlgKey").value = r.key; $("#keyDlgUrl").value = r.base_url;
-    $("#keyDlgCfg").textContent = JSON.stringify(ocConfig(r), null, 2); $("#keyDlgMsg").textContent = "";
-    $("#keyDlgSetup").hidden = !CAPS.opencode; $("#keyDlgSetup").onclick = async () => {
+    KEYR = r; $("#keyDlgFmt").value = "opencode"; keyFmt(); $("#keyDlgMsg").textContent = "";
+    $("#keyDlgModels").textContent = Object.keys(r.models).join(", ");
+    $("#keyDlgSetup").onclick = async () => {
       try { await NATIVE.opencodeSetup(r.base_url, r.key, r.models); $("#keyDlgMsg").textContent = "OpenCode on this computer now has the MonARCH models (provider monarch-remote)."; }
       catch (err) { $("#keyDlgMsg").textContent = "could not write the OpenCode config: " + err; }
     };
