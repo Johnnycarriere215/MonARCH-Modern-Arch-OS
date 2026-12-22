@@ -323,7 +323,8 @@ const ring = (c, r, col, w = LW2, dash) => { c.save(); if (dash) c.setLineDash(d
 const FSTOPS = ["1.4", "2", "2.8", "4", "5.6", "8", "11", "16"];
 function eyeAperture(c, S) {
   const C = S.C, R = 66;
-  irisAt(c, S);
+  scleraAperture(c, S);
+  irisAt(c, S, 0);   // held by its struts: it does not move
   // barrel: knurled grip, engraved f-stop scale, screws
   c.beginPath(); c.arc(0, 0, R + 30, 0, Math.PI * 2); c.fillStyle = C.bg2; c.fill();
   ring(c, R + 30, C.mut); ring(c, R + 22, C.mut); ring(c, R + 12, C.acc, LW); ring(c, R, C.acc, LW);
@@ -369,6 +370,7 @@ function eyeAperture(c, S) {
 // nearer the middle the busier it is
 function eyeRadar(c, S) {
   const C = S.C, R = 88;
+  scleraRadar(c, S);
   irisAt(c, S, 0);
   ring(c, R, C.acc, LW);
   for (const r of [22, 44, 66]) ring(c, r, C.mut, LW2, [2, 4]);
@@ -402,6 +404,7 @@ function eyeRadar(c, S) {
 // void: a black hole drawn like a diagram; its disk turns (faster when busy)
 function eyeVoid(c, S) {
   const C = S.C, tilt = 0.22, spin = S.busy ? 2.5 : 1;
+  scleraVoid(c, S);
   irisAt(c, S, 0.2);
   E.vt = (E.vt || 0) + 0.083 * spin;
   const disk = (front) => {
@@ -465,6 +468,7 @@ const TRACES = Array.from({ length: 24 }, (_, i) => {
 function tracePoint(T, d) { for (let k = 0; k < T.seg.length; k++) { if (d <= T.seg[k]) { const f = d / T.seg[k], p = T.pts[k], q = T.pts[k + 1]; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; } d -= T.seg[k]; } return T.pts[T.pts.length - 1]; }
 function eyeCircuit(c, S) {
   const C = S.C;
+  scleraCircuit(c, S);
   irisAt(c, S, 0.3);
   c.lineJoin = "miter"; c.lineCap = "square";
   for (const T of TRACES) {
@@ -492,6 +496,79 @@ function eyeCircuit(c, S) {
   c.font = "6px ui-monospace, monospace"; c.fillStyle = C.mut; c.textAlign = "center"; c.fillText("M-01", 0, 22);
   c.fillStyle = C.mut; c.fillRect(-s + 4, -s + 4, 3, 3);
   c.restore(); lidLine(c, C);
+}
+
+// what fills the eye between its centre piece and the lid (it stays still
+// while the centre looks around)
+const inLid = (x, y) => Math.abs(x) < 200 && y > lidY(x)[0] && y < lidY(x)[1];
+function rayToLid(a, from) { let d = from; while (d < 260 && inLid(Math.cos(a) * d, Math.sin(a) * d)) d += 2; return d - 2; }
+function seeded(n) { let s = n >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hatch(c, C, step, keepR) {   // diagonal plating lines, outside a circle
+  c.save(); c.beginPath(); c.rect(-230, -150, 460, 300); c.arc(0, 0, keepR, 0, Math.PI * 2, true); c.clip("evenodd");
+  c.strokeStyle = C.sel; c.lineWidth = LW2; c.beginPath();
+  for (let k = -400; k < 400; k += step) { c.moveTo(k - 150, -150); c.lineTo(k + 150, 150); } c.stroke(); c.restore();
+}
+const STRUTS = Array.from({ length: 10 }, (_, i) => { const a = (i + 0.5) / 10 * Math.PI * 2; return { a, d: rayToLid(a, 100) }; });
+function scleraAperture(c, S) {
+  const C = S.C; c.save(); clipLid(c);
+  hatch(c, C, 7, 112);
+  c.fillStyle = C.mut;   // rivets along the lid
+  for (let x = -176; x <= 176; x += 16) { const [t, b] = lidY(x); for (const y of [t + 8, b - 8]) { c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); } }
+  const ext = Math.max(S.cpu / 100, S.busy ? 0.7 : 0) * 8;
+  for (const T of STRUTS) {   // hydraulic struts holding the lens
+    const ca = Math.cos(T.a), sa = Math.sin(T.a), at = (d, o = 0) => [ca * d - sa * o, sa * d + ca * o];
+    const end = T.d - 6, cyl0 = Math.max(104, end - 30 + ext);
+    if (end < 112) continue;
+    c.strokeStyle = C.mut; c.lineWidth = LW; c.beginPath(); c.moveTo(...at(100)); c.lineTo(...at(cyl0)); c.stroke();
+    c.fillStyle = C.bg2; c.beginPath(); c.moveTo(...at(cyl0, -4)); c.lineTo(...at(end, -4)); c.lineTo(...at(end, 4)); c.lineTo(...at(cyl0, 4)); c.closePath(); c.fill();
+    c.strokeStyle = C.mut; c.lineWidth = LW2; c.stroke();
+    for (const d of [100, end]) { const [x, y] = at(d); c.fillStyle = C.bg; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); c.strokeStyle = C.acc; c.stroke(); }
+  }
+  c.restore();
+}
+function scleraRadar(c, S) {
+  const C = S.C, R = 88; c.save(); clipLid(c);
+  c.fillStyle = C.mut;
+  for (let x = -192; x <= 192; x += 12) for (let y = -120; y <= 120; y += 12) if (x * x + y * y > (R + 16) ** 2) c.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
+  c.save(); c.setLineDash([1, 4]); c.strokeStyle = C.mut; c.lineWidth = LW2;
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, d = rayToLid(a, R); if (d <= R + 14) continue;
+    c.beginPath(); c.moveTo(Math.cos(a) * (R + 14), Math.sin(a) * (R + 14)); c.lineTo(Math.cos(a) * d, Math.sin(a) * d); c.stroke(); }
+  c.restore();
+  c.strokeStyle = C.mut; c.lineWidth = LW2;
+  for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, l = i % 6 ? 3 : 6; c.beginPath(); c.moveTo(Math.cos(a) * R, Math.sin(a) * R); c.lineTo(Math.cos(a) * (R + l), Math.sin(a) * (R + l)); c.stroke(); }
+  c.font = "7px ui-monospace, monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = C.mut;
+  [["000", -Math.PI / 2], ["090", 0], ["180", Math.PI / 2], ["270", Math.PI]].forEach(([t, a]) => c.fillText(t, Math.cos(a) * (R + 24), Math.sin(a) * (R + 13)));
+  c.textBaseline = "alphabetic"; c.restore();
+}
+function scleraVoid(c, S) {
+  const C = S.C, k = (S.busy ? 1300 : 900) + Math.sin(S.t) * 60; c.save(); clipLid(c);
+  const warp = (x, y) => { const r = Math.hypot(x, y) + 1, d = Math.min(r - 4, k / r); return [x - (x / r) * d, y - (y / r) * d]; };
+  c.strokeStyle = C.sel; c.lineWidth = LW2;
+  for (let gx = -192; gx <= 192; gx += 16) { c.beginPath(); for (let y = -126; y <= 126; y += 6) { const [px, py] = warp(gx, y); y === -126 ? c.moveTo(px, py) : c.lineTo(px, py); } c.stroke(); }
+  for (let gy = -120; gy <= 120; gy += 16) { c.beginPath(); for (let x = -200; x <= 200; x += 6) { const [px, py] = warp(x, gy); x === -200 ? c.moveTo(px, py) : c.lineTo(px, py); } c.stroke(); }
+  c.restore();
+}
+const BOARD = (() => {   // the rest of the circuit board, laid out once
+  const rnd = seeded(7), parts = [], vias = [], runs = [];
+  for (let n = 0; parts.length < 26 && n < 600; n++) { const x = (rnd() - 0.5) * 380, y = (rnd() - 0.5) * 220;
+    if (!inLid(x, y) || !inLid(x + 10, y) || !inLid(x - 10, y) || Math.hypot(x, y) < 122 || parts.some((p) => Math.abs(p.x - x) < 16 && Math.abs(p.y - y) < 12)) continue;
+    parts.push({ x, y, v: rnd() < 0.5 }); }
+  for (let n = 0; vias.length < 40 && n < 800; n++) { const x = (rnd() - 0.5) * 390, y = (rnd() - 0.5) * 230; if (inLid(x, y) && Math.hypot(x, y) > 116) vias.push({ x, y }); }
+  for (const T of TRACES) { const [x, y] = T.pts[3], tx = x * 1.5, ok = inLid(tx, y);
+    if (ok) runs.push([[x, y], [tx, y], [tx, y + (y < 0 ? -1 : 1) * 10]]); }
+  return { parts, vias, runs };
+})();
+function scleraCircuit(c, S) {
+  const C = S.C; c.save(); clipLid(c);
+  hatch(c, C, 6, 150);
+  c.strokeStyle = C.mut; c.lineWidth = LW2;
+  for (const r of BOARD.runs) { c.beginPath(); r.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+    const [x, y] = r[2]; c.beginPath(); c.arc(x, y, 1.8, 0, 7); c.stroke(); }
+  for (const v of BOARD.vias) { c.beginPath(); c.arc(v.x, v.y, 1.6, 0, 7); c.stroke(); }
+  for (const p of BOARD.parts) { const w = p.v ? 4 : 9, h = p.v ? 9 : 4;
+    c.fillStyle = C.bg2; c.fillRect(p.x - w / 2, p.y - h / 2, w, h); c.strokeRect(p.x - w / 2, p.y - h / 2, w, h);
+    c.fillStyle = C.acc; if (p.v) { c.fillRect(p.x - 2, p.y - 4.5, 4, 1.5); c.fillRect(p.x - 2, p.y + 3, 4, 1.5); } else { c.fillRect(p.x - 4.5, p.y - 2, 1.5, 4); c.fillRect(p.x + 3, p.y - 2, 1.5, 4); } }
+  c.restore();
 }
 
 const EYES = { aperture: eyeAperture, radar: eyeRadar, void: eyeVoid, ascii: eyeAscii, circuit: eyeCircuit };
