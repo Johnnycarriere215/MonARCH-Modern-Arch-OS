@@ -42,7 +42,7 @@ function applyTheme(name) {
 THEMES.mechanoonna.orange = "#e0905c";
 const themeSel = $("#theme");
 themeSel.innerHTML = Object.keys(THEMES).sort().map((k) => `<option>${k}</option>`).join("");
-themeSel.value = localStorage.getItem("monarch.theme") || "mechanoonna";
+themeSel.value = (THEMES[new URLSearchParams(location.search).get("theme")] && new URLSearchParams(location.search).get("theme")) || localStorage.getItem("monarch.theme") || "mechanoonna";
 applyTheme(themeSel.value);
 themeSel.onchange = () => applyTheme(themeSel.value);
 
@@ -132,7 +132,9 @@ for (let i = 0; i < TD; i++) { const x = -120 + i * 30, y = 100 * (1 - (x / 200)
 // directions toward each node; replaced by the real ones when wires are drawn
 const nodeAngle = {}; NODES.forEach(([k, , , side], i) => { const j = i % 4; nodeAngle[k] = side === "left" ? Math.PI + (j - 1.5) * -0.45 : (j - 1.5) * 0.45; });
 let gaze = [0, 0];
+let LAST = null;
 function eye(s) {
+  LAST = s;
   const lines = fibers.children;
   const list = Object.entries(ACT).filter(([k]) => nodeAngle[k] !== undefined);
   for (const ln of lines) {
@@ -181,10 +183,10 @@ setInterval(() => {
   $(".pupil-ring").setAttribute("transform", `rotate(${busy ? spin : 0})`);
   for (const k in W) { const w = W[k]; if (w.pulse.style.display === "none") continue; w.off = ((w.off || 0) + (w.speed || 0)) % 400; w.pulse.setAttribute("stroke-dashoffset", w.off.toFixed(1)); }
   rainStep();
-  flameStep();
+  flameStep(); eyeStep();
 }, 83);
 // blink now and then
-setInterval(() => { if (!document.hidden && !document.body.classList.contains("eye-flame") && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
+setInterval(() => { if (!document.hidden && EYE === "rumb" && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
 
 // ── the great eye: a lidless eye of fire (eye style "great eye") ─────────
 // Same box and coordinates as the rumb eye (-230..230 × -150..150), so the
@@ -192,7 +194,8 @@ setInterval(() => { if (!document.hidden && !document.body.classList.contains("e
 // the long slit pupil follows the busiest thing, and the fire burns hotter
 // while the AI works. Drawn at ~12 fps with the loop above.
 const eyeSel = $("#eyeStyle");
-function setEye(v) { document.body.classList.toggle("eye-flame", v === "flame"); localStorage.setItem("monarch.eye", v); eyeSel.value = v; }
+let EYE = "rumb";
+function setEye(v) { if (![...eyeSel.options].some((o) => o.value === v)) v = "rumb"; EYE = v; document.body.classList.toggle("eye-canvas", v !== "rumb"); localStorage.setItem("monarch.eye", v); eyeSel.value = v; }
 eyeSel.onchange = () => setEye(eyeSel.value);
 setEye(new URLSearchParams(location.search).get("eye") || localStorage.getItem("monarch.eye") || "rumb");
 const FC = $("#flame"), fx = FC.getContext("2d");
@@ -222,7 +225,7 @@ function nearAct(a) {   // how busy the subsystems wired in this direction are
 const EMBERS = Array.from({ length: 34 }, () => ({ x: 0, y: 999, v: 0, life: 0 }));
 let ft = 0, slitW = 10, gx = 0, gy = 0, fsize = "";
 function flameStep() {
-  if (!document.body.classList.contains("eye-flame")) return;
+  if (EYE !== "flame") return;
   const r = FC.getBoundingClientRect(); if (!r.width) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5), key = `${r.width}x${r.height}@${dpr}`;
   if (key !== fsize) { FC.width = Math.round(r.width * dpr); FC.height = Math.round(r.height * dpr); fsize = key; }
@@ -281,6 +284,233 @@ function flameStep() {
   // the slit (drawn in the fire above): long and thin, breathing a little
   slitW = 10 + Math.sin(ft * 1.3) * 0.8;
   fx.fillStyle = "rgba(255,190,90,.9)"; fx.font = "600 15px ui-monospace, monospace"; fx.textAlign = "center";
+  fx.fillText(`${$("#pupilText").textContent} ${$("#pupilSub").textContent}`, 0, 140);
+}
+
+// ── more eyes, in the theme's colours ────────────────────────────────────
+// Each style draws in the same box as the rumb eye (-230..230 × -150..150),
+// with its corners at ±200 so the wires still meet it. They share one light
+// ~12 fps loop and read the same state: load, what is busy and where.
+const hexA = (h, a) => { h = (h || "#888").trim(); if (h[0] !== "#") return h; if (h.length === 4) h = "#" + [...h.slice(1)].map((c) => c + c).join("");
+  const n = parseInt(h.slice(1, 7), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+function actAt(a) {   // the busiest subsystem wired in this direction: {level, state}
+  let best = { level: 0, state: "" };
+  for (const k in ACT) { if (nodeAngle[k] === undefined) continue; let d = Math.abs(a - nodeAngle[k]); d = Math.min(d, Math.PI * 2 - d);
+    const l = ACT[k].level * Math.max(0, 1 - d / 0.5); if (l > best.level) best = { level: l, state: ACT[k].state }; }
+  return best;
+}
+const stateCol = (st, C) => (st === "bad" ? C.red : st === "warn" ? C.warn : C.acc);
+function lid(c, C, a = 0.7) {   // the rumb eye's outline, corners at ±200
+  c.beginPath(); c.moveTo(-200, 0); c.quadraticCurveTo(0, -243, 200, 0); c.quadraticCurveTo(0, 200, -200, 0); c.closePath();
+  c.strokeStyle = hexA(C.mut, a); c.lineWidth = 1.2; c.stroke();
+}
+const lidY = (x) => [-121.5 * (1 - (x / 200) ** 2), 100 * (1 - (x / 200) ** 2)];
+const E = { ro: 50, egx: 0, egy: 0 };
+
+// The four eyes below share one drawing language with the rumb eye: line
+// work at two weights, flat fills, the accent colour used sparingly, no glow.
+// Every part of an eye is centred on one point, and the whole iris moves
+// together when it looks toward something.
+const LW = 1.2, LW2 = 0.8;
+function irisAt(c, S, k = 0.45) { c.save(); clipLid(c); c.translate(E.egx * k, E.egy * k); }
+function clipLid(c) { c.beginPath(); c.moveTo(-200, 0); c.quadraticCurveTo(0, -243, 200, 0); c.quadraticCurveTo(0, 200, -200, 0); c.closePath(); c.clip(); }
+function lidLine(c, C) { c.beginPath(); c.moveTo(-200, 0); c.quadraticCurveTo(0, -243, 200, 0); c.quadraticCurveTo(0, 200, -200, 0); c.closePath();
+  c.strokeStyle = C.acc; c.lineWidth = LW; c.stroke(); for (const x of [-200, 200]) { c.fillStyle = C.acc; c.beginPath(); c.arc(x, 0, 2.5, 0, 7); c.fill(); } }
+const ring = (c, r, col, w = LW2, dash) => { c.save(); if (dash) c.setLineDash(dash); c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke(); c.restore(); };
+
+// aperture: a lens; the blades close as the machine works harder, and the
+// f-stop marker on the barrel turns with them
+const FSTOPS = ["1.4", "2", "2.8", "4", "5.6", "8", "11", "16"];
+function eyeAperture(c, S) {
+  const C = S.C, R = 66;
+  irisAt(c, S);
+  // barrel: knurled grip, engraved f-stop scale, screws
+  c.beginPath(); c.arc(0, 0, R + 30, 0, Math.PI * 2); c.fillStyle = C.bg2; c.fill();
+  ring(c, R + 30, C.mut); ring(c, R + 22, C.mut); ring(c, R + 12, C.acc, LW); ring(c, R, C.acc, LW);
+  c.strokeStyle = C.mut; c.lineWidth = LW2;
+  for (let i = 0; i < 96; i++) { const a = i / 96 * Math.PI * 2; if (Math.sin(a) < -0.35) continue;   // knurling, below the scale
+    c.beginPath(); c.moveTo(Math.cos(a) * (R + 22), Math.sin(a) * (R + 22)); c.lineTo(Math.cos(a + 0.035) * (R + 30), Math.sin(a + 0.035) * (R + 30)); c.stroke(); }
+  c.font = "7px ui-monospace, monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = C.mut;
+  FSTOPS.forEach((f, i) => { const a = -Math.PI / 2 + (i - 3.5) * 0.17; c.save(); c.translate(Math.cos(a) * (R + 26), Math.sin(a) * (R + 26)); c.rotate(a + Math.PI / 2); c.fillText(f, 0, 0); c.restore(); });
+  const load = Math.max(S.cpu / 100, S.busy ? 0.7 : 0);
+  E.ro += ((40 - load * 26) - E.ro) * 0.15;
+  const ma = -Math.PI / 2 + ((40 - E.ro) / 26 * 7 - 3.5) * 0.17;   // the index mark, on the stop in use
+  c.fillStyle = S.busy ? C.red : C.acc; c.beginPath();
+  c.moveTo(Math.cos(ma) * (R + 13), Math.sin(ma) * (R + 13)); c.lineTo(Math.cos(ma - 0.05) * (R + 20), Math.sin(ma - 0.05) * (R + 20)); c.lineTo(Math.cos(ma + 0.05) * (R + 20), Math.sin(ma + 0.05) * (R + 20)); c.fill();
+  for (const a of [0.6, 2.55, 3.75, 5.7]) { const x = Math.cos(a) * (R + 6), y = Math.sin(a) * (R + 6);   // screws
+    c.fillStyle = C.bg; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); c.strokeStyle = C.mut; c.stroke();
+    c.beginPath(); c.moveTo(x - 2 * Math.cos(a + 1), y - 2 * Math.sin(a + 1)); c.lineTo(x + 2 * Math.cos(a + 1), y + 2 * Math.sin(a + 1)); c.stroke(); }
+  // glass behind the blades: its elements, a turning reticle, the sensor
+  c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fillStyle = "#000"; c.fill();
+  ring(c, R * 0.62, C.mut, LW2); ring(c, R * 0.45, C.mut, LW2, [2, 3]);
+  c.save(); c.rotate(S.t * (S.busy ? 0.8 : 0.2)); c.strokeStyle = C.acc; c.lineWidth = LW2;
+  for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.beginPath(); c.moveTo(0, -8); c.lineTo(0, -20); c.stroke(); c.beginPath(); c.arc(0, 0, 24, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); c.stroke(); }
+  c.restore();
+  c.strokeStyle = C.mut; c.lineWidth = LW2; c.strokeRect(-5, -5, 10, 10);
+  // blades, each overlapping the next, with its pivot pin
+  const N = 7, rot = (40 - E.ro) * 0.06;
+  c.save(); c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.clip();
+  for (let i = 0; i < N; i++) {
+    const a0 = rot + i * 2 * Math.PI / N, a1 = a0 + 2 * Math.PI / N, p0 = [E.ro * Math.cos(a0), E.ro * Math.sin(a0)], p1 = [E.ro * Math.cos(a1), E.ro * Math.sin(a1)];
+    const far = (a) => [Math.cos(a) * R * 1.5, Math.sin(a) * R * 1.5];
+    c.beginPath(); c.moveTo(...p0); c.lineTo(...p1); c.lineTo(...far(a1 + 1.15)); c.lineTo(...far(a0 + 1.15)); c.closePath();
+    c.fillStyle = i % 2 ? C.sel : C.bg2; c.fill(); c.strokeStyle = C.mut; c.lineWidth = LW2; c.stroke();
+    c.strokeStyle = C.acc; c.lineWidth = LW; c.beginPath(); c.moveTo(...p0); c.lineTo(...p1); c.stroke();   // its edge round the opening
+    const pa = a0 + 0.55, px = Math.cos(pa) * (R - 9), py = Math.sin(pa) * (R - 9);
+    c.fillStyle = C.bg; c.beginPath(); c.arc(px, py, 2.2, 0, 7); c.fill(); c.strokeStyle = C.acc; c.lineWidth = LW2; c.stroke();
+  }
+  c.restore();
+  c.beginPath(); c.arc(0, 0, 2.5, 0, 7); c.fillStyle = S.busy ? C.red : C.acc; c.fill();
+  c.textBaseline = "alphabetic";
+  c.restore(); lidLine(c, C);
+}
+
+// radar: a sweeping scope; each subsystem is a mark in its direction,
+// nearer the middle the busier it is
+function eyeRadar(c, S) {
+  const C = S.C, R = 88;
+  irisAt(c, S, 0);
+  ring(c, R, C.acc, LW);
+  for (const r of [22, 44, 66]) ring(c, r, C.mut, LW2, [2, 4]);
+  c.strokeStyle = C.mut; c.lineWidth = LW2; c.beginPath(); c.moveTo(-R, 0); c.lineTo(R, 0); c.moveTo(0, -R); c.lineTo(0, R); c.stroke();
+  E.sw = ((E.sw || 0) + (S.busy ? 0.24 : 0.1)) % (Math.PI * 2);
+  [[0, 1], [0.07, 0.35], [0.14, 0.18], [0.21, 0.08]].forEach(([d, a]) => {
+    c.globalAlpha = a; c.strokeStyle = C.acc; c.lineWidth = d ? LW2 : LW;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(E.sw - d) * R, Math.sin(E.sw - d) * R); c.stroke(); });
+  c.globalAlpha = 1;
+  // the middle: a dial turning against the sweep, a pulse rippling out, ranges
+  c.save(); c.rotate(-E.sw * 0.5); c.strokeStyle = C.mut; c.lineWidth = LW2;
+  for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, -11); c.lineTo(0, i % 3 ? -14 : -17); c.stroke(); }
+  c.restore(); ring(c, 11, C.mut);
+  E.pu = ((E.pu || 0) + (S.busy ? 0.09 : 0.04)) % 1;
+  c.globalAlpha = 1 - E.pu; ring(c, 11 + E.pu * 55, C.acc); c.globalAlpha = 1;
+  c.font = "6.5px ui-monospace, monospace"; c.fillStyle = C.mut; c.textAlign = "left"; c.textBaseline = "middle";
+  [22, 44, 66].forEach((r, i) => c.fillText(String((i + 1) * 25), 3, -r - 4));
+  c.font = "8px ui-monospace, monospace";
+  for (const k in ACT) {
+    if (nodeAngle[k] === undefined) continue;
+    const a = nodeAngle[k], lv = ACT[k].level, r = 76 - lv * 46, x = Math.cos(a) * r, y = Math.sin(a) * r;
+    const since = ((E.sw - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2), lit = since < 1.2;
+    const col = stateCol(ACT[k].state, C);
+    if (lit) { c.fillStyle = col; c.fillRect(x - 2.5, y - 2.5, 5, 5); } else { c.strokeStyle = C.mut; c.lineWidth = LW2; c.strokeRect(x - 2.5, y - 2.5, 5, 5); }
+    c.fillStyle = lit ? C.fg : C.mut; c.textAlign = x < 0 ? "right" : "left"; c.fillText(k, x + (x < 0 ? -7 : 7), y);
+  }
+  c.textBaseline = "alphabetic";
+  c.restore(); lidLine(c, C);
+}
+
+// void: a black hole drawn like a diagram; its disk turns (faster when busy)
+function eyeVoid(c, S) {
+  const C = S.C, tilt = 0.22, spin = S.busy ? 2.5 : 1;
+  irisAt(c, S, 0.2);
+  E.vt = (E.vt || 0) + 0.083 * spin;
+  const disk = (front) => {
+    [[48, C.acc, [1, 4]], [64, C.acc, [2, 5]], [82, C.mut, [1, 5]], [102, C.mut, [3, 7]], [124, C.mut, [1, 8]]].forEach(([rx, col, dash], i) => {
+      c.save(); c.setLineDash(dash); c.lineDashOffset = -E.vt * 40 * (48 / rx) ** 1.5; c.strokeStyle = col; c.lineWidth = i < 2 ? LW : LW2;
+      c.beginPath(); c.ellipse(0, 0, rx, rx * tilt, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); c.stroke(); c.restore(); });
+  };
+  disk(false);
+  c.strokeStyle = C.mut; c.lineWidth = LW2; c.beginPath(); c.ellipse(0, 0, 40, 38, 0, Math.PI, Math.PI * 2); c.stroke();   // the far side, bent over the top
+  c.beginPath(); c.arc(0, 0, 30, 0, Math.PI * 2); c.fillStyle = "#000"; c.fill();
+  // the middle: a layered photon ring and an inner ring turning with the disk
+  [[30, C.acc, LW, null], [33, C.acc, LW2, [6, 3]], [36, C.mut, LW2, [1, 3]], [21, C.acc, LW2, [2, 5]], [13, C.mut, LW, [1, 4]]].forEach(([r, col, w, dash], i) => {
+    c.save(); c.rotate(E.vt * (i % 2 ? -0.6 : 0.9) / (r / 20)); ring(c, r, col, w, dash); c.restore(); });
+  c.beginPath(); c.arc(Math.cos(E.vt * 2) * 20, Math.sin(E.vt * 2) * 20, 1.6, 0, 7); c.fillStyle = C.acc; c.fill();
+  disk(true);
+  c.restore(); lidLine(c, C);
+}
+
+// ascii: the eye in terminal characters; lines slip while the AI writes
+const RAMP = " .:-=+*#%@";
+function eyeAscii(c, S) {
+  const C = S.C, cw = 6.6, ch = 10, cols = 60, rows = 27;
+  c.font = "10.5px ui-monospace, monospace"; c.textAlign = "center"; c.textBaseline = "middle";
+  const ix = E.egx * 0.45, iy = E.egy * 0.45;
+  if (!E.shift || Math.random() < 0.3) E.shift = Array.from({ length: rows }, () => (S.writing && Math.random() < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : 0));
+  let cur = "";
+  for (let j = 0; j < rows; j++) {
+    const y = (j - (rows - 1) / 2) * ch;
+    for (let i = 0; i < cols; i++) {
+      const x = (i - (cols - 1) / 2) * cw, [top, bot] = lidY(x);
+      const jt = Math.round(top / ch + (rows - 1) / 2), jb = Math.round(bot / ch + (rows - 1) / 2);
+      if (j < jt || j > jb) continue;
+      let t = "", col = C.mut;
+      if (j === jt || j === jb) { const up = j === jt, slope = (up ? 243 : -200) * x / 40000;
+        t = Math.abs(slope) * cw / ch < 0.45 ? (up ? "_" : "-") : slope > 0 ? "\\" : "/"; col = C.acc; }
+      else { const dx = x - ix, dy = (y - iy) * 1.1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+        if (r < 27) t = "";
+        else if (r < 32) { t = "@"; col = C.fg; }
+        else if (r < 74) { const v = 0.5 + 0.5 * Math.sin(a * 12) * Math.cos(r * 0.2 - S.t * 1.5); t = RAMP[Math.min(9, 2 + ((v * 8) | 0))]; col = r > 68 ? C.fg : C.acc; }
+        else t = (i + j) % 4 ? "" : "."; }
+      if (!t) continue;
+      if (col !== cur) { c.fillStyle = col; cur = col; }
+      c.fillText(t, x + E.shift[j] * cw, y);
+    }
+  }
+  // the pupil: a spinner and the load
+  c.fillStyle = C.fg2; c.fillText("|/-\\"[Math.floor(S.t * (S.busy ? 8 : 3)) % 4], ix, iy - ch);
+  c.fillText(`${Math.round(S.cpu)}%`, ix, iy);
+  c.fillStyle = C.mut; c.fillText(S.writing ? "write" : S.busy ? "busy" : "idle", ix, iy + ch);
+  c.textBaseline = "alphabetic";
+}
+
+// circuit: the iris is a circuit board; data runs in along the traces from
+// busy subsystems to the chip in the middle
+const TRACES = Array.from({ length: 24 }, (_, i) => {
+  const a = (i / 24) * Math.PI * 2 + Math.PI / 24, r1 = 52 + (i % 3) * 10, a2 = a + (i % 2 ? 1 : -1) * 0.2, r3 = 96 + (i % 2) * 8;
+  const pts = [[Math.cos(a) * 40, Math.sin(a) * 40], [Math.cos(a) * r1, Math.sin(a) * r1], [Math.cos(a2) * (r1 + 12), Math.sin(a2) * (r1 + 12)], [Math.cos(a2) * r3, Math.sin(a2) * r3]];
+  let L = 0; const seg = pts.slice(1).map((p, k) => { const l = Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]); L += l; return l; });
+  return { a, pts, seg, L, packets: [] };
+});
+function tracePoint(T, d) { for (let k = 0; k < T.seg.length; k++) { if (d <= T.seg[k]) { const f = d / T.seg[k], p = T.pts[k], q = T.pts[k + 1]; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; } d -= T.seg[k]; } return T.pts[T.pts.length - 1]; }
+function eyeCircuit(c, S) {
+  const C = S.C;
+  irisAt(c, S, 0.3);
+  c.lineJoin = "miter"; c.lineCap = "square";
+  for (const T of TRACES) {
+    const st = actAt(T.a), on = st.level > 0.15;
+    c.strokeStyle = on ? stateCol(st.state, C) : C.mut; c.lineWidth = LW2;
+    c.beginPath(); T.pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+    const [ex, ey] = T.pts[3]; c.fillStyle = C.bg; c.fillRect(ex - 2.5, ey - 2.5, 5, 5); c.strokeRect(ex - 2.5, ey - 2.5, 5, 5);
+    if (on && Math.random() < st.level * 0.12) T.packets.push({ d: T.L });
+    c.strokeStyle = stateCol(st.state, C); c.lineWidth = 2;
+    for (const P of T.packets) { P.d -= 6; const p = tracePoint(T, Math.max(0, P.d)), q = tracePoint(T, Math.max(0, P.d + 6));
+      c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); }
+    T.packets = T.packets.filter((P) => P.d > 0);
+  }
+  const s = 28;
+  c.strokeStyle = C.mut; c.lineWidth = LW2;
+  for (let k = -2; k <= 2; k++) { const p = k * 10; c.beginPath(); c.moveTo(p, -s); c.lineTo(p, -s - 5); c.moveTo(p, s); c.lineTo(p, s + 5); c.moveTo(-s, p); c.lineTo(-s - 5, p); c.moveTo(s, p); c.lineTo(s + 5, p); c.stroke(); }
+  c.fillStyle = C.bg; c.fillRect(-s, -s, s * 2, s * 2); c.strokeStyle = C.acc; c.lineWidth = LW; c.strokeRect(-s, -s, s * 2, s * 2);
+  // the die: a cell per processor thread, filled to its load
+  const cores = (LAST?.cpu?.cores || []).slice(0, 16), n = cores.length || 8, cols = n > 8 ? 4 : n > 4 ? 4 : 2, rows = Math.ceil(n / cols), cwid = 40 / cols, chgt = 32 / rows;
+  for (let k = 0; k < n; k++) {
+    const x = -20 + (k % cols) * cwid, y = -18 + Math.floor(k / cols) * chgt, v = (cores[k] ?? (S.demo ? 50 + 40 * Math.sin(S.t + k) : 0)) / 100;
+    c.strokeStyle = C.mut; c.lineWidth = LW2; c.strokeRect(x + 1, y + 1, cwid - 2, chgt - 2);
+    c.fillStyle = v > 0.85 ? C.warn : C.acc; c.fillRect(x + 2, y + 1 + (chgt - 3) * (1 - v), cwid - 4, (chgt - 3) * v);
+  }
+  c.font = "6px ui-monospace, monospace"; c.fillStyle = C.mut; c.textAlign = "center"; c.fillText("M-01", 0, 22);
+  c.fillStyle = C.mut; c.fillRect(-s + 4, -s + 4, 3, 3);
+  c.restore(); lidLine(c, C);
+}
+
+const EYES = { aperture: eyeAperture, radar: eyeRadar, void: eyeVoid, ascii: eyeAscii, circuit: eyeCircuit };
+let estT = 0, esize = "";
+function eyeStep() {
+  const draw = EYES[EYE]; if (!draw) return;
+  const r = FC.getBoundingClientRect(); if (!r.width) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5), key = `${r.width}x${r.height}@${dpr}`;
+  if (key !== fsize) { FC.width = Math.round(r.width * dpr); FC.height = Math.round(r.height * dpr); fsize = key; }
+  const sc = FC.width / 460; estT += 0.083;
+  const cs = getComputedStyle(document.documentElement), v = (k) => cs.getPropertyValue(k).trim();
+  const C = { bg: v("--bg"), bg2: v("--bg2"), sel: v("--sel"), fg: v("--fg"), fg2: v("--fg2"), mut: v("--mut"), acc: v("--acc"), red: v("--red"), warn: v("--warn") };
+  const demo = /[?&]demo=1/.test(location.search);
+  const S = { t: estT, C, demo, busy: demo || $("#eye").classList.contains("busy"), writing: demo || rainOn, cpu: demo ? 80 : (LAST?.cpu?.total || 0) };
+  E.egx += (gaze[0] - E.egx) * 0.12; E.egy += (gaze[1] - E.egy) * 0.12;
+  fx.setTransform(sc, 0, 0, sc, FC.width / 2, FC.height / 2);
+  fx.clearRect(-230, -150, 460, 300);
+  fx.save(); draw(fx, S); fx.restore();
+  fx.fillStyle = C.acc; fx.font = "600 15px ui-monospace, monospace"; fx.textAlign = "center";
   fx.fillText(`${$("#pupilText").textContent} ${$("#pupilSub").textContent}`, 0, 140);
 }
 

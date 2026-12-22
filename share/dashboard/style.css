@@ -153,5 +153,9 @@ dialog p { line-height: 1.55; } dialog label { display: flex; flex-direction: co
 .eyebox { position: relative; width: 100%; max-width: 640px; }
 .eyebox #eye { max-width: none; display: block; }
 #flame { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
-body.eye-flame #flame { display: block; }
-body.eye-flame #eyeBody, body.eye-flame #ticksUp, body.eye-flame #ticksDown { display: none; }
+body.eye-canvas #flame { display: block; }
+body.eye-canvas #eyeBody, body.eye-canvas #ticksUp, body.eye-canvas #ticksDown { display: none; }
+
+/* narrow screens: panels and their form fields shrink instead of widening the page */
+.deck > *, .stage > * { min-width: 0; }
+select, input { max-width: 100%; min-width: 0; }
