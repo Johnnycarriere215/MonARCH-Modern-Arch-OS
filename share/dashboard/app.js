@@ -1335,6 +1335,10 @@ async function clipRefresh() {
   $("#clipList").innerHTML = r.clips.map((c) => `<div class="kr"><b title="${esc(c.text.slice(0, 400))}">${esc(c.text.slice(0, 200))}</b><span>${esc(c.from)} · ${ago(c.t)}</span><span class="acts"><button class="ghost" data-clip="${c.id}">copy</button></span></div>`).join("") || `<p class="dim small">Nothing shared yet.</p>`;
   $("#clipList").clips = r.clips;
 }
+async function outRefresh() {
+  let l; try { l = await api("/api/outbox"); } catch { return; }
+  $("#outList").innerHTML = l.length ? `<p class="dim small">files from the remote desktop${NATIVE ? " (also on the shelf)" : ""}:</p>` + l.map((f) => `<div class="kr"><b>${esc(f.name)}</b><span>${size(f.size)} · ${ago(f.t)}</span><span class="acts"><button class="ghost" data-get="/api/outbox/${f.id}/${encodeURIComponent(f.name)}" data-name="${esc(f.name)}">⇣</button></span></div>`).join("") : "";
+}
 $("#clipForm").addEventListener("submit", async (e) => {
   e.preventDefault(); const text = $("#clipText").value; if (!text.trim()) return;
   try { await post("/api/clipboard", { text, from: NATIVE ? "pc app" : /Android|iPhone/.test(navigator.userAgent) ? "phone" : "browser" }); $("#clipText").value = ""; clipRefresh(); } catch (err) { flash("clipboard: " + err.message); }
@@ -1421,7 +1425,7 @@ let addN = 0, lastNs = 0;
 function addonsTick(s) {
   const nsChanged = s.nightshift && (s.nightshift.running || "") + s.notices_last !== lastNs;
   if (addN % 5 === 0 || nsChanged) { nsRefresh(); lastNs = (s.nightshift?.running || "") + s.notices_last; }
-  if (addN % 5 === 0) clipRefresh();
+  if (addN % 5 === 0) { clipRefresh(); outRefresh(); }
   if (addN % 15 === 0 || (s.playtest_building && addN % 5 === 0)) ptRefresh();
   if (addN % 30 === 0) { bkRefresh(); adRefresh(); }
   if (addN % 150 === 0) appsRefresh();

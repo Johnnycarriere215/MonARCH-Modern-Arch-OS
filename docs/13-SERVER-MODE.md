@@ -236,6 +236,14 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
   clipboard* / *Paste the latest shared clip here*) and the machine itself.
   The last 20 clips, up to 100 kB each, in a file only you can read;
   **clear all** forgets them.
+- **Files to your PC**: during a remote desktop session a small "⇢ to my
+  PC" box sits at the right edge of the remote screen (on every workspace).
+  Drag files from the remote desktop onto it: the MonARCH app on your PC
+  fetches each into `~/Downloads/MonARCH` and opens its **shelf**, a small
+  window you drag the file out of into any app (switch workspace with Super+N
+  while dragging). Moonlight itself cannot carry a drag out of its window,
+  hence the box. Files are offered for a day and never copied on the machine;
+  the dashboard (clipboard card) lists them for the phone or a browser.
 - **Backups**: your PC's projects go to a restic store on the machine
   (`~/Backups/pc`, deduplicated and compressed). In the desktop app on the PC:
   **back up this PC** (needs `restic` on the PC and Tailscale SSH to the

@@ -218,8 +218,12 @@ remote() {
       qs -p "$MONARCH_HOME/brand/lock/shell.qml" ipc call monarchremote unlock "$tok" >/dev/null 2>&1 || true
       pkill -USR1 -x hyprlock 2>/dev/null || true
       sleep 1; rm -f "$run/monarch-remote-token"
+      # the "to my PC" box: drop files on it to send them to your PC
+      pkill -f "monarch-dropzone" 2>/dev/null
+      setsid -f "$MONARCH_HOME/bin/monarch-dropzone" --output "$headless" >/dev/null 2>&1 </dev/null
       logger -t monarch-server "remote session started" ;;
     end)
+      pkill -f "monarch-dropzone" 2>/dev/null
       internal_inputs true
       hyprctl reload >/dev/null 2>&1          # brings the laptop screen back (monitors.conf)
       sleep 1

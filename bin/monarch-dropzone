@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+#DESC: The "to my PC" box on the remote desktop: drop files on it to send them to your PC
+#
+#   monarch-dropzone [--output NAME]
+#
+# A small box at the right edge of the screen (on every workspace). Drop files
+# on it and the dashboard engine offers them to your devices for a day; the
+# MonARCH app on your PC fetches each one and opens it in its shelf, where you
+# can drag it anywhere on your PC. Nothing is copied on this machine.
+# Started by `monarch server remote begin` on the remote screen, stopped at the end.
+import os, sys
+
+if "LD_PRELOAD" not in os.environ and os.path.exists("/usr/lib/libgtk4-layer-shell.so"):
+    # gtk4-layer-shell must load before libwayland-client
+    os.environ["LD_PRELOAD"] = "/usr/lib/libgtk4-layer-shell.so"
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+import json, threading, urllib.request
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+try:
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import Gtk4LayerShell as LS
+except (ValueError, ImportError):
+    LS = None
+
+CFG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "monarch"
+PORT = os.environ.get("MONARCH_AGENT_PORT", "7700")
+CSS = b"""
+window { background: transparent; }
+.box { background: rgba(20,20,22,.88); color: #d4bd99; border: 1px solid #d4bd99; border-radius: 10px 0 0 10px;
+       padding: 14px 10px; font: 12px monospace; }
+.box.over { background: rgba(212,189,153,.95); color: #141416; }
+.box.ok { border-color: #8fbf7f; color: #8fbf7f; }
+.box.err { border-color: #e06c75; color: #e06c75; }
+"""
+
+
+def send(path):
+    tok = (CFG / "agent.token").read_text().strip()
+    r = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/outbox", data=json.dumps({"path": path}).encode(),
+                               method="POST", headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(r, timeout=15) as res:
+            return json.loads(res.read())["name"], None
+    except urllib.error.HTTPError as e:
+        try:
+            return None, json.loads(e.read()).get("error", str(e))
+        except Exception:
+            return None, str(e)
+    except Exception as e:
+        return None, str(e)
+
+
+def main():
+    out = sys.argv[sys.argv.index("--output") + 1] if "--output" in sys.argv else None
+    app = Gtk.Application(application_id="org.monarch.dropzone")
+
+    def activate(app):
+        win = Gtk.ApplicationWindow(application=app, title="to my PC")
+        win.set_default_size(64, 120)
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        label = Gtk.Label(label="⇢\nto my\nPC", justify=Gtk.Justification.CENTER)
+        label.add_css_class("box")
+        win.set_child(label)
+        if LS:
+            LS.init_for_window(win)
+            LS.set_layer(win, LS.Layer.OVERLAY)
+            LS.set_anchor(win, LS.Edge.RIGHT, True)
+            LS.set_namespace(win, "monarch-dropzone")
+            if out:
+                for i in range(Gdk.Display.get_default().get_monitors().get_n_items()):
+                    m = Gdk.Display.get_default().get_monitors().get_item(i)
+                    if m.get_connector() == out:
+                        LS.set_monitor(win, m)
+
+        def show(text, cls, secs=4):
+            label.set_label(text)
+            for c in ("over", "ok", "err"):
+                label.remove_css_class(c)
+            if cls:
+                label.add_css_class(cls)
+            if secs:
+                GLib.timeout_add_seconds(secs, lambda: (show("⇢\nto my\nPC", None, 0), False)[1])
+
+        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop.connect("enter", lambda *a: (show("drop\nhere", "over", 0), Gdk.DragAction.COPY)[1])
+        drop.connect("leave", lambda *a: show("⇢\nto my\nPC", None, 0))
+
+        def dropped(_t, value, _x, _y):
+            paths = [f.get_path() for f in value.get_files() if f.get_path()]
+            show("sending…", "over", 0)
+
+            def work():
+                sent, errs = [], []
+                for p in paths:
+                    name, err = send(p)
+                    (sent if name else errs).append(name or f"{Path(p).name}: {err}")
+                GLib.idle_add(lambda: show(("✓ sent\n" + "\n".join(n[:14] for n in sent[:3])) if sent and not errs
+                                           else ("✗ " + "\n".join(e[:40] for e in errs[:2])), "ok" if not errs else "err", 5 if not errs else 9))
+            threading.Thread(target=work, daemon=True).start()
+            return True
+        drop.connect("drop", dropped)
+        label.add_controller(drop)
+        win.present()
+
+    app.connect("activate", activate)
+    app.run([])
+
+
+if __name__ == "__main__":
+    main()

@@ -100,10 +100,11 @@ def _load_notices():
     NOTICES[:] = _jload(NFILE, [])[-200:]
 
 
-def notify(kind, title, body="", level="info"):
+def notify(kind, title, body="", level="info", data=None):
     with L:
         nid = (NOTICES[-1]["id"] + 1) if NOTICES else 1
-        NOTICES.append({"id": nid, "t": time.time(), "kind": kind, "title": title, "body": body, "level": level})
+        NOTICES.append({"id": nid, "t": time.time(), "kind": kind, "title": title, "body": body, "level": level,
+                        **({"data": data} if data else {})})
         del NOTICES[:-200]
         _jsave(NFILE, NOTICES)
     ev(kind, f"{title}" + (f": {body}" if body else ""), "warning" if level == "warning" else ("error" if level == "error" else "info"))
@@ -1031,6 +1032,47 @@ def adblock_set(action):
     return adblock_state()
 
 
+# ── files for your PC: dropped on the remote desktop's "to my PC" box ────
+OUTBOX = []
+OUTF = STATE / "outbox.json"
+
+
+def _load_outbox():
+    now = time.time()
+    OUTBOX[:] = [o for o in _jload(OUTF, []) if now - o["t"] < 86400 and Path(o["path"]).is_file()]
+
+
+def outbox_add(path):
+    p = Path(os.path.expanduser(str(path or ""))).resolve()
+    if not str(p).startswith(str(HOME) + "/") and not str(p).startswith("/tmp/"):
+        raise ValueError("only files in your home folder can be sent")
+    if not p.is_file():
+        raise ValueError("only files can be sent (zip a folder first)")
+    if any(part.startswith(".") for part in p.relative_to(p.anchor).parts[:-1]) and ".local/share/monarch" not in str(p):
+        raise ValueError("files in hidden folders are not sent")
+    o = {"id": uuid.uuid4().hex[:10], "t": time.time(), "path": str(p), "name": p.name, "size": p.stat().st_size}
+    with L:
+        _load_outbox(); OUTBOX.append(o); del OUTBOX[:-50]; _jsave(OUTF, OUTBOX, private=True)
+    notify("outbox", f"File for your PC: {p.name}", f"{p.stat().st_size / 1e6:.1f} MB, drag it from the MonARCH shelf",
+           data={"id": o["id"], "name": o["name"], "size": o["size"]})
+    return {k: o[k] for k in ("id", "name", "size")}
+
+
+def outbox_list():
+    with L:
+        _load_outbox()
+        return [{k: o[k] for k in ("id", "name", "size", "t")} for o in reversed(OUTBOX)]
+
+
+def outbox_file(oid, name):
+    with L:
+        _load_outbox()
+        o = next((o for o in OUTBOX if o["id"] == oid and o["name"] == name), None)
+    if not o:
+        raise ValueError("that file is no longer offered (they last a day)")
+    return Path(o["path"])
+
+
 # ── app downloads ────────────────────────────────────────────────────────
 APPS = DATA / "apps"
 
@@ -1090,6 +1132,12 @@ def get(path, q):
         return adblock_state()
     if path == "/api/apps":
         return apps()
+    if path == "/api/outbox":
+        return outbox_list()
+    m = re.match(r"^/api/outbox/([0-9a-f]{10})/([^/]+)$", path)
+    if m:
+        from urllib.parse import unquote
+        return ("file", outbox_file(m.group(1), unquote(m.group(2))))
     m = re.match(r"^/api/apps/([^/]+)$", path)
     if m:
         return ("file", app_file(m.group(1)))
@@ -1103,6 +1151,8 @@ def post(path, b):
         return clip_from_laptop()
     if path == "/api/clipboard/clear":
         return clip_clear()
+    if path == "/api/outbox":
+        return outbox_add(b.get("path"))
     if path == "/api/nightshift":
         return task_save(b)
     m = re.match(r"^/api/nightshift/([0-9a-f]{8})/(edit|delete|run-now|cancel|merge|discard)$", path)
