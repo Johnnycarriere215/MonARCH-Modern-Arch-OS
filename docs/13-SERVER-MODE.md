@@ -45,7 +45,8 @@ at a time**:
 - `monarch ai done` unloads the loaded model and frees its memory.
 - On the reference laptop OpenCode's first answer takes ~11 minutes with `fast`
   (its own instructions are ~6,400 tokens to read) and ~38 with `code`.
-- Server mode loads the coding model at startup; laptop mode loads nothing
+- Server mode loads the fast coding model at startup (Muse if `fast` is not
+  installed; `MONARCH_AI_DEFAULT=chat|fast|code monarch ai setup` changes it); laptop mode loads nothing
   until you ask (`monarch ai start`).
 - Pure CPU beats the Intel UHD 620 here for both reading and writing
   (`monarch ai bench`), so the graphics chip is not used (`no-op-offload`).
