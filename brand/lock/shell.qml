@@ -93,6 +93,21 @@ ShellRoot {
         function type(text: string): void { root.pw = text; root.submit() }
     }
 
+    // Server mode: a paired remote session (MonARCH Link, Moonlight) is
+    // starting. `monarch server remote begin` writes a one-time token to
+    // $XDG_RUNTIME_DIR (only you can read it) and passes it here; the laptop's
+    // own screen and keyboard are already off by then.
+    FileView { id: remoteToken; path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/monarch-remote-token"; blockLoading: true }
+    IpcHandler {
+        target: "monarchremote"
+        function unlock(token: string): void {
+            remoteToken.reload()
+            var want = remoteToken.text().trim()
+            if (root.preview || want.length < 32 || token !== want) return
+            root.done(true, "")
+        }
+    }
+
     // ---------------------------------------------------------------- real lock
     WlSessionLock {
         id: sessionLock

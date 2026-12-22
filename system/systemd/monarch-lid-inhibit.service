@@ -1,0 +1,11 @@
+# Server mode: closing the lid (and idling) never sleeps the laptop.
+# Holds a logind "block" inhibitor for as long as server mode is on, so nothing
+# in logind's own config has to change and laptop mode is untouched.
+[Unit]
+Description=MonARCH server mode: keep running with the lid closed
+PartOf=monarch-server.target
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=handle-lid-switch:sleep:idle --who=MonARCH --why="Server mode: keeps running with the lid closed" --mode=block /usr/bin/sleep infinity
+Restart=always
+RestartSec=2

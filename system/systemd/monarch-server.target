@@ -1,0 +1,6 @@
+# MonARCH server mode: everything that runs only in server mode.
+# Started at boot by monarch-profile.service when server mode is the default,
+# or by the session when server mode is picked at the login screen.
+[Unit]
+Description=MonARCH server mode
+Wants=monarch-lid-inhibit.service monarch-server-power.service

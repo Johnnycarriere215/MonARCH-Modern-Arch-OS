@@ -1,0 +1,19 @@
+#!/bin/bash
+# Server mode battery guard. Every 30 s: on battery, write the level to
+# /run/monarch/battery (the dashboard reads it); at 5% or less, shut down
+# cleanly, since server mode blocks sleep.
+mkdir -p /run/monarch
+while true; do
+  bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+  if [[ -n $bat ]]; then
+    cap=$(<"$bat/capacity"); st=$(<"$bat/status")
+    printf '%s %s\n' "$st" "$cap" > /run/monarch/battery
+    if [[ $st == Discharging ]] && (( cap <= 5 )); then
+      logger -t monarch-server "battery at ${cap}% on server mode: shutting down cleanly"
+      wall "MonARCH server mode: battery at ${cap}%, shutting down in 60 seconds." 2>/dev/null
+      sleep 60
+      st=$(<"$bat/status"); [[ $st == Discharging ]] && systemctl poweroff
+    fi
+  fi
+  sleep 30
+done

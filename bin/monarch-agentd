@@ -1,0 +1,962 @@
+#!/usr/bin/env python3
+#DESC: The dashboard's engine: live machine state, services and jobs (port 7700)
+"""
+monarch-agentd [--port 7700] [--host 0.0.0.0]
+
+Serves the MonARCH dashboard (share/dashboard) and its API. Runs as you, as
+the user service monarch-agentd.service. Reachable from this machine and your
+MonARCH Link devices only (the firewall lets nothing else in).
+
+Every /api call needs the token in ~/.config/monarch/agent.token (made on
+first start), sent as "Authorization: Bearer <token>". The dashboard asks for
+it once per browser.
+
+  GET  /api/status              machine, AI, services, battery, activity
+  GET  /api/events?since=<t>    recent events (jobs, AI, services, journal)
+  GET  /api/files               footage and outputs
+  POST /api/upload?name=<file>  raw body = the file (footage dump)
+  GET  /api/jobs                jobs, newest first
+  POST /api/jobs                {"type": "transcribe"|"edit", "file": ..., "prompt": ..., "engine": "local"|"claude"}
+  POST /api/jobs/<id>/cancel
+  POST /api/service             {"name": "ai"|"remote"|"server", "action": "start"|"stop"}
+  POST /api/stop-all            stop the AI and every job (low battery)
+  GET  /files/<name>            download an output
+"""
+import json, os, re, shutil, signal, subprocess, sys, threading, time, uuid, secrets, urllib.request
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs, unquote
+
+HOME = Path.home()
+MONARCH = Path(__file__).resolve().parent.parent
+CFG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "monarch"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "monarch" / "agent"
+WORK = HOME / "Server"
+FOOTAGE, OUTPUT = WORK / "footage", WORK / "output"
+DASH = MONARCH / "share" / "dashboard"
+USER = os.environ.get("USER", "")
+for d in (CFG, STATE, FOOTAGE, OUTPUT):
+    d.mkdir(parents=True, exist_ok=True)
+
+TOKEN_FILE = CFG / "agent.token"
+if not TOKEN_FILE.exists():
+    TOKEN_FILE.write_text(secrets.token_urlsafe(24) + "\n")
+    TOKEN_FILE.chmod(0o600)
+TOKEN = TOKEN_FILE.read_text().strip()
+# Pages allowed to call the API from a browser: this machine, and your site.
+ORIGINS = {o.strip() for o in (CFG / "agent-origins").read_text().split()} if (CFG / "agent-origins").exists() else set()
+
+lock = threading.RLock()
+EVENTS = []          # (time, source, level, text)
+JOBS = {}            # id -> dict
+PROCS = {}           # id -> Popen
+
+
+def event(source, text, level="info"):
+    with lock:
+        EVENTS.append((time.time(), source, level, text))
+        del EVENTS[:-300]
+
+
+def sh(cmd, timeout=4):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except Exception:
+        return ""
+
+
+def read(p, default=""):
+    try:
+        return Path(p).read_text().strip()
+    except Exception:
+        return default
+
+
+# ── live machine state ───────────────────────────────────────────────────
+_prev = {"cpu": None, "net": None, "t": None}
+
+
+def cpu_times():
+    out = []
+    for line in read("/proc/stat").splitlines():
+        if line.startswith("cpu"):
+            f = [int(x) for x in line.split()[1:]]
+            idle = f[3] + f[4]
+            out.append((sum(f), idle))
+    return out
+
+
+def net_bytes():
+    rx = tx = 0
+    for line in read("/proc/net/dev").splitlines()[2:]:
+        name, data = line.split(":", 1)
+        if name.strip() in ("lo",):
+            continue
+        f = data.split()
+        rx += int(f[0]); tx += int(f[8])
+    return rx, tx
+
+
+def meminfo():
+    m = {}
+    for line in read("/proc/meminfo").splitlines():
+        k, v = line.split(":", 1)
+        m[k] = int(v.split()[0]) * 1024
+    return m
+
+
+def battery():
+    bats = sorted(Path("/sys/class/power_supply").glob("BAT*"))
+    if not bats:
+        return None
+    b = bats[0]
+    cap = int(read(b / "capacity", "0") or 0)
+    status = read(b / "status", "Unknown")
+    power = read(b / "power_now") or "0"
+    ac = [read(a / "online") for a in Path("/sys/class/power_supply").iterdir() if read(a / "type") == "Mains"]
+    on_batt = (not any(v == "1" for v in ac)) if ac else status == "Discharging"
+    fake = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "monarch-test-on-battery"   # for testing the battery rule
+    if fake.exists():
+        on_batt = True
+    return {"percent": cap, "status": status, "on_battery": on_batt, "ai_paused": bool(PAUSED),
+            "watts": round(int(power) / 1e6, 1) if power.isdigit() else None}
+
+
+def temps():
+    best = None
+    for z in Path("/sys/class/thermal").glob("thermal_zone*"):
+        if read(z / "type") in ("x86_pkg_temp", "TCPU", "acpitz", "coretemp"):
+            t = read(z / "temp")
+            if t.isdigit():
+                v = int(t) / 1000
+                best = max(best or 0, v)
+    return best
+
+
+def gpu():
+    for card in sorted(Path("/sys/class/drm").glob("card?")):
+        cur, mx = read(card / "gt_cur_freq_mhz"), read(card / "gt_max_freq_mhz")
+        if cur.isdigit() and mx.isdigit():
+            return {"mhz": int(cur), "max_mhz": int(mx), "busy": round(int(cur) / max(int(mx), 1) * 100)}
+    return None
+
+
+def unit_active(name, user=False):
+    cmd = ["systemctl"] + (["--user"] if user else []) + ["is-active", name]
+    return sh(cmd) == "active"
+
+
+def ai_env():
+    env = {}
+    for line in read(CFG / "ai.env").splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            env[k.strip()] = v.strip().strip('"')
+    return env
+
+
+def ai_api(method, path, body=None, timeout=1.5):
+    env = ai_env(); key = read(CFG / "ai.key")
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"http://127.0.0.1:{env.get('PORT', '8080')}{path}", data=data, method=method,
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read() or b"null") if "json" in r.headers.get("Content-Type", "") else r.read().decode()
+
+
+def ai_models():
+    """[(id, status)] from the router; status: loaded, loading, unloaded, ..."""
+    out = []
+    try:
+        for m in ai_api("GET", "/models").get("data", []):
+            st = m.get("status")
+            out.append((m.get("id"), (st.get("value") if isinstance(st, dict) else st) or "unknown"))
+    except Exception:
+        pass
+    return out
+
+
+def ai_loaded():
+    for mid, st in ai_models():
+        if st in ("loaded", "loading"):
+            return mid, st
+    return None, None
+
+
+def ai_busy(mid):
+    try:
+        return any(s.get("is_processing") for s in ai_api("GET", f"/slots?model={mid}"))
+    except Exception:
+        return False
+
+
+def favor():
+    return (read(Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "monarch" / "ai-favor").strip() or "model")
+
+
+def ai_state():
+    env = ai_env()
+    st = {"installed": bool(env), "running": unit_active(f"monarch-ai@{USER}.service"),
+          "model": "", "label": "", "loading": False, "models": [], "busy": False, "favor": favor(),
+          "names": {"chat": env.get("CHAT_NAME", ""), "code": env.get("CODE_NAME", "")},
+          "tokens_per_s": None, "prompt_tokens_per_s": None, "decoded": 0, "port": env.get("PORT", "8080"),
+          "switching": AI_SWITCH.get("text", "")}
+    if not st["running"]:
+        return st
+    st["models"] = [{"id": m, "status": s} for m, s in ai_models()]
+    mid, s = ai_loaded()
+    if not mid:
+        return st
+    st["model"] = mid; st["loading"] = s == "loading"
+    st["label"] = {"chat": "chat · ", "code": "code · "}.get(mid, "") + st["names"].get(mid, mid)
+    try:
+        for sl in ai_api("GET", f"/slots?model={mid}"):
+            if sl.get("is_processing"):
+                st["busy"] = True
+                st["decoded"] = sl.get("n_decoded", 0)
+    except Exception:
+        pass
+    try:
+        for line in ai_api("GET", f"/metrics?model={mid}").splitlines():
+            if line.startswith("llamacpp:predicted_tokens_seconds "):
+                st["tokens_per_s"] = round(float(line.split()[1]), 2)
+            elif line.startswith("llamacpp:prompt_tokens_seconds "):
+                st["prompt_tokens_per_s"] = round(float(line.split()[1]), 2)
+    except Exception:
+        pass
+    return st
+
+
+AI_SWITCH = {}
+
+
+def ai_wait(mid, want, secs):
+    for _ in range(secs):
+        if dict(ai_models()).get(mid) == want:
+            return True
+        time.sleep(1)
+    return False
+
+
+def ai_use(want, confirm=False):
+    """Load chat or code. If the other is loaded, refuse unless confirmed (the
+    person must OK stopping it); then unload it, check it is gone, load."""
+    if want not in ("chat", "code"):
+        raise ValueError("model must be chat or code")
+    if not unit_active(f"monarch-ai@{USER}.service"):
+        subprocess.run(["systemctl", "start", f"monarch-ai@{USER}.service"], timeout=30)
+        time.sleep(3)
+    cur, _ = ai_loaded()
+    if cur == want:
+        return {"ok": True, "loaded": want}
+    if cur and not confirm:
+        return {"needs_confirm": True, "loaded": cur, "busy": ai_busy(cur), "want": want}
+    def go():
+        try:
+            if cur:
+                AI_SWITCH["text"] = f"unloading {cur}"
+                ai_api("POST", "/models/unload", {"model": cur}, timeout=30)
+                if not ai_wait(cur, "unloaded", 120):
+                    raise RuntimeError(f"{cur} did not unload")
+                event("ai", f"unloaded the {cur} model")
+            AI_SWITCH["text"] = f"loading {want}"
+            ai_api("POST", "/models/load", {"model": want}, timeout=30)
+            if ai_wait(want, "loaded", 900):
+                event("ai", f"the {want} model is ready")
+            else:
+                event("ai", f"the {want} model did not load (monarch ai logs)", "error")
+        except Exception as e:
+            event("ai", f"switch failed: {e}", "error")
+        AI_SWITCH.clear()
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True, "switching": want}
+
+
+def ai_done():
+    cur, _ = ai_loaded()
+    if not cur:
+        return {"ok": True, "loaded": None}
+    ai_api("POST", "/models/unload", {"model": cur}, timeout=30)
+    ok = ai_wait(cur, "unloaded", 120)
+    event("ai", f"unloaded the {cur} model, memory freed" if ok else f"{cur} did not unload", "info" if ok else "error")
+    return {"ok": ok}
+
+
+def set_favor(who):
+    if who not in ("model", "whisper"):
+        raise ValueError("favor model or whisper")
+    f = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "monarch" / "ai-favor"
+    f.parent.mkdir(parents=True, exist_ok=True); f.write_text(who + "\n")
+    event("ai", f"now favoring {'transcription' if who == 'whisper' else 'the loaded model'}")
+    return {"ok": True, "favor": who}
+
+
+def chat(messages):
+    """Chat goes to the chat model only; if the coding model is loaded, the
+    person must OK the switch first."""
+    cur, st = ai_loaded()
+    if cur != "chat" or st != "loaded":
+        return {"needs_model": "chat", "loaded": cur, "busy": bool(cur) and ai_busy(cur)}
+    r = ai_api("POST", "/v1/chat/completions", {"model": "chat", "messages": messages[-40:], "temperature": 0.7}, timeout=600)
+    return {"reply": r["choices"][0]["message"]["content"]}
+
+
+def top_procs(n=6):
+    out = sh(["ps", "-eo", "pid,pcpu,pmem,comm", "--sort=-pcpu", "--no-headers"])
+    rows = []
+    for line in out.splitlines()[:n]:
+        f = line.split(None, 3)
+        if len(f) == 4:
+            rows.append({"pid": int(f[0]), "cpu": float(f[1]), "mem": float(f[2]), "name": f[3]})
+    return rows
+
+
+def link_state():
+    j = sh(["tailscale", "status", "--json"], timeout=3)
+    try:
+        d = json.loads(j)
+    except Exception:
+        return {"connected": False}
+    me = d.get("Self") or {}
+    peers = [{"name": p.get("HostName"), "online": p.get("Online", False)} for p in (d.get("Peer") or {}).values()]
+    return {"connected": d.get("BackendState") == "Running", "address": (me.get("TailscaleIPs") or [""])[0],
+            "name": (me.get("DNSName") or "").rstrip("."), "devices": peers}
+
+
+_slow = {"t": 0, "data": {}}
+
+
+def status():
+    now = time.time()
+    cpu = cpu_times(); rx, tx = net_bytes()
+    pc, pn, pt = _prev["cpu"], _prev["net"], _prev["t"]
+    per = []
+    if pc and len(pc) == len(cpu):
+        for (t1, i1), (t0, i0) in zip(cpu, pc):
+            dt = t1 - t0
+            per.append(round(100 * (1 - (i1 - i0) / dt), 1) if dt else 0)
+    rate = {"rx": 0, "tx": 0}
+    if pn and pt:
+        dt = max(now - pt, 0.001)
+        rate = {"rx": int((rx - pn[0]) / dt), "tx": int((tx - pn[1]) / dt)}
+    _prev.update(cpu=cpu, net=(rx, tx), t=now)
+    m = meminfo()
+    du = shutil.disk_usage(HOME)
+    if now - _slow["t"] > 8:   # the slower checks, every few seconds
+        _slow["data"] = {"link": link_state(),
+                         "remote": unit_active("app-dev.lizardbyte.app.Sunshine.service", user=True),
+                         "streaming": Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "monarch-remote-active").exists(),
+                         "lid_keeps_running": unit_active("monarch-lid-inhibit.service")}
+        _slow["t"] = now
+    ai = ai_state()
+    bat = battery()
+    profile = read("/run/monarch/profile", "laptop")
+    with lock:
+        running = [j for j in JOBS.values() if j["state"] == "running"]
+    activity = []
+    if ai["busy"]:
+        activity.append(f"AI is writing ({ai['model']}), {ai['decoded']} tokens so far")
+    for j in running:
+        activity.append(f"{j['type']}: {j['file']} — {j.get('step', '')}")
+    if _slow["data"].get("streaming"):
+        activity.append("remote desktop session connected")
+    if not activity:
+        tp = top_procs(1)
+        activity.append(f"idle — busiest: {tp[0]['name']} {tp[0]['cpu']}%" if tp else "idle")
+    warnings = []
+    if bat and bat["on_battery"]:
+        warnings.append({"level": "warning", "text": f"On battery: {bat['percent']}%. " + ("All AI work is saved and stopped; it starts again when you plug in. " if PAUSED else "") + "The machine keeps running; it shuts down at 5%."})
+    return {
+        "time": now, "host": os.uname().nodename, "profile": profile,
+        "uptime": float(read("/proc/uptime", "0 0").split()[0]),
+        "load": [float(x) for x in read("/proc/loadavg", "0 0 0").split()[:3]],
+        "cpu": {"total": per[0] if per else 0, "cores": per[1:], "temp": temps()},
+        "memory": {"total": m.get("MemTotal", 0), "available": m.get("MemAvailable", 0),
+                   "swap_total": m.get("SwapTotal", 0), "swap_free": m.get("SwapFree", 0)},
+        "disk": {"total": du.total, "free": du.free},
+        "net": rate, "gpu": gpu(), "battery": bat, "ai": ai,
+        "services": _slow["data"], "processes": top_procs(),
+        "activity": activity, "warnings": warnings,
+        "jobs": {"running": len(running), "total": len(JOBS)},
+    }
+
+
+# ── jobs: footage → transcription → edits ────────────────────────────────
+WHISPER_MODEL = HOME / "models" / "whisper" / "ggml-small.en.bin"
+
+
+def save_jobs():
+    with lock:
+        data = list(JOBS.values())
+    (STATE / "jobs.json").write_text(json.dumps(data[-200:], indent=1))
+
+
+def load_jobs():
+    try:
+        for j in json.loads((STATE / "jobs.json").read_text()):
+            if j["state"] in ("running", "queued", "paused"):
+                j["state"] = "paused"   # power cut or restart: it runs again (see resume)
+                j.setdefault("log", []).append(time.strftime("%H:%M:%S") + "  interrupted; will run again")
+            JOBS[j["id"]] = j
+    except Exception:
+        pass
+
+
+def job_log(j, text):
+    j.setdefault("log", []).append(f"{time.strftime('%H:%M:%S')}  {text}")
+    j["log"] = j["log"][-80:]
+    j["step"] = text
+    event("job", f"{j['type']} {j['file']}: {text}")
+
+
+def run_step(j, cmd, step):
+    job_log(j, step)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    PROCS[j["id"]] = p
+    tail = []
+    for line in p.stdout:
+        tail.append(line.rstrip()); tail = tail[-20:]
+        m = re.search(r"progress\s*=\s*(\d+)%", line)
+        if m:
+            j["progress"] = int(m.group(1))
+    p.wait()
+    PROCS.pop(j["id"], None)
+    if j["state"] == "cancelled":
+        raise RuntimeError("cancelled")
+    if p.returncode != 0:
+        raise RuntimeError(f"{step} failed: " + " | ".join(tail[-4:]))
+
+
+def mem_free_gb():
+    return meminfo().get("MemAvailable", 0) / 1073741824
+
+
+def whisper_room(j):
+    """Whisper runs beside the loaded model only if it fits without swapping.
+    Favor model (default): Whisper waits for memory, runs niced on half the
+    cores. Favor whisper: it gets every core; if memory is short the idle
+    model is unloaded (a busy one is never cut off: the job waits)."""
+    need = 1.5   # GB: whisper small + audio
+    if favor() == "whisper":
+        if mem_free_gb() < need:
+            cur, _ = ai_loaded()
+            if cur and not ai_busy(cur):
+                job_log(j, f"favoring Whisper: unloading the {cur} model to make room")
+                ai_done()
+        waited = 0
+        while mem_free_gb() < need and j["state"] == "running":
+            if waited % 60 == 0:
+                job_log(j, "waiting for memory: the model is busy answering (stop it from the dashboard to go now)")
+            time.sleep(5); waited += 5
+        return 0, os.cpu_count() or 4
+    waited = 0
+    while mem_free_gb() < need and j["state"] == "running":
+        if waited % 60 == 0:
+            job_log(j, f"waiting: only {mem_free_gb():.1f} GB free and the model comes first (favor Whisper to go now)")
+        time.sleep(5); waited += 5
+    if j["state"] != "running":
+        raise RuntimeError("cancelled")
+    cur, _ = ai_loaded()
+    return (15, max(2, (os.cpu_count() or 4) // 2)) if cur else (5, os.cpu_count() or 4)
+
+
+CHUNK = 300   # seconds of audio per piece; finished pieces survive a stop
+
+
+def srt_time(ms):
+    h, ms = divmod(int(ms), 3600000); m, ms = divmod(ms, 60000); sec, ms = divmod(ms, 1000)
+    return f"{h:02}:{m:02}:{sec:02},{ms:03}"
+
+
+def transcribe(j, src):
+    """Whisper, in 5-minute pieces kept in ~/Server/output/.<name>.parts/, so a
+    stop (battery, power cut, restart) loses at most the piece in progress."""
+    if not WHISPER_MODEL.exists():
+        raise RuntimeError(f"no Whisper model at {WHISPER_MODEL}")
+    parts = OUTPUT / f".{src.stem}.parts"; parts.mkdir(exist_ok=True)
+    dur = float(sh(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], 30) or 0)
+    n = max(1, int(dur // CHUNK) + (1 if dur % CHUNK > 0.5 else 0))
+    for i in range(n):
+        out = parts / f"{i:04}"
+        if Path(str(out) + ".json").exists():
+            continue
+        if j["state"] != "running":
+            raise RuntimeError("stopped")
+        wav = parts / f"{i:04}.wav"
+        run_step(j, ["ffmpeg", "-y", "-loglevel", "error", "-ss", str(i * CHUNK), "-t", str(CHUNK), "-i", str(src),
+                     "-ar", "16000", "-ac", "1", str(wav)], f"audio piece {i + 1} of {n}")
+        nice, threads = whisper_room(j)
+        run_step(j, ["nice", "-n", str(nice), "whisper-cli", "-m", str(WHISPER_MODEL), "-f", str(wav), "-t", str(threads),
+                     "-oj", "-of", str(out) + ".tmp"], f"transcribing piece {i + 1} of {n}")
+        os.replace(str(out) + ".tmp.json", str(out) + ".json")   # a piece counts only once complete
+        wav.unlink(missing_ok=True)
+        j["progress"] = int((i + 1) * 100 / n); save_jobs()
+    segs = []
+    for i in range(n):
+        for sg in json.loads(Path(f"{parts / f'{i:04}'}.json").read_text()).get("transcription", []):
+            o = sg.get("offsets", {})
+            segs.append({"offsets": {"from": o.get("from", 0) + i * CHUNK * 1000, "to": o.get("to", 0) + i * CHUNK * 1000},
+                         "text": sg.get("text", "")})
+    base = OUTPUT / src.stem
+    Path(str(base) + ".json").write_text(json.dumps({"transcription": segs}, indent=1))
+    Path(str(base) + ".txt").write_text("\n".join(sg["text"].strip() for sg in segs) + "\n")
+    Path(str(base) + ".srt").write_text("".join(f"{k + 1}\n{srt_time(sg['offsets']['from'])} --> {srt_time(sg['offsets']['to'])}\n{sg['text'].strip()}\n\n"
+                                                for k, sg in enumerate(segs)))
+    shutil.rmtree(parts, ignore_errors=True)
+    j["outputs"] = [base.name + ext for ext in (".txt", ".srt", ".json")]
+    return base
+
+
+def llm(prompt, engine):
+    """One answer from the local model or Claude (Claude Code's `claude -p`)."""
+    if engine == "claude":
+        if not shutil.which("claude"):
+            raise RuntimeError("Claude Code (claude) is not installed here")
+        r = subprocess.run(["claude", "-p", prompt], capture_output=True, text=True, timeout=3600)
+        return r.stdout
+    cur, st = ai_loaded()
+    if not cur:
+        raise RuntimeError("no local model is loaded: load one from the dashboard (chat or code), or pick Claude")
+    if st == "loading":
+        ai_wait(cur, "loaded", 900)
+    r = ai_api("POST", "/v1/chat/completions", {"model": cur, "temperature": 0.2,
+               "messages": [{"role": "user", "content": prompt}]}, timeout=6 * 3600)
+    return r["choices"][0]["message"]["content"]
+
+
+def edit(j, src):
+    base = OUTPUT / src.stem
+    if not (base.with_suffix(".json")).exists() and not Path(str(base) + ".json").exists():
+        transcribe(j, src)
+    segs = json.loads(Path(str(base) + ".json").read_text()).get("transcription", [])
+    lines = []
+    for i, s in enumerate(segs):
+        o = s.get("offsets", {})
+        lines.append(f"{i}\t{o.get('from', 0) / 1000:.2f}\t{o.get('to', 0) / 1000:.2f}\t{s.get('text', '').strip()}")
+    prompt = ("You are a video editor. Below is a transcript of a clip, one segment per line: "
+              "index, start seconds, end seconds, text.\n\nWhat the editor wants: " + (j.get("prompt") or "a tight cut: drop silences, false starts and repeats") +
+              "\n\nAnswer ONLY with JSON: {\"keep\": [[start, end], ...], \"title\": \"...\", \"notes\": \"...\"} — "
+              "the time ranges to keep, in order, in seconds.\n\n" + "\n".join(lines)[:60000])
+    planf = OUTPUT / (src.stem + ".cut.json")
+    if planf.exists() and j.get("plan_done"):
+        plan = json.loads(planf.read_text()); job_log(j, "using the cut list saved before the stop")
+    else:
+        job_log(j, f"asking the {'local model' if j.get('engine', 'local') == 'local' else 'Claude'} for the cut")
+        answer = llm(prompt, j.get("engine", "local"))
+        m = re.search(r"\{.*\}", answer, re.S)
+        if not m:
+            raise RuntimeError("the model did not return a cut list")
+        plan = json.loads(m.group(0))
+        planf.write_text(json.dumps(plan, indent=1)); j["plan_done"] = True; save_jobs()
+    keep = [(float(a), float(b)) for a, b in plan.get("keep", []) if float(b) > float(a)]
+    if not keep:
+        raise RuntimeError("the cut list was empty")
+    parts = "".join(f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS[v{i}];[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}];" for i, (a, b) in enumerate(keep))
+    parts += "".join(f"[v{i}][a{i}]" for i in range(len(keep))) + f"concat=n={len(keep)}:v=1:a=1[v][a]"
+    out = OUTPUT / (src.stem + ".edit.mp4")
+    run_step(j, ["ffmpeg", "-y", "-loglevel", "error", "-progress", "pipe:1", "-i", str(src), "-filter_complex", parts,
+                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", str(out)],
+             f"rendering {len(keep)} cuts")
+    j["outputs"] = j.get("outputs", []) + [out.name, src.stem + ".cut.json"]
+
+
+# ── on battery: stop at a safe point, keep the progress, go on when plugged in ──
+# The answer being written is saved (llama.cpp writes the conversation's
+# working memory to disk), then the model is unloaded; Whisper and ffmpeg are
+# frozen in place (SIGSTOP), and an edit waiting on the model is put back in
+# the queue. Plugged back in: the model is reloaded with that memory, frozen
+# jobs continue where they were, requeued edits start again (their transcript
+# is kept). Turn it off: echo keep > ~/.config/monarch/ai-battery
+PAUSED = {}
+SLOTS = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "monarch" / "ai-slots"
+
+
+def battery_rule():
+    return (read(CFG / "ai-battery").strip() or "pause")
+
+
+PAUSEF = STATE / "battery-pause.json"
+
+
+def save_pause():
+    if PAUSED:
+        PAUSEF.write_text(json.dumps(PAUSED))
+    else:
+        PAUSEF.unlink(missing_ok=True)
+
+
+def pause_for_battery():
+    """Save everything to disk, then stop it, so a power loss costs nothing."""
+    if PAUSED:
+        return
+    PAUSED["at"] = time.time(); save_pause()
+    event("power", "ON BATTERY: saving all AI work, then stopping it (it starts again when you plug in)", "warning")
+    # jobs: mark paused first (so their errors read as a pause), then stop them;
+    # finished transcript pieces and cut lists are already on disk
+    with lock:
+        live = [j for j in JOBS.values() if j["state"] in ("running", "queued")]
+    for j in live:
+        j["state"] = "paused"; job_log(j, "saved and stopped: on battery (runs again when plugged in)")
+    for jid, p in list(PROCS.items()):
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except Exception:
+            pass
+    with qcond:
+        QUEUE.clear()
+    cur, _ = ai_loaded()
+    if cur:
+        PAUSED["model"] = cur
+        if ai_busy(cur):
+            # the stopping point: let the answer being written finish (llama.cpp
+            # cannot save mid-answer), up to 2 minutes, 20 s if the battery is low
+            b = battery() or {}
+            grace = 20 if b.get("percent", 100) < 20 else 120
+            event("power", f"letting the {cur} model finish its answer first (up to {grace} s)")
+            t0 = time.time()
+            while ai_busy(cur) and time.time() - t0 < grace:
+                time.sleep(1)
+            if ai_busy(cur):
+                event("power", f"the answer did not finish in {grace} s; stopping it now (send it again later)", "warning")
+        if not ai_busy(cur):
+            try:
+                SLOTS.mkdir(parents=True, exist_ok=True)
+                r = ai_api("POST", "/slots/0?action=save", {"model": cur, "filename": f"{cur}-battery.bin"}, timeout=30)
+                PAUSED["slot"] = f"{cur}-battery.bin"
+                event("power", f"saved the {cur} model's conversation memory ({r.get('n_saved', '?')} tokens) to disk")
+            except Exception as e:
+                event("power", f"could not save the answer in progress: {e}", "warning")
+        save_pause()
+    if cur:
+        try:
+            ai_api("POST", "/models/unload", {"model": cur}, timeout=30)
+            ai_wait(cur, "unloaded", 60)
+            event("power", f"stopped the {cur} model safely")
+        except Exception as e:
+            event("power", f"could not unload {cur}: {e}", "error")
+    os.sync()
+    save_jobs(); save_pause()
+    event("power", "all AI work is saved and stopped", "warning")
+
+
+def resume_after_battery():
+    if not PAUSED:
+        return
+    info = dict(PAUSED); PAUSED.clear(); save_pause()
+    event("power", "plugged in: starting everything that was running again")
+    resume_jobs()
+    m = info.get("model")
+    if m:
+        def reload():
+            try:
+                if not unit_active(f"monarch-ai@{USER}.service"):
+                    subprocess.run(["systemctl", "start", f"monarch-ai@{USER}.service"], timeout=60)
+                    time.sleep(5)
+                ai_api("POST", "/models/load", {"model": m}, timeout=30)
+                if ai_wait(m, "loaded", 900) and info.get("slot"):
+                    ai_api("POST", "/slots/0?action=restore", {"model": m, "filename": info["slot"]}, timeout=300)
+                    event("power", f"the {m} model is back with its saved work: send the last message again to continue")
+                else:
+                    event("power", f"the {m} model is back")
+            except Exception as e:
+                event("power", f"could not bring the {m} model back: {e}", "error")
+        threading.Thread(target=reload, daemon=True).start()
+
+
+def resume_jobs():
+    with qcond:
+        for j in sorted(JOBS.values(), key=lambda j: j.get("created", 0)):
+            if j["state"] == "paused":
+                j["state"] = "queued"; job_log(j, "back in the queue")
+                QUEUE.append(j)
+        qcond.notify()
+    save_jobs()
+
+
+def power_guard():
+    try:
+        PAUSED.update(json.loads(PAUSEF.read_text()))   # a pause from before a restart or power cut
+    except Exception:
+        pass
+    was = None
+    while True:
+        b = battery()
+        on = bool(b and b["on_battery"])
+        if on and not PAUSED and battery_rule() == "pause" and (was is None or not was):
+            pause_for_battery()
+        elif not on and (PAUSED or was is None):
+            if PAUSED:
+                resume_after_battery()
+            elif was is None:
+                resume_jobs()    # jobs cut off by a restart
+        was = on
+        time.sleep(3)
+
+
+def run_job(j):
+    src = FOOTAGE / j["file"]
+    try:
+        j["state"] = "running"; j["started"] = time.time(); save_jobs()
+        if j["type"] == "transcribe":
+            transcribe(j, src)
+        elif j["type"] == "edit":
+            edit(j, src)
+        j["state"] = "done"; job_log(j, "done")
+    except Exception as e:
+        if j["state"] == "paused":
+            pass
+        elif j["state"] != "cancelled":
+            j["state"] = "failed"; job_log(j, str(e))
+    j["finished"] = time.time()
+    save_jobs()
+
+
+# one job at a time: the CPU is shared with the AI
+QUEUE = []
+qcond = threading.Condition()
+
+
+def worker():
+    while True:
+        with qcond:
+            while not QUEUE or PAUSED:
+                qcond.wait(5)
+            j = QUEUE.pop(0)
+        if j["state"] == "queued" and not PAUSED:
+            run_job(j)
+
+
+def add_job(spec):
+    f = Path(spec.get("file", "")).name
+    if spec.get("type") not in ("transcribe", "edit") or not (FOOTAGE / f).is_file():
+        raise ValueError("need a type (transcribe or edit) and a file from the footage folder")
+    j = {"id": uuid.uuid4().hex[:10], "type": spec["type"], "file": f, "prompt": spec.get("prompt", ""),
+         "engine": spec.get("engine", "local"), "state": "queued", "created": time.time(), "log": [], "step": "queued"}
+    with lock:
+        JOBS[j["id"]] = j
+    with qcond:
+        QUEUE.append(j); qcond.notify()
+    event("job", f"queued {j['type']} of {f}")
+    save_jobs()
+    return j
+
+
+def cancel(jid):
+    j = JOBS.get(jid)
+    if not j:
+        return False
+    if j["state"] in ("queued", "running"):
+        j["state"] = "cancelled"; job_log(j, "cancelled")
+        p = PROCS.get(jid)
+        if p:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except Exception:
+                pass
+    save_jobs()
+    return True
+
+
+def service(name, action):
+    units = {"ai": (f"monarch-ai@{USER}.service", False), "remote": ("app-dev.lizardbyte.app.Sunshine.service", True),
+             "server": ("monarch-server.target", False)}
+    if name not in units or action not in ("start", "stop", "restart"):
+        raise ValueError("unknown service or action")
+    unit, user = units[name]
+    r = subprocess.run(["systemctl"] + (["--user"] if user else []) + [action, unit], capture_output=True, text=True, timeout=30)
+    event("service", f"{action} {name}: {'ok' if r.returncode == 0 else r.stderr.strip()}", "info" if r.returncode == 0 else "error")
+    return r.returncode == 0
+
+
+def stop_all():
+    for jid in list(JOBS):
+        cancel(jid)
+    service("ai", "stop")
+    event("service", "stop-all pressed: AI and jobs stopped", "warning")
+
+
+def files():
+    out = []
+    for kind, d in (("footage", FOOTAGE), ("output", OUTPUT)):
+        for p in sorted(d.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if p.is_file():
+                st = p.stat()
+                out.append({"kind": kind, "name": p.name, "size": st.st_size, "mtime": st.st_mtime})
+    return out
+
+
+# ── journal → events ─────────────────────────────────────────────────────
+def journal_follow():
+    cmd = ["journalctl", "-f", "-n", "0", "-o", "json", "-p", "warning"]
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
+    except Exception:
+        return
+    for line in p.stdout:
+        try:
+            d = json.loads(line)
+            msg = d.get("MESSAGE")
+            if isinstance(msg, str):
+                event(d.get("SYSLOG_IDENTIFIER") or d.get("_COMM") or "system", msg[:200],
+                      "error" if int(d.get("PRIORITY", 4)) <= 3 else "warning")
+        except Exception:
+            pass
+
+
+# ── HTTP ─────────────────────────────────────────────────────────────────
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+        ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".srt": "text/plain; charset=utf-8",
+        ".mp4": "video/mp4", ".woff2": "font/woff2"}
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = "monarch-agentd"
+
+    def log_message(self, *a):
+        pass
+
+    def cors(self):
+        o = self.headers.get("Origin")
+        if o and (o in ORIGINS or o.startswith("http://localhost") or o.startswith("http://127.0.0.1")):
+            self.send_header("Access-Control-Allow-Origin", o)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else (json.dumps(body) if ctype == "application/json" else body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.cors()
+        self.end_headers()
+        self.wfile.write(data)
+
+    def authed(self):
+        a = self.headers.get("Authorization", "")
+        q = parse_qs(urlparse(self.path).query).get("token", [""])[0]
+        ok = secrets.compare_digest(a, f"Bearer {TOKEN}") or (q and secrets.compare_digest(q, TOKEN))
+        if not ok:
+            self.send(401, {"error": "token needed (~/.config/monarch/agent.token)"})
+        return ok
+
+    def do_OPTIONS(self):
+        self.send_response(204); self.cors(); self.end_headers()
+
+    def body(self):
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def do_GET(self):
+        u = urlparse(self.path); path = u.path
+        if path.startswith("/api/") or path.startswith("/files/"):
+            if not self.authed():
+                return
+            q = parse_qs(u.query)
+            if path == "/api/status":
+                return self.send(200, status())
+            if path == "/api/events":
+                since = float(q.get("since", ["0"])[0])
+                with lock:
+                    ev = [e for e in EVENTS if e[0] > since]
+                return self.send(200, [{"t": t, "source": s, "level": l, "text": x} for t, s, l, x in ev])
+            if path == "/api/jobs":
+                with lock:
+                    js = sorted(JOBS.values(), key=lambda j: j["created"], reverse=True)
+                return self.send(200, js)
+            if path == "/api/files":
+                return self.send(200, files())
+            if path.startswith("/files/"):
+                name = Path(unquote(path[7:])).name
+                for d in (OUTPUT, FOOTAGE):
+                    p = d / name
+                    if p.is_file():
+                        self.send_response(200)
+                        self.send_header("Content-Type", MIME.get(p.suffix.lower(), "application/octet-stream"))
+                        self.send_header("Content-Length", str(p.stat().st_size))
+                        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                        self.cors(); self.end_headers()
+                        with p.open("rb") as fh:
+                            shutil.copyfileobj(fh, self.wfile)
+                        return
+                return self.send(404, {"error": "no such file"})
+            return self.send(404, {"error": "unknown"})
+        # the dashboard itself
+        rel = path.lstrip("/") or "index.html"
+        p = (DASH / rel).resolve()
+        if not str(p).startswith(str(DASH.resolve())) or not p.is_file():
+            p = DASH / "index.html"
+        self.send(200, p.read_bytes(), MIME.get(p.suffix, "application/octet-stream"))
+
+    def do_POST(self):
+        u = urlparse(self.path); path = u.path
+        if not self.authed():
+            return
+        try:
+            if path == "/api/upload":
+                name = Path(parse_qs(u.query).get("name", ["upload.bin"])[0]).name
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                dest = FOOTAGE / name
+                tmp = dest.with_name("." + name + ".part")
+                with tmp.open("wb") as fh:
+                    left = n
+                    while left > 0:
+                        chunk = self.rfile.read(min(left, 1 << 20))
+                        if not chunk:
+                            break
+                        fh.write(chunk); left -= len(chunk)
+                if left:
+                    tmp.unlink(missing_ok=True)
+                    return self.send(400, {"error": "upload interrupted"})
+                tmp.rename(dest)
+                event("footage", f"received {name} ({n / 1e6:.1f} MB)")
+                return self.send(200, {"ok": True, "name": name})
+            if path == "/api/jobs":
+                return self.send(200, add_job(self.body()))
+            m = re.match(r"^/api/jobs/([0-9a-f]+)/cancel$", path)
+            if m:
+                return self.send(200, {"ok": cancel(m.group(1))})
+            if path == "/api/service":
+                b = self.body()
+                return self.send(200, {"ok": service(b.get("name"), b.get("action"))})
+            if path == "/api/ai/use":
+                b = self.body()
+                return self.send(200, ai_use(b.get("model"), bool(b.get("confirm"))))
+            if path == "/api/ai/done":
+                return self.send(200, ai_done())
+            if path == "/api/ai/favor":
+                return self.send(200, set_favor(self.body().get("who")))
+            if path == "/api/chat":
+                return self.send(200, chat(self.body().get("messages", [])))
+            if path == "/api/stop-all":
+                stop_all()
+                return self.send(200, {"ok": True})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except Exception as e:
+            return self.send(500, {"error": str(e)})
+        self.send(404, {"error": "unknown"})
+
+
+def main():
+    port, host = 7700, "0.0.0.0"
+    a = sys.argv[1:]
+    if "-h" in a or "--help" in a:
+        print(__doc__.strip()); return
+    if "--port" in a:
+        port = int(a[a.index("--port") + 1])
+    if "--host" in a:
+        host = a[a.index("--host") + 1]
+    load_jobs()
+    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=journal_follow, daemon=True).start()
+    threading.Thread(target=power_guard, daemon=True).start()
+    status()
+    event("agent", f"dashboard engine started on port {port}")
+    ThreadingHTTPServer((host, port), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

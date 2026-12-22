@@ -1,0 +1,11 @@
+# Server mode on battery: sleep is blocked, so the laptop would run until it
+# dies. This shuts it down cleanly at 5% instead (and logs warnings the
+# dashboard shows).
+[Unit]
+Description=MonARCH server mode: clean shutdown on low battery
+PartOf=monarch-server.target
+
+[Service]
+ExecStart=/usr/local/lib/monarch/monarch-server-power
+Restart=always
+RestartSec=5

@@ -14,6 +14,10 @@ before the change, or `monarch snapshot restore <number>`.
 
 ---
 
+## Round 24: server mode, local AI, Link, dashboard
+
+See [13-SERVER-MODE.md](13-SERVER-MODE.md). Migration `1797213900.sh`.
+
 ## Stack changes
 
 | Was | Now | Why |

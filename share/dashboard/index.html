@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MonARCH // server</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 16Q16 -3 30 16Q16 32 2 16Z' fill='none' stroke='%23d4bd99' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23d4bd99'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="fx-grid"></div><div class="fx-scan"></div>
+
+<header class="top">
+  <span class="brand">◉ monarch<b>//</b>srv</span>
+  <span id="host" class="dim">connecting…</span>
+  <span id="profile" class="pill"></span>
+  <span id="power" class="pill"></span>
+  <span class="grow"></span>
+  <label class="theme dim" title="colours: HANCORE themes">theme <select id="theme"></select></label>
+  <span id="clock" class="dim"></span>
+  <span id="live" class="live">● live</span>
+  <button id="stopAll" class="danger" title="Stop the AI and every job now">■ stop all</button>
+  <button id="settingsBtn" class="ghost" title="Address and token">⚙</button>
+</header>
+
+<div id="warnings"></div>
+
+<main class="stage" id="stage">
+  <svg id="wires" aria-hidden="true"></svg>
+  <div class="col left" id="colLeft"></div>
+  <div class="core">
+    <svg id="eye" viewBox="-230 -150 460 300" aria-label="what the machine is doing">
+      <defs>
+        <clipPath id="lidClip"><path d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/></clipPath>
+        <clipPath id="pupilClip"><circle r="50"/></clipPath>
+      </defs>
+      <g id="ticksUp"></g><g id="ticksDown"></g>
+      <g id="eyeBody">
+        <path class="lid-fill" d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/>
+        <g clip-path="url(#lidClip)">
+          <g id="iris">
+            <circle class="iris-bg" r="108"/>
+            <g id="fibers"></g>
+            <circle class="iris-ring" r="104"/>
+            <circle class="pupil" r="50"/>
+            <g clip-path="url(#pupilClip)"><g id="rain"></g></g>
+            <circle class="pupil-ring" r="50"/>
+            <text id="pupilText" class="pupil-text" y="5" text-anchor="middle"></text>
+            <text id="pupilSub" class="pupil-sub" y="19" text-anchor="middle"></text>
+          </g>
+        </g>
+        <path class="lid-line" d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/>
+        <circle class="canthus" cx="-200" cy="0" r="3"/><circle class="canthus" cx="200" cy="0" r="3"/>
+      </g>
+    </svg>
+    <div id="readout" class="readout"></div>
+  </div>
+  <div class="col right" id="colRight"></div>
+</main>
+
+<section class="deck">
+  <div class="panel" id="p-jobs">
+    <h3><span>[09]</span> jobs <em id="jobCount"></em></h3>
+    <form id="jobForm" class="row wrap">
+      <select id="jobType"><option value="transcribe">transcribe</option><option value="edit">edit video</option></select>
+      <select id="jobFile"></select>
+      <select id="jobEngine" title="Who plans the cut"><option value="local">local model</option><option value="claude">claude</option></select>
+      <input id="jobPrompt" placeholder="edits: what you want, e.g. 60 s highlight, keep the jokes">
+      <button>run ▸</button>
+    </form>
+    <div id="jobs" class="list"></div>
+  </div>
+  <div class="panel" id="p-files">
+    <h3><span>[10]</span> footage dump</h3>
+    <label id="drop" class="drop">⇣ drop footage here, or click<input id="fileInput" type="file" multiple hidden></label>
+    <div id="uploads"></div>
+    <div id="files" class="list"></div>
+  </div>
+  <div class="panel" id="p-chat">
+    <h3><span>[11]</span> chat <em id="chatModel"></em></h3>
+    <div id="chatLog" class="list chat"></div>
+    <form id="chatForm" class="row"><span class="prompt">❯</span><input id="chatInput" placeholder="ask the chat model" autocomplete="off"><button>send</button></form>
+  </div>
+  <div class="panel" id="p-events">
+    <h3><span>[12]</span> live events <em>following</em></h3>
+    <div id="events" class="list mono"></div>
+  </div>
+</section>
+
+<footer class="keys"><span id="footHost"></span><span class="grow"></span><span class="dim">refresh 2 s · data stays on your machine · colours by HANCORE</span></footer>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h3>:: are you sure?</h3>
+    <p id="confirmText"></p>
+    <div class="row"><button value="yes" class="danger" id="confirmYes">yes</button><button value="no" class="ghost">no, keep it</button></div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h3>:: connect</h3>
+    <p class="dim">Where this machine's dashboard engine is (leave empty when this page is served by it), and its token: <code>cat ~/.config/monarch/agent.token</code></p>
+    <label>address <input id="apiBase" placeholder="https://your-machine.tailnet.ts.net:7443"></label>
+    <label>token <input id="apiToken" type="password" autocomplete="off"></label>
+    <div class="row"><button value="save" id="saveSettings">save</button><button value="cancel" class="ghost">cancel</button></div>
+  </form>
+</dialog>
+<script src="themes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

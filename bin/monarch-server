@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+#DESC: Server mode: same system and files, a lighter always-on startup
+#
+#   monarch server                 status: which mode now, which at next start
+#   monarch server on              make server mode the default (asks, then restart)
+#   monarch server off             back to laptop mode as the default
+#   monarch server switch          the same, as a window (Menu › System › Server mode)
+#   monarch server startup list|add|remove ...
+#                                  startup apps for server mode only
+#   monarch server install         (re)install the system pieces (needs sudo)
+#
+# Server mode is the same MonARCH: your files, apps and settings do not move.
+# Only the startup differs:
+#   * the lid can be closed and it KEEPS RUNNING (sleep is blocked), on battery
+#     too; at 5% battery it shuts down cleanly
+#   * idle 2 minutes: the screen locks (password) and turns off; remote
+#     sessions (MonARCH Link) keep working on their own virtual screen
+#   * a light desktop: Waybar instead of the MonARCH shell, no animations or
+#     blur, the Kanagawa wallpaper
+#   * its own startup apps, and the local AI starts with it
+#
+# Pick it at the login screen (click the session name), make it the default
+# here, or boot with monarch.profile=server on the kernel command line.
+#
+# Called by the session (not for typing): session, screen on|off,
+# remote begin|end, lid-watch.
+set -uo pipefail
+
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+# shellcheck source=/dev/null
+source "$MONARCH_HOME/bin/_lib.sh"
+
+saved_file=/var/lib/monarch/profile
+run=${XDG_RUNTIME_DIR:-/tmp}
+remote_flag="$run/monarch-remote-active"
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/monarch
+internal=eDP-1
+headless=MONARCH-REMOTE
+
+saved()   { local p; p=$(head -n1 "$saved_file" 2>/dev/null); [[ $p == server ]] && echo server || echo laptop; }
+current() { [[ ${MONARCH_PROFILE:-} == server || ${MONARCH_PROFILE:-} == laptop ]] && { echo "$MONARCH_PROFILE"; return; }
+            local p; p=$(cat /run/monarch/profile 2>/dev/null); [[ $p == server ]] && echo server || echo laptop; }
+
+WARNING="SERVER MODE — read this:
+
+  • Closing the lid will NOT put the laptop to sleep. It keeps running,
+    on the charger and on battery, until you switch back to laptop mode.
+    On battery it shuts down cleanly at 5%.
+  • Keep it ventilated with the lid closed: it stays warm while it works.
+  • After 2 minutes idle the screen locks and turns off. Your password
+    unlocks it; remote sessions keep working.
+  • Your files, apps and settings stay exactly as they are.
+  • It takes effect after a restart."
+
+set_saved() {
+  local p=$1
+  sudo mkdir -p /var/lib/monarch && echo "$p" | sudo tee "$saved_file" >/dev/null && sudo chmod 644 "$saved_file"
+}
+
+status() {
+  local cur sv lid ai
+  cur=$(current); sv=$(saved)
+  systemctl is-active --quiet monarch-lid-inhibit.service && lid="keeps running" || lid="sleeps (laptop behaviour)"
+  systemctl is-active --quiet "monarch-ai@$USER.service" && ai=running || ai=stopped
+  printf 'Now:            %s mode\n' "$cur"
+  printf 'Next start:     %s mode\n' "$sv"
+  printf 'Lid closed:     %s\n' "$lid"
+  printf 'Local AI:       %s\n' "$ai"
+  [[ -f $remote_flag ]] && printf 'Remote session: connected\n'
+  return 0
+}
+
+install_system() {
+  local s="$MONARCH_HOME/system"
+  sudo install -Dm644 "$s"/systemd/*.service "$s"/systemd/*.target -t /etc/systemd/system/
+  sudo install -Dm755 "$s"/lib/monarch-profile-boot "$s"/lib/monarch-server-power -t /usr/local/lib/monarch/
+  sudo install -Dm644 "$s"/polkit/50-monarch-server.rules /etc/polkit-1/rules.d/50-monarch-server.rules
+  sudo mkdir -p /var/lib/monarch; [[ -f $saved_file ]] || echo laptop | sudo tee "$saved_file" >/dev/null
+  sudo systemctl daemon-reload
+  sudo systemctl enable monarch-profile.service >/dev/null 2>&1
+  ok "server mode is installed (default: $(saved) mode)"
+}
+
+turn() {
+  local want=$1 yes=${2:-}
+  [[ -f /etc/systemd/system/monarch-server.target ]] || install_system
+  if [[ $want == server && $yes != --yes ]]; then
+    printf '%s\n\n' "$WARNING"
+    read -rp "Make server mode the default? [y/N] " a; [[ $a == [yY]* ]] || { echo "Nothing changed."; return 0; }
+  fi
+  set_saved "$want"
+  ok "$want mode is the default from the next start"
+  if [[ $yes != --yes && -t 0 ]]; then
+    read -rp "Restart now? [y/N] " a; [[ $a == [yY]* ]] && systemctl reboot
+  fi
+}
+
+switch_gui() {
+  local cur; cur=$(saved)
+  command -v zenity >/dev/null || { kitty -e "$0" "$([[ $cur == server ]] && echo off || echo on)"; return; }
+  if [[ $cur == laptop ]]; then
+    zenity --question --title="Server mode" --width=460 --ok-label="Switch to server mode" --cancel-label="Cancel" \
+      --text="$WARNING" 2>/dev/null || return 0
+    pkexec_or_sudo server || return 1
+  else
+    zenity --question --title="Server mode" --width=420 --ok-label="Back to laptop mode" --cancel-label="Cancel" \
+      --text="You are set to start in SERVER mode.\n\nLaptop mode: closing the lid puts it to sleep again, the MonARCH shell and your laptop startup apps come back. Files and settings stay as they are.\n\nTakes effect after a restart." 2>/dev/null || return 0
+    pkexec_or_sudo laptop || return 1
+  fi
+  zenity --question --title="Server mode" --text="Saved. Restart now?" --ok-label="Restart now" --cancel-label="Later" 2>/dev/null \
+    && systemctl reboot
+}
+pkexec_or_sudo() {
+  local p=$1
+  if sudo -n true 2>/dev/null; then set_saved "$p"; [[ -f /etc/systemd/system/monarch-server.target ]] || install_system >/dev/null
+  else pkexec sh -c "mkdir -p /var/lib/monarch && echo $p > $saved_file && chmod 644 $saved_file"; fi
+}
+
+# ── the session side ─────────────────────────────────────────────────────
+hypr_eval() { hyprctl eval "$1" >/dev/null 2>&1; }
+dpms() { hyprctl dispatch "hl.dsp.dpms({ action = \"$1\" })" >/dev/null 2>&1; }
+
+session() {
+  mkdir -p "$state_dir"
+  if [[ $(current) != server ]]; then
+    # laptop session: stop server pieces left from a server boot
+    systemctl is-active --quiet monarch-server.target && systemctl stop monarch-server.target 2>/dev/null
+    systemctl --user stop app-dev.lizardbyte.app.Sunshine.service 2>/dev/null
+    return 0
+  fi
+  systemctl start monarch-server.target 2>/dev/null || true
+  [[ -f "$HOME/.config/monarch/ai.env" && ! -f "$state_dir/ai-off-in-server" ]] \
+    && systemctl start "monarch-ai@$USER.service" 2>/dev/null
+  systemctl --user start app-dev.lizardbyte.app.Sunshine.service 2>/dev/null || true
+  sleep 3   # after monarch-mode-session-end, which runs alongside this
+  "$MONARCH_HOME/bin/monarch-mode-session" performance >/dev/null 2>&1 || true
+  # Kanagawa wallpaper for this session only (your saved wallpaper is kept)
+  local wp; wp=$(find -L "$MONARCH_HOME/themes/kanagawa/backgrounds" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' \) 2>/dev/null | sort | head -n1)
+  if [[ -n $wp ]]; then
+    for _ in 1 2 3 4 5; do hyprctl hyprpaper wallpaper ",$wp" >/dev/null 2>&1 && break; sleep 1; done
+  fi
+  notify-send -a MonARCH "Server mode" "Lid closed keeps it running. Locks after 2 minutes idle." 2>/dev/null || true
+  exec "$0" lid-watch
+}
+
+has_external() { hyprctl monitors -j 2>/dev/null | python3 -c "import json,sys; print(any(m['name']!='$internal' and m['name']!='$headless' for m in json.load(sys.stdin)))" 2>/dev/null | grep -q True; }
+
+# Lid closed in server mode: the screen goes off (it keeps running).
+lid_watch() {
+  local f last=open st
+  f=$(ls /proc/acpi/button/lid/*/state 2>/dev/null | head -1); [[ -n $f ]] || exit 0
+  while sleep 2; do
+    st=$(awk '{print $2}' "$f")
+    [[ $st == "$last" ]] && continue
+    last=$st
+    if [[ $st == closed ]]; then
+      has_external || dpms off
+      loginctl lock-session
+    else
+      [[ -f $remote_flag ]] || dpms on
+    fi
+  done
+}
+
+screen() {
+  case ${1:-} in
+    off) dpms off ;;
+    on)  # never wake the laptop's own screen while a remote session has it hidden
+         if [[ -f $remote_flag ]]; then hyprctl dispatch "hl.dsp.dpms({ action = \"on\", monitor = \"$headless\" })" >/dev/null 2>&1
+         else dpms on; fi ;;
+  esac
+}
+
+internal_inputs() {   # enabled true|false
+  local d
+  for d in $(hyprctl devices -j | python3 -c "import json,sys; d=json.load(sys.stdin); print(' '.join(x['name'] for k in ('mice','keyboards') for x in d.get(k,[]) if any(s in x['name'] for s in ('at-translated','syna','synps','ps/2'))))"); do
+    hypr_eval "hl.device({ name = \"$d\", enabled = $1 })"
+  done
+}
+
+# Sunshine (MonARCH Link's remote desktop) runs these around each stream:
+# begin = a virtual screen for you, the laptop's own screen and keyboard off,
+# the session unlocked for you only; end = everything back, and locked.
+remote() {
+  case ${1:-} in
+    begin)
+      touch "$remote_flag"
+      hyprctl output create headless "$headless" >/dev/null 2>&1
+      sleep 0.5
+      hypr_eval "hl.monitor({ output = \"$headless\", mode = \"${MONARCH_REMOTE_MODE:-1920x1080@60}\", position = \"auto\", scale = 1 })"
+      hypr_eval "hl.monitor({ output = \"$internal\", disabled = true })"
+      internal_inputs false
+      local tok; tok=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+      ( umask 077; printf '%s\n' "$tok" > "$run/monarch-remote-token" )
+      qs -p "$MONARCH_HOME/brand/lock/shell.qml" ipc call monarchremote unlock "$tok" >/dev/null 2>&1 || true
+      pkill -USR1 -x hyprlock 2>/dev/null || true
+      sleep 1; rm -f "$run/monarch-remote-token"
+      logger -t monarch-server "remote session started" ;;
+    end)
+      internal_inputs true
+      hyprctl reload >/dev/null 2>&1          # brings the laptop screen back (monitors.conf)
+      sleep 1
+      hyprctl output remove "$headless" >/dev/null 2>&1
+      rm -f "$remote_flag"
+      loginctl lock-session
+      local f; f=$(ls /proc/acpi/button/lid/*/state 2>/dev/null | head -1)
+      [[ -n $f && $(awk '{print $2}' "$f") == closed ]] && ! has_external && dpms off
+      logger -t monarch-server "remote session ended" ;;
+  esac
+}
+
+case "${1:-status}" in
+  status|"")      status ;;
+  on)             turn server "${2:-}" ;;
+  off)            turn laptop "${2:-}" ;;
+  switch)         switch_gui ;;
+  install)        install_system ;;
+  startup)        shift; sub=${1:-list}; shift || true
+                  MONARCH_STARTUP_TARGET=server exec "$MONARCH_HOME/bin/monarch-startup-$sub" "$@" ;;
+  session)        session ;;
+  lid-watch)      lid_watch ;;
+  screen)         screen "${2:-}" ;;
+  remote)         remote "${2:-}" ;;
+  -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;
+  *)              die "unknown: monarch server ${1}. Try: monarch server --help" ;;
+esac

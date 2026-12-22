@@ -1,0 +1,137 @@
+# 13 — Server mode, local AI, MonARCH Link and the dashboard
+
+One machine, two ways to start. **Laptop mode** is MonARCH as usual.
+**Server mode** is the same OS, the same files and settings, with a lighter
+startup for running all night: Waybar instead of the Rise bar, its own
+startup apps, the lid closed keeps it running, the screen hides and locks
+after 2 minutes, and the local AI, the dashboard engine and remote desktop
+start by themselves. Installed everywhere, off until you switch it on.
+
+## Switching
+
+| How | What |
+|---|---|
+| `monarch server on` / `off` | Says exactly what changes (lid, battery, lock), saves it, offers a restart |
+| Login screen, **F2** (or click the mode line) | Pick the mode for this login only |
+| MonARCH menu › System › Server & AI › Server mode | The same switch, as a window |
+| `monarch.profile=server` on the kernel line | Force it from the boot menu |
+
+`monarch server status` shows the saved mode and the running one.
+Server mode's startup apps: `monarch server startup list|add|remove`
+(`~/.config/hypr/autostart-server.conf`; laptop mode keeps `autostart-user.conf`).
+
+**Lid closed:** keeps running, on the charger or on battery (a logind
+inhibitor, `monarch-lid-inhibit.service`; nothing in `logind.conf` changes).
+**Battery:** the dashboard shows a warning, and all AI work is saved and
+stopped (below); at 5 % the machine shuts down cleanly.
+**Screen:** idle 2 minutes → locked and switched off (`hypridle-server.conf`).
+A remote-desktop session keeps it hidden and locked here while you work from
+the other machine.
+
+## Local AI — `monarch ai`
+
+llama.cpp (`llama-server` in router mode) with two models, **one in memory
+at a time**:
+
+| | Model | For | Speed on the reference laptop (i7-8665U, CPU) |
+|---|---|---|---|
+| `chat` | Qwen3.5 4B Q4_K_M (2.7 GB) | chatting, running the dashboard; not code | ~7.5 tokens/s writing |
+| `code` | Muse Glimmer 1.5 30B Q6_K (22.9 GB), 64k context | coding and everything else | ~1 token/s writing, ~4 reading |
+
+- `monarch ai use chat|code` switches. If the other model is loaded it asks
+  first (and says when it is busy answering), unloads it, checks it is gone,
+  then loads the new one. The dashboard asks the same question.
+- `monarch ai done` unloads the loaded model and frees its memory.
+- Server mode loads the coding model at startup; laptop mode loads nothing
+  until you ask (`monarch ai start`).
+- Pure CPU beats the Intel UHD 620 here for both reading and writing
+  (`monarch ai bench`), so the graphics chip is not used (`no-op-offload`).
+- API: `http://127.0.0.1:8080/v1` (OpenAI-compatible), model `chat` or `code`,
+  with the key from `monarch ai key`. From your devices over Link:
+  `http://<Link address>:8080/v1`. Never open to the internet: the firewall
+  only lets in `tailscale0`.
+- OpenCode is set up for both (`~/.config/opencode/opencode.json`, provider
+  `monarch`, default `monarch/code`). Another machine's OpenCode:
+
+  ```json
+  { "$schema": "https://opencode.ai/config.json",
+    "providers": { "monarch": {
+      "name": "MonARCH server",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://<Link address>:8080/v1", "apiKey": "{env:MONARCH_AI_KEY}" },
+      "models": {
+        "code": { "modelID": "code", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 65536, "output": 8192 } },
+        "chat": { "modelID": "chat", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 32768, "output": 8192 } } } } },
+    "model": "monarch/code" }
+  ```
+
+- A new machine: `monarch ai install` (builds the latest llama.cpp, downloads
+  both models and Whisper with checksums, ~26 GB, asks first).
+
+### Priorities and battery
+
+- **Transcription (Whisper)** runs beside the loaded model only when it fits
+  in memory without swapping; the model comes first. `monarch ai favor
+  whisper` (or the dashboard) turns that round: transcription gets every core,
+  and an idle model is unloaded if memory is short (a busy one is never cut
+  off). `monarch ai favor model` switches back.
+- **On battery** (`monarch ai battery pause`, the default): jobs stop at once
+  (transcription runs in 5-minute pieces, finished pieces are kept), the
+  model finishes the answer it is writing (up to 2 minutes, 20 s below 20 %),
+  its conversation memory is saved to disk, then it is unloaded. All of it is
+  written down, so even a power cut loses nothing. Plugged back in, the model
+  is reloaded with that memory and the jobs carry on. Alerts show in the
+  dashboard. `monarch ai battery keep` turns this off.
+
+## MonARCH Link — `monarch link`
+
+Tailscale, set up for MonARCH: `monarch link setup` signs this machine in
+(you sign in on each device once). Then `monarch link` shows its address,
+the dashboard, the AI address and your devices. Only Link devices can reach
+the dashboard (7700), the AI (8080) and remote desktop.
+
+**Remote desktop:** Sunshine on this machine, Moonlight on yours.
+`monarch link pair` opens Sunshine's page to set its login and pair a device.
+While someone is connected the session runs on a virtual screen, the laptop's
+own screen stays off and locked, and its keyboard and touchpad are disabled.
+
+## The dashboard
+
+`monarch-agentd` (user service, port 7700, token in
+`~/.config/monarch/agent.token`) serves the dashboard and its API. The eye in
+the middle is wired to every subsystem (CPU, memory, storage, power, local AI,
+jobs, Link, remote desktop): its fibres light toward what is busy and code
+rains in the pupil while the AI writes. Panels: jobs, footage upload,
+chat with the chat model, live events. Colours: HANCORE's themes (Mecha no
+Onna by default), switchable in the top bar.
+
+- On this machine: MonARCH menu › System › Server & AI › Dashboard.
+- From anywhere: the site (the AndBoom repo, password-protected) talks to this
+  machine over Link. Make the engine reachable over HTTPS on your tailnet,
+  then allow the site:
+
+  ```bash
+  tailscale serve --bg --https=7443 http://127.0.0.1:7700
+  echo "https://<site>" >> ~/.config/monarch/agent-origins
+  systemctl --user restart monarch-agentd
+  ```
+
+  In the site: ⚙ → `https://<machine>.<tailnet>.ts.net:7443` and the token.
+
+**Jobs:** transcribe (Whisper small.en → .txt, .srt, .json in
+`~/Server/output`); edit (the transcript goes to the loaded local model or to
+Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
+
+## Games — `monarch game`
+
+`monarch game new <name>` makes a Godot 4 project in `~/Games` set up for AI
+agents: `AGENTS.md` explains the pipeline, `opencode.json` adds Sculta (3D
+models from short scripts) and SoundCraft (the DAW, headless) as MCP tools.
+`monarch game models|check|run|open|agent <name>`.
+
+## Undo
+
+`monarch server off` and restart. To remove the pieces:
+`sudo systemctl disable monarch-profile.service`,
+`systemctl --user disable --now monarch-agentd`, `monarch ai stop`.
+Models stay in `~/models` until you delete them.

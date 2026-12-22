@@ -1,0 +1,24 @@
+# MonARCH local AI: llama.cpp's llama-server in router mode, run as the user
+# named after the @ (monarch-ai@<user>.service). Two models (chat, code), at
+# most one in memory, never loaded by itself: `monarch ai use chat|code`.
+# Settings: ~<user>/.config/monarch/ai.env and ai-models.ini (monarch ai setup).
+# Logs: journalctl -u monarch-ai@<user>.
+[Unit]
+Description=MonARCH local AI (llama-server router) for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=%i
+EnvironmentFile=/home/%i/.config/monarch/ai.env
+ExecStart=/bin/sh -c 'exec "$LLAMA_SERVER" --models-preset "$PRESET" --models-max 1 --no-models-autoload --host "$HOST" --port "$PORT" --api-key-file /home/%i/.config/monarch/ai.key'
+# load the default model (server mode: the coding model) once the router is up
+ExecStartPost=/bin/sh -c 'test -n "$DEFAULT" || exit 0; for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $(cat /home/%i/.config/monarch/ai.key)" -H "Content-Type: application/json" -d "{\\"model\\":\\"$DEFAULT\\"}" http://127.0.0.1:$PORT/models/load >/dev/null && exit 0; sleep 1; done; exit 0'
+Restart=on-failure
+RestartSec=10
+Nice=5
+CPUWeight=60
+IOWeight=60
+
+[Install]
+WantedBy=monarch-server.target

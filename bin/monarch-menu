@@ -466,7 +466,7 @@ menu_trigger() {
     "Stop a running"*) setsid monarch-running >/dev/null 2>&1 & ;;
     Clipboard*)      monarch-launcher -m clipboard ;;
     "Keep awake"*)   pkill -x hypridle; notify "Keep awake" "The screen will not lock or sleep on its own." ;;
-    "Allow auto"*)   hyprctl dispatch 'hl.dsp.exec_cmd("hypridle")' >/dev/null 2>&1; notify "Auto-lock is back on" ;;
+    "Allow auto"*)   hyprctl dispatch 'hl.dsp.exec_cmd("monarch-idle-start")' >/dev/null 2>&1; notify "Auto-lock is back on" ;;
     Toggle*)         hyprctl dispatch 'hl.dsp.window.float({action = "toggle"})' >/dev/null 2>&1 ;;
   esac
 }
@@ -497,8 +497,27 @@ menu_snapshot() {
   esac
 }
 
+menu_server() {
+  local prof; prof=$(cat /var/lib/monarch/profile 2>/dev/null || echo laptop)
+  local ai; ai=$(monarch-ai 2>/dev/null | sed -n 's/^Loaded: *//p'); ai=${ai:-nothing loaded}
+  case $(pick "Server & AI" "󰒋  Server mode: $prof (switch…)" "󰆧  Dashboard (this machine at a glance)" \
+           "󰭹  Local AI: chat model (Qwen)" "󰘦  Local AI: coding model (Muse)" "󰍛  Local AI: done, free the memory ($ai)" \
+           "󰌢  OpenCode on the local model" "󰖟  MonARCH Link (your devices)" "󰍹  Remote desktop: pair a device" "󰋼  Local AI status" | strip) in
+    "Server mode"*) setsid monarch-server switch >/dev/null 2>&1 & ;;
+    Dashboard*)     setsid xdg-open "http://127.0.0.1:7700/#token=$(cat "$HOME/.config/monarch/agent.token" 2>/dev/null)" >/dev/null 2>&1 & ;;
+    *"chat model"*) present "Local AI" "monarch ai use chat" ;;
+    *"coding model"*) present "Local AI" "monarch ai use code" ;;
+    *"done, free"*) present "Local AI" "monarch ai done" ;;
+    OpenCode*)      "$TERM_CMD" --title OpenCode -e opencode & ;;
+    "MonARCH Link"*) present "MonARCH Link" "monarch link; echo; monarch link status >/dev/null 2>&1 || { read -rp 'Set it up now? [y/N] ' a; [[ \$a == [yY]* ]] && monarch link setup; }" ;;
+    "Remote desktop"*) monarch-link pair & ;;
+    *status*)       present "Local AI" "monarch ai" ;;
+  esac
+}
+
 menu_power() {
-  case $(pick "System" "󰌾  Lock" "󰤄  Suspend" "󰍃  Log out" "󰜉  Restart" "󰐥  Shut down" | strip) in
+  case $(pick "System" "󰌾  Lock" "󰤄  Suspend" "󰍃  Log out" "󰜉  Restart" "󰐥  Shut down" "󰒋  Server & AI" | strip) in
+    Server*)  menu_server ;;
     Lock*)    setsid monarch-lock & ;;
     Suspend*) systemctl suspend ;;
     "Log out"*) hyprctl dispatch 'hl.dsp.exit()' ;;

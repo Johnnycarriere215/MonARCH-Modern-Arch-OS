@@ -23,6 +23,10 @@ ShellRoot {
     readonly property string defaultUser: Quickshell.env("MONARCH_GREETER_USER") || ""
     readonly property string sessionCmd: Quickshell.env("MONARCH_GREETER_CMD") || "start-hyprland"
     readonly property string sessionName: Quickshell.env("MONARCH_GREETER_SESSION") || "Hyprland"
+    // Laptop or server mode (monarch server). Starts on the saved default;
+    // click the session name (or F2) to switch for this login.
+    FileView { id: savedProfile; path: "/var/lib/monarch/profile"; blockLoading: true }
+    property bool serverMode: savedProfile.text().trim() === "server"
 
     // MonARCH theme
     readonly property color ink0:    "#08070a"
@@ -225,6 +229,7 @@ ShellRoot {
                         spacing: 2
                         TextInput {
                             id: userField
+                            Keys.onPressed: (e) => { if (e.key === Qt.Key_F2) { root.serverMode = !root.serverMode; e.accepted = true } }
                             width: 220
                             color: root.fg; font.family: "JetBrainsMono NF"; font.pixelSize: 20; font.weight: Font.Bold
                             text: root.defaultUser; selectByMouse: true
@@ -233,8 +238,11 @@ ShellRoot {
                             Text { visible: !parent.text.length; text: "username"; color: root.faint; font: parent.font }
                         }
                         Text {
-                            text: "󰖲  " + root.sessionName
-                            color: root.dim; font.family: "JetBrainsMono NF"; font.pixelSize: 12; font.letterSpacing: 1
+                            text: root.serverMode ? "󰒋  " + root.sessionName + " · SERVER MODE  (F2: laptop)"
+                                                  : "󰖲  " + root.sessionName + "  (F2: server mode)"
+                            color: root.serverMode ? root.gold : root.dim
+                            font.family: "JetBrainsMono NF"; font.pixelSize: 12; font.letterSpacing: 1
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.serverMode = !root.serverMode }
                         }
                     }
                 }
@@ -249,6 +257,7 @@ ShellRoot {
                     Text { text: "󰌾"; color: passField.activeFocus ? root.bright : root.dim; font.family: "JetBrainsMono NF"; font.pixelSize: 17; anchors.verticalCenter: parent.verticalCenter; x: 16 }
                     TextInput {
                         id: passField
+                        Keys.onPressed: (e) => { if (e.key === Qt.Key_F2) { root.serverMode = !root.serverMode; e.accepted = true } }
                         anchors.fill: parent; anchors.leftMargin: 46; anchors.rightMargin: 54
                         verticalAlignment: TextInput.AlignVCenter
                         color: root.fg; font.family: "JetBrainsMono NF"; font.pixelSize: 16; font.letterSpacing: 2
@@ -355,7 +364,7 @@ ShellRoot {
             id: outro
             NumberAnimation { target: outroFx; property: "flare"; to: 1; duration: 260; easing.type: Easing.OutCubic }
             NumberAnimation { target: curtain; property: "opacity"; to: 1; duration: 520; easing.type: Easing.InCubic }
-            ScriptAction { script: Greetd.launch(root.sessionCmd.split(" ")) }
+            ScriptAction { script: Greetd.launch(["env", "MONARCH_PROFILE=" + (root.serverMode ? "server" : "laptop")].concat(root.sessionCmd.split(" "))) }
         }
     }
 }

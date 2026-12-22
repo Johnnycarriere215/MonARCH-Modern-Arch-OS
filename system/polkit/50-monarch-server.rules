@@ -1,0 +1,12 @@
+// MonARCH: people in the wheel group may switch server mode on and off for
+// the session (start/stop monarch-server.target and the local AI service)
+// without a password prompt. Nothing else.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && subject.isInGroup("wheel")) {
+        var unit = action.lookup("unit");
+        if (unit == "monarch-server.target" || unit == "monarch-lid-inhibit.service" ||
+            unit == "monarch-server-power.service" || /^monarch-ai@.*\.service$/.test(unit)) {
+            return polkit.Result.YES;
+        }
+    }
+});

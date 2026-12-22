@@ -26,6 +26,23 @@ end
 -- greetd does not set XDG_SESSION_CLASS either. Nautilus' file indexer
 -- (localsearch) only starts when it is "user", so file search never worked.
 if (os.getenv("XDG_SESSION_CLASS") or "") == "" then hl.env("XDG_SESSION_CLASS", "user") end
+-- Laptop or server mode (bin/monarch-server). Chosen at the login screen
+-- (MONARCH_PROFILE from the greeter), by a boot option (monarch.profile=server
+-- on the kernel command line), or by the saved default in
+-- /var/lib/monarch/profile. Same system and files either way; only what
+-- starts with the session differs. Everything started below sees it.
+local function read1(f)
+  local fh = io.open(f, "r"); if not fh then return nil end
+  local v = fh:read("*l"); fh:close(); return v
+end
+local profile = os.getenv("MONARCH_PROFILE")
+if profile ~= "server" and profile ~= "laptop" then
+  profile = ((read1("/proc/cmdline") or ""):match("monarch%.profile=(%a+)"))
+          or read1("/var/lib/monarch/profile") or "laptop"
+end
+if profile ~= "server" then profile = "laptop" end
+MONARCH_PROFILE = profile
+hl.env("MONARCH_PROFILE", profile)
 local compat = dofile(dir .. "monarch-compat.lua")
 compat.load(dir .. "hyprland.conf")
 

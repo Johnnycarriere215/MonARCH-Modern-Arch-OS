@@ -289,7 +289,12 @@ local function parse(path, depth)
     if k:sub(1, 1) == "$" then vars[k:sub(2)] = subst(v); goto continue end
     v = subst(v)
     if section[1] == "plugin" then goto continue end
-    if k == "source" then parse(v, depth + 1)
+    if k == "source" then
+      -- Server mode has its own startup apps (monarch startup --server)
+      if MONARCH_PROFILE == "server" and v:match("autostart%-user%.conf$") then
+        v = v:gsub("autostart%-user%.conf$", "autostart-server.conf")
+      end
+      parse(v, depth + 1)
     elseif k:match("^bind%a*$") then bind(k, v, where)
     elseif k == "exec-once" then exec_once[#exec_once + 1] = v
     elseif k == "exec" then exec_once[#exec_once + 1] = v

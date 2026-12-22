@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#DESC: Start the idle daemon with the laptop or server settings (autostart)
+# Laptop mode: hypridle.conf (screensaver, lock, sleep after 30 min).
+# Server mode: hypridle-server.conf (lock + screen off at 2 min, never sleeps).
+conf="$HOME/.config/hypr/hypridle.conf"
+[[ ${MONARCH_PROFILE:-laptop} == server && -f "$HOME/.config/hypr/hypridle-server.conf" ]] \
+  && conf="$HOME/.config/hypr/hypridle-server.conf"
+exec hypridle -c "$conf"

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Which mode this boot starts in: monarch.profile= on the kernel command line
+# wins, then the saved default (/var/lib/monarch/profile), then laptop.
+p=$(grep -o 'monarch\.profile=[a-z]*' /proc/cmdline | cut -d= -f2)
+[[ -n $p ]] || p=$(head -n1 /var/lib/monarch/profile 2>/dev/null)
+[[ $p == server ]] || p=laptop
+mkdir -p /run/monarch && echo "$p" > /run/monarch/profile && chmod 644 /run/monarch/profile
+if [[ $p == server ]]; then systemctl start monarch-server.target; fi
+exit 0

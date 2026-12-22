@@ -1,0 +1,14 @@
+# At boot: if server mode is the default (or monarch.profile=server is on the
+# kernel command line), start monarch-server.target before anyone logs in, so
+# the lid can be closed even at the login screen.
+[Unit]
+Description=MonARCH: start server mode at boot if it is the default
+After=systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/monarch/monarch-profile-boot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

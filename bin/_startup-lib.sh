@@ -7,7 +7,16 @@
 # kept in step on every write, so the GUI can read a TOML array instead of
 # parsing Hyprland syntax. If the two ever disagree, the .conf wins.
 
-STARTUP_FILE="$MONARCH_CONFIG_DIR/hypr/autostart-user.conf"
+# Server mode keeps its own list (monarch server startup add|remove|list sets
+# MONARCH_STARTUP_TARGET=server): autostart-server.conf, mirrored to
+# server_startup_apps. Hyprland loads one or the other (monarch-compat.lua).
+if [[ ${MONARCH_STARTUP_TARGET:-} == server ]]; then
+  STARTUP_FILE="$MONARCH_CONFIG_DIR/hypr/autostart-server.conf"
+  MIRROR_KEY=server_startup_apps
+else
+  STARTUP_FILE="$MONARCH_CONFIG_DIR/hypr/autostart-user.conf"
+  MIRROR_KEY=startup_apps
+fi
 SETTINGS_FILE="$MONARCH_CONFIG_DIR/monarch/settings.toml"
 
 START_MARKER='# >>> monarch startup apps >>>'
@@ -19,7 +28,7 @@ ensure_startup_file() {
   if [[ ! -f "$STARTUP_FILE" ]]; then
     mkdir -p "$(dirname "$STARTUP_FILE")"
     {
-      printf '# MonARCH — your startup apps\n'
+      if [[ ${MONARCH_STARTUP_TARGET:-} == server ]]; then printf '# MonARCH — your startup apps in SERVER mode\n'; else printf '# MonARCH — your startup apps\n'; fi
       printf '#\n# Managed by: monarch startup add|remove|list\n\n'
       printf '%s\n%s\n' "$START_MARKER" "$END_MARKER"
     } >"$STARTUP_FILE"
@@ -79,7 +88,7 @@ sync_settings_mirror() {
   local apps=("$@")
   [[ -f "$SETTINGS_FILE" ]] || return 0
 
-  local array="startup_apps = ["
+  local array="$MIRROR_KEY = ["
   if [[ ${#apps[@]} -gt 0 ]]; then
     local first=true a escaped
     for a in "${apps[@]}"; do
@@ -97,11 +106,11 @@ sync_settings_mirror() {
   array+="]"
 
   local tmp; tmp=$(mktemp)
-  if grep -q '^[[:space:]]*startup_apps[[:space:]]*=' "$SETTINGS_FILE"; then
+  if grep -q "^[[:space:]]*$MIRROR_KEY[[:space:]]*=" "$SETTINGS_FILE"; then
     # awk rather than sed: the value can contain slashes and & , both of which
     # sed would treat as syntax.
-    awk -v repl="$array" '
-      /^[[:space:]]*startup_apps[[:space:]]*=/ { print repl; next }
+    awk -v repl="$array" -v key="$MIRROR_KEY" '
+      $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { print repl; next }
       { print }
     ' "$SETTINGS_FILE" >"$tmp"
   else

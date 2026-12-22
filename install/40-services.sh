@@ -139,12 +139,26 @@ stage_40_firewall() {
   ok "firewall active: deny incoming, allow outgoing"
 }
 
+# Server mode's system pieces: the profile switch read at boot, lid/power
+# guards, the local-AI service and the polkit rule that lets you start and
+# stop them. Installed always, active only in server mode (monarch server on).
+stage_40_server() {
+  info "Installing server mode (off until you switch it on)"
+  "$MONARCH_HOME/bin/monarch-server" install >/dev/null \
+    || { warn "server mode not installed; run: monarch server install"; return 0; }
+  if have ufw && have tailscale; then
+    sudo ufw allow in on tailscale0 >/dev/null   # MonARCH Link devices only
+  fi
+  ok "server mode installed (monarch server on to use it)"
+}
+
 stage_40_services() {
   stage_40_greetd
   stage_40_snapper
   stage_40_zram
   stage_40_network
   stage_40_firewall
+  stage_40_server
 }
 
 stage_40_services

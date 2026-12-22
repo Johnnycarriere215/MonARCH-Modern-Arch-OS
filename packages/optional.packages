@@ -42,3 +42,15 @@ intel-gpu-tools
 # source, since the only published artifact is a .deb. VS Code stays one
 # command away for anyone who wants it: `monarch install vscode`.
 visual-studio-code-bin
+
+# ------------------------------------------------- server mode and local AI
+# monarch server on · monarch ai install · monarch link setup
+tailscale                     # MonARCH Link: your devices, privately
+sunshine                      # remote desktop host (Moonlight connects to it)
+whisper-cpp                   # transcription for the dashboard's jobs
+ffmpeg                        # footage: audio extraction, edit renders
+opencode                      # coding agent on the local model
+cmake                         # building llama.cpp (monarch ai install)
+vulkan-headers
+shaderc
+godot                         # games: monarch game new

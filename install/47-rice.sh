@@ -51,6 +51,7 @@ stage_47_lock_and_apps() {
   enable_user_unit monarch-battery.timer
   enable_user_unit elephant.service   # the launcher's data service
   enable_user_unit walker.service     # the launcher itself, kept running so it opens at once
+  enable_user_unit monarch-agentd.service   # the dashboard engine (port 7700, token, Link only)
   # MonARCH's own apps in the launcher (Theme from Image, ...)
   mkdir -p "$HOME/.local/share/applications"
   for f in "$MONARCH_HOME"/share/applications/*.desktop; do

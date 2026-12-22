@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+#DESC: Make games with AI: Godot + Sculta (3D models) + SoundCraft (music)
+#
+#   monarch game new <name>     a new Godot 4 project in ~/Games/<name>, set up
+#                               for AI agents (OpenCode, freebuff, Claude Code)
+#   monarch game open <name>    open it in the Godot editor
+#   monarch game run <name>     play it
+#   monarch game check <name>   headless: import assets, compile every script
+#   monarch game models <name>  rebuild every sculta/*.sculta into assets/models
+#   monarch game agent <name>   open OpenCode (local model) inside the project
+#   monarch game list
+#
+# The workflow (written into each project's AGENTS.md, which agents read):
+#   sculta/*.sculta  --sculta-->  assets/models/*.glb  --Godot imports-->  scenes
+#   music/sfx        --soundcraft-cli (headless)-->     assets/audio/*.wav
+#   scripts/*.gd     checked with `monarch game check`
+# Sculta and SoundCraft are also MCP servers in the project's opencode.json,
+# so an agent can call them as tools. Both run only while the agent uses them.
+set -uo pipefail
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+# shellcheck source=/dev/null
+source "$MONARCH_HOME/bin/_lib.sh"
+
+GAMES=${MONARCH_GAMES_DIR:-$HOME/Games}
+tpl="$MONARCH_HOME/share/game-template"
+dir_of() { local n=${1:-}; [[ -n $n ]] || die "which game? monarch game list"; [[ -d $n && -f $n/project.godot ]] && { realpath "$n"; return; }
+           [[ -f $GAMES/$n/project.godot ]] || die "no game called $n in $GAMES"; echo "$GAMES/$n"; }
+
+new() {
+  local name=${1:-}; [[ -n $name ]] || die "name it: monarch game new <name>"
+  local slug; slug=$(sed -E 's/[^A-Za-z0-9_-]+/-/g' <<<"$name")
+  local d="$GAMES/$slug"; [[ -e $d ]] && die "$d already exists"
+  command -v godot >/dev/null || die "Godot is missing: sudo pacman -S godot"
+  mkdir -p "$GAMES"; cp -r "$tpl" "$d"
+  find "$d" -type f \( -name '*.godot' -o -name '*.md' -o -name '*.json' -o -name '*.tscn' \) -exec sed -i "s/@NAME@/$name/g; s|@DIR@|$d|g" {} +
+  ( cd "$d" && git init -q && git add -A && git commit -qm "New game: $name" 2>/dev/null ) || true
+  models "$d" >/dev/null 2>&1 || true
+  check "$d" >/dev/null 2>&1 || true
+  ok "new game: $d"
+  echo "  open it:   monarch game open $slug"
+  echo "  AI agent:  monarch game agent $slug    (or freebuff / claude in that folder)"
+}
+
+models() {
+  local d; d=$(dir_of "$1"); mkdir -p "$d/assets/models"
+  local f n=0 bad=0
+  for f in "$d"/sculta/*.sculta; do
+    [[ -f $f ]] || continue
+    if sculta eval --strict --out "$d/assets/models/$(basename "${f%.sculta}").glb" "$f" >/dev/null 2>"$d/.sculta-last.log"; then n=$((n+1))
+    else bad=$((bad+1)); echo "✗ $(basename "$f"):"; sed 's/^/    /' "$d/.sculta-last.log"; fi
+  done
+  rm -f "$d/.sculta-last.log"
+  echo "models: $n built${bad:+, $bad failed}"
+  (( bad == 0 ))
+}
+
+check() {
+  local d; d=$(dir_of "$1")
+  echo "importing assets…"
+  godot --headless --path "$d" --import >/dev/null 2>&1
+  local out; out=$(godot --headless --path "$d" --quit 2>&1)
+  if grep -qiE 'SCRIPT ERROR|Parse Error|ERROR:' <<<"$out"; then
+    grep -iE 'SCRIPT ERROR|Parse Error|ERROR:|at: ' <<<"$out" | head -30; return 1
+  fi
+  ok "the project loads cleanly"
+}
+
+case "${1:-list}" in
+  new)    shift; new "$@" ;;
+  open)   d=$(dir_of "${2:-}") && setsid godot --editor --path "$d" >/dev/null 2>&1 & ;;
+  run)    d=$(dir_of "${2:-}") && exec godot --path "$d" ;;
+  check)  check "${2:-}" ;;
+  models) models "${2:-}" ;;
+  agent)  d=$(dir_of "${2:-}") && cd "$d" && exec opencode ;;
+  list)   ls -1 "$GAMES" 2>/dev/null || echo "No games yet: monarch game new <name>" ;;
+  -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;
+  *) die "unknown: monarch game $1 (monarch game --help)" ;;
+esac

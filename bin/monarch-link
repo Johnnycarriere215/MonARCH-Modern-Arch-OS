@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+#DESC: MonARCH Link: reach this machine from your own devices, from anywhere
+#
+#   monarch link              status: connected?, this machine's Link address,
+#                             your devices, and what you can reach
+#   monarch link setup        one-time: start the Link service and the remote
+#                             desktop, then sign in (opens a browser page)
+#   monarch link connect <machine>   (on another MonARCH computer) open its
+#                             desktop in Moonlight
+#   monarch link pair         open the remote desktop's pairing page here
+#   monarch link off | on     disconnect / reconnect this machine
+#
+# MonARCH Link is a private network between YOUR devices only, encrypted end
+# to end with WireGuard (Tailscale does the connecting, through any router).
+# Nothing is opened to the internet: the firewall here only lets in your own
+# Link devices. On each other device, install Tailscale and sign in with the
+# same account; then from there:
+#   desktop   Moonlight → add host → this machine's Link address
+#   terminal  ssh <you>@<Link address>
+#   dashboard http://<Link address>:7700
+#   AI (API)  http://<Link address>:8080/v1   (key: ~/.config/monarch/ai.key)
+set -uo pipefail
+_src=${BASH_SOURCE[0]}
+while [[ -L "$_src" ]]; do
+  _dir=$(cd -P "$(dirname "$_src")" && pwd); _src=$(readlink "$_src")
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+MONARCH_HOME=${MONARCH_HOME:-$(cd -P "$(dirname "$_src")/.." && pwd)}
+# shellcheck source=/dev/null
+source "$MONARCH_HOME/bin/_lib.sh"
+
+need() { command -v tailscale >/dev/null || die "Link needs Tailscale: sudo pacman -S tailscale"; }
+ts_json() { tailscale status --json 2>/dev/null; }
+
+status() {
+  need
+  local j; j=$(ts_json)
+  if [[ -z $j ]] || ! python3 -c "import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d.get('BackendState')=='Running' else 1)" "$j" 2>/dev/null; then
+    echo "MonARCH Link: not connected."
+    echo "Run: monarch link setup"
+    return 0
+  fi
+  python3 - "$j" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1]); me = d["Self"]
+ip = (me.get("TailscaleIPs") or ["?"])[0]
+name = me.get("DNSName", "").rstrip(".")
+print(f"MonARCH Link: connected as {me.get('HostName')}")
+print(f"  address     {ip}   ({name})")
+print("  desktop     Moonlight -> add host -> " + ip)
+print(f"  dashboard   http://{ip}:7700")
+print(f"  AI API      http://{ip}:8080/v1")
+print(f"  terminal    ssh {me.get('HostName') and ''}<you>@{ip}".replace("<you>", __import__('os').environ.get('USER','you')))
+peers = d.get("Peer") or {}
+if peers:
+    print("\nYour devices:")
+    for p in peers.values():
+        state = "online " if p.get("Online") else "offline"
+        print(f"  {state}  {p.get('HostName'):<24} {(p.get('TailscaleIPs') or ['?'])[0]}")
+PY
+}
+
+setup() {
+  need
+  sudo systemctl enable --now tailscaled >/dev/null 2>&1
+  sudo tailscale set --operator="$USER" >/dev/null 2>&1 || true
+  # firewall: your Link devices only
+  if command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -q 'Status: active'; then
+    sudo ufw status | grep -q 'on tailscale0' || sudo ufw allow in on tailscale0 comment 'MonARCH Link: your own devices only' >/dev/null
+  fi
+  # remote desktop
+  mkdir -p "$HOME/.config/sunshine"
+  [[ -f "$HOME/.config/sunshine/sunshine.conf" ]] || cp "$MONARCH_HOME/config/sunshine/sunshine.conf" "$HOME/.config/sunshine/"
+  # The terminal: Tailscale SSH (only your signed-in devices; no ssh server
+  # or passwords exposed), turned on by --ssh below.
+  echo "Signing in: a browser page opens; sign in, then come back."
+  tailscale up --ssh --operator="$USER" --hostname="$(hostname)" --accept-routes=false --qr=false 2>&1 | sed 's/^/  /' &
+  local up=$!
+  for _ in $(seq 1 20); do
+    sleep 1
+    url=$(tailscale status --json 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('AuthURL',''))" 2>/dev/null)
+    [[ -n $url ]] && { xdg-open "$url" >/dev/null 2>&1 & break; }
+  done
+  wait "$up"
+  status
+  echo
+  echo "Remote desktop: set its username and password once at https://localhost:47990"
+  echo "(monarch link pair), then pair Moonlight from your other device."
+}
+
+connect() {
+  local host=${1:-}; [[ -n $host ]] || die "which machine? monarch link connect <name or address>"
+  command -v moonlight >/dev/null || command -v moonlight-qt >/dev/null || die "install Moonlight first: sudo pacman -S moonlight-qt"
+  exec "$(command -v moonlight || command -v moonlight-qt)" stream "$host" Desktop
+}
+
+case "${1:-status}" in
+  status|"") status ;;
+  setup)     setup ;;
+  connect)   connect "${2:-}" ;;
+  pair)      xdg-open https://localhost:47990 >/dev/null 2>&1 & ;;
+  off)       tailscale down && ok "Link disconnected (monarch link on to reconnect)" ;;
+  on)        tailscale up && ok "Link connected" ;;
+  -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;
+  *) die "unknown: monarch link $1 (try monarch link --help)" ;;
+esac

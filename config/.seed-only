@@ -46,3 +46,9 @@ hypr/user.lua
 
 # Written by monarch-capslock (MonARCH menu > Setup > Caps Lock).
 hypr/keyboard.conf
+
+# Sunshine rewrites its config from its own settings page.
+sunshine/sunshine.conf
+
+# Server mode startup apps (monarch server startup).
+hypr/autostart-server.conf

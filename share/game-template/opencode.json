@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "sculta": { "type": "local", "command": ["sculta-mcp"] },
+      "soundcraft": {
+        "type": "local",
+        "command": ["nice", "-n", "10", "soundcraft-cli", "mcp",
+                    "--automation-read-root", "@DIR@", "--automation-write-root", "@DIR@/assets/audio",
+                    "--automation-write-root", "@DIR@/music"]
+      }
+    }
+  }
+}

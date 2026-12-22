@@ -1,0 +1,14 @@
+# MonARCH dashboard engine: this machine's stats, jobs (transcribe, edit) and
+# controls, on port 7700 with a token (~/.config/monarch/agent.token). The
+# firewall lets only this machine and your MonARCH Link devices reach it.
+[Unit]
+Description=MonARCH dashboard engine
+
+[Service]
+ExecStart=%h/.local/bin/monarch-agentd
+Restart=on-failure
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=default.target
