@@ -1,12 +1,21 @@
 // MonARCH: people in the wheel group may switch server mode on and off for
 // the session (start/stop monarch-server.target and the local AI service)
-// without a password prompt. Nothing else.
+// without a password prompt, pick the mode for the next start, and restart
+// the machine (the dashboard's restart button, also from your Link devices).
+// Nothing else: shutting down, sleeping and other units still ask.
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" && subject.isInGroup("wheel")) {
         var unit = action.lookup("unit");
         if (unit == "monarch-server.target" || unit == "monarch-lid-inhibit.service" ||
-            unit == "monarch-server-power.service" || /^monarch-ai@.*\.service$/.test(unit)) {
+            unit == "monarch-server-power.service" || /^monarch-ai@.*\.service$/.test(unit) ||
+            unit == "monarch-profile-set@server.service" || unit == "monarch-profile-set@laptop.service") {
             return polkit.Result.YES;
         }
+    }
+});
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.freedesktop.login1.reboot" ||
+         action.id == "org.freedesktop.login1.reboot-multiple-sessions") && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
     }
 });

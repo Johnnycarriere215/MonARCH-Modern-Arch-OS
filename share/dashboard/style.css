@@ -42,6 +42,10 @@ code { color: var(--acc); }
 .theme select { padding: 1px 4px; }
 .live { color: var(--acc); }
 .live.off { color: var(--red); }
+.live.wait { color: var(--warn, var(--acc)); animation: blink 1.2s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .45; } }
+body.restarting .node, body.restarting .panel, body.restarting .models { opacity: .45; transition: opacity .4s; }
+#restartDlg select { margin-top: 3px; }
 @keyframes blinkp { 50% { opacity: .45; } }
 
 #warnings .warn { margin: 8px 16px 0; padding: 7px 12px; border: 1px solid var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 9%, var(--deep)); display: flex; gap: 12px; align-items: center; }

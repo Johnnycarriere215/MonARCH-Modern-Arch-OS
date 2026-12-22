@@ -5,5 +5,14 @@ p=$(grep -o 'monarch\.profile=[a-z]*' /proc/cmdline | cut -d= -f2)
 [[ -n $p ]] || p=$(head -n1 /var/lib/monarch/profile 2>/dev/null)
 [[ $p == server ]] || p=laptop
 mkdir -p /run/monarch && echo "$p" > /run/monarch/profile && chmod 644 /run/monarch/profile
-if [[ $p == server ]]; then systemctl start monarch-server.target; fi
+if [[ $p == server ]]; then
+  systemctl start monarch-server.target
+  # the local AI too, before anyone signs in (restart from the dashboard comes
+  # back ready), for each person who set it up and did not turn it off
+  for h in /home/*; do
+    u=${h##*/}; id "$u" >/dev/null 2>&1 || continue
+    [[ -f $h/.config/monarch/ai.env && ! -f $h/.local/state/monarch/ai-off-in-server ]] \
+      && systemctl start --no-block "monarch-ai@$u.service"
+  done
+fi
 exit 0

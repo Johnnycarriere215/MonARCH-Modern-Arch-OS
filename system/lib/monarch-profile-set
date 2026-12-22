@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# monarch-profile-set server|laptop: the mode the next start uses
+case "${1:-}" in server|laptop) ;; *) echo "server or laptop" >&2; exit 2 ;; esac
+mkdir -p /var/lib/monarch && echo "$1" > /var/lib/monarch/profile && chmod 644 /var/lib/monarch/profile

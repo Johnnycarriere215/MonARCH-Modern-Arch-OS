@@ -715,6 +715,49 @@ async function useModel(m) {
   }
   return true;
 }
+// ── restart: the machine reboots; the page says "restarting", not "offline"
+let last = null;
+const RKEY = "monarch.restart";
+const rstate = () => { try { return JSON.parse(localStorage.getItem(RKEY) || "null"); } catch { return null; } };
+const rset = (v) => v ? localStorage.setItem(RKEY, JSON.stringify(v)) : localStorage.removeItem(RKEY);
+function restartNote() {
+  const m = $("#restartMode").value, def = last?.ai?.default, name = MODEL_NAME[def] || def;
+  $("#restartNote").textContent = m === "server"
+    ? `Back by itself: this dashboard, Link, ssh, and the local AI${name ? " with the " + name : ""}. Remote desktop waits until someone signs in at the machine. Running jobs carry on afterwards; an AI answer being written is cut off.`
+    : "Back by itself: this dashboard, Link and ssh. In laptop mode the local AI waits until you start it. Running jobs carry on afterwards.";
+}
+async function restartMachine() {
+  const d = $("#restartDlg");
+  $("#restartMode").value = last?.next_profile || last?.profile || "server"; restartNote();
+  d.returnValue = ""; d.showModal();
+  const ok = await new Promise((res) => { d.onclose = () => res(d.returnValue === "yes"); });
+  if (!ok) return;
+  const mode = $("#restartMode").value;
+  const r = await post("/api/restart", { mode, confirm: true });
+  if (r.error) { flash("Restart refused: " + r.error); return; }
+  rset({ at: Date.now(), mode }); tick();
+}
+function restarting(s) {
+  // the engine says so for a few seconds before it goes down; every open page
+  // remembers it, so it keeps saying "restarting" while the machine is off
+  let r = rstate();
+  if (s?.restarting && !r) { r = { at: Date.now() - (Date.now() / 1000 - s.restarting.at) * 1000, mode: s.restarting.mode }; rset(r); }
+  if (!r) return null;
+  const gone = (Date.now() - r.at) / 1000;
+  if (s && !s.restarting) {
+    if (s.uptime < gone) flash(`Back up after ${Math.round(gone)} s, in ${s.profile} mode.`);
+    rset(null); return null;   // came back (or the restart was refused: see live events)
+  }
+  if (gone > 900) { rset(null); return null; }
+  return { ...r, gone };
+}
+function showRestarting(r) {
+  const t = Math.round(r.gone), mmss = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  $("#live").className = "live wait"; $("#live").textContent = `⟳ restarting ${mmss}`;
+  document.body.classList.add("restarting");
+  $("#readout").innerHTML = `<div class="h">❯ restarting into ${esc(r.mode)} mode :: ${mmss}</div><div class="a">› ${t < 8 ? "shutting down" : t < 150 ? "starting up; usually back in 1–2 minutes" : "taking longer than usual; it may be waiting at the boot screen"}<span class="cur"></span></div>`;
+}
+
 async function stopAll() {
   if (await ask("Stop the AI and every job now? Finished transcript pieces stay on disk.", "stop everything")) { await post("/api/stop-all"); refreshJobs(); }
 }
@@ -735,6 +778,8 @@ document.addEventListener("click", async (e) => {
   tick();
 });
 $("#stopAll").onclick = stopAll;
+$("#restartBtn").onclick = restartMachine;
+$("#restartMode").onchange = restartNote;
 $("#jobForm").onsubmit = async (e) => {
   e.preventDefault();
   if (!$("#jobFile").value) return;
@@ -786,16 +831,20 @@ $("#chatForm").addEventListener("submit", async (e) => {
 let n = 0;
 async function tick(all) {
   try {
-    const s = await api("/api/status");
+    const s = await api("/api/status"); last = s;
     $("#host").textContent = s.host; $("#footHost").textContent = "machine " + s.host;
     const p = $("#profile"); p.textContent = s.profile + " mode"; p.className = "pill " + s.profile;
-    $("#live").className = "live"; $("#live").textContent = "● live";
+    const rs = restarting(s);
+    document.body.classList.toggle("restarting", !!rs);
+    if (rs) showRestarting(rs); else { $("#live").className = "live"; $("#live").textContent = "● live"; }
     const ai = s.ai; $("#chatModel").textContent = ai.model === "chat" ? (ai.names?.chat || "chat model") : ai.model ? "the coding model is loaded" : "no model loaded";
-    nodes(s); models(s.ai); wires(); eye(s); readout(s); warnings(s);
+    nodes(s); models(s.ai); wires(); eye(s); if (!rs) readout(s); warnings(s);
     if (all || n % 3 === 0) { refreshJobs(); refreshFiles(); }
     refreshEvents();
   } catch (e) {
-    $("#live").className = "live off"; $("#live").textContent = "● offline";
+    const rs = cfg.token && restarting(null);
+    if (rs) showRestarting(rs);
+    else { document.body.classList.remove("restarting"); $("#live").className = "live off"; $("#live").textContent = "● offline"; }
     if (!cfg.token) openSettings("Paste this machine's token.");
   }
   n++;

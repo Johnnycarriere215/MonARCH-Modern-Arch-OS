@@ -128,6 +128,14 @@ Onna by default), switchable in the top bar.
   device you use must be on your Link (Tailscale signed in); a plain
   `http://` Link address does not work from an https site.
 - From another of your devices without the site: `http://<Link address>:7700`.
+- **⟳ restart** (top bar): restarts the machine into server or laptop mode
+  (you pick; it is saved as the default). It comes back by itself, nobody has
+  to sign in: the dashboard engine (your services start at boot), Link, ssh,
+  and in server mode the local AI with its default model. Remote desktop waits
+  for a sign-in at the machine. Every open dashboard says **restarting** with a
+  timer until it is back, not "offline". Needs `monarch server install` once
+  (a polkit rule lets the wheel group restart and pick the mode without a
+  password; nothing else).
 
 **Jobs:** transcribe (Whisper small.en → .txt, .srt, .json in
 `~/Server/output`); edit (the transcript goes to the loaded local model or to

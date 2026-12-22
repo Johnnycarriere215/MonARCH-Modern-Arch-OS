@@ -20,6 +20,7 @@
   <label class="theme dim" title="the eye in the middle">eye <select id="eyeStyle"><option value="rumb">rumb</option><option value="flame">great eye</option><option value="aperture">aperture</option><option value="radar">radar</option><option value="void">void</option><option value="ascii">ascii</option><option value="circuit">circuit</option></select></label>
   <span id="clock" class="dim"></span>
   <span id="live" class="live">● live</span>
+  <button id="restartBtn" class="ghost" title="Restart the machine; it comes back on its own">⟳ restart</button>
   <button id="stopAll" class="danger" title="Stop the AI and every job now">■ stop all</button>
   <button id="settingsBtn" class="ghost" title="Address and token">⚙</button>
 </header>
@@ -100,6 +101,16 @@
     <h3>:: are you sure?</h3>
     <p id="confirmText"></p>
     <div class="row"><button value="yes" class="danger" id="confirmYes">yes</button><button value="no" class="ghost">no, keep it</button></div>
+  </form>
+</dialog>
+
+<dialog id="restartDlg">
+  <form method="dialog">
+    <h3>:: restart the machine</h3>
+    <p>Frees all memory and starts fresh. It comes back by itself, usually in 1–2 minutes; this page says <b>restarting</b> until then.</p>
+    <label>come back in <select id="restartMode"><option value="server">server mode</option><option value="laptop">laptop mode</option></select></label>
+    <p class="dim" id="restartNote"></p>
+    <div class="row"><button value="yes" class="danger">⟳ restart now</button><button value="no" class="ghost">cancel</button></div>
   </form>
 </dialog>
 

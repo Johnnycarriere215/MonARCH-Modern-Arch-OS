@@ -1,0 +1,8 @@
+# Saves which mode (server or laptop) the next start uses. Lets the dashboard
+# pick the mode for a restart without a password prompt (see the polkit rule).
+[Unit]
+Description=MonARCH: start in %i mode next time
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/monarch/monarch-profile-set %i

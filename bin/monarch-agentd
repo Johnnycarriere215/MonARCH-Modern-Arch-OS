@@ -20,6 +20,8 @@ it once per browser.
   POST /api/jobs/<id>/cancel
   POST /api/service             {"name": "ai"|"remote"|"server", "action": "start"|"stop"}
   POST /api/stop-all            stop the AI and every job (low battery)
+  POST /api/restart {mode, confirm}  restart the machine into server|laptop mode;
+                                status says "restarting" for a few seconds first
   GET  /files/<name>            download an output
 """
 import json, os, re, shutil, signal, subprocess, sys, threading, time, uuid, secrets, urllib.request
@@ -201,7 +203,7 @@ def ai_state():
     env = ai_env()
     st = {"installed": bool(env), "running": unit_active(f"monarch-ai@{USER}.service"),
           "model": "", "label": "", "loading": False, "models": [], "busy": False, "favor": favor(),
-          "names": {k: env.get(k.upper() + "_NAME", "") for k in AI_MODELS},
+          "names": {k: env.get(k.upper() + "_NAME", "") for k in AI_MODELS}, "default": env.get("DEFAULT", ""),
           "tokens_per_s": None, "prompt_tokens_per_s": None, "decoded": 0, "port": env.get("PORT", "8080"),
           "switching": AI_SWITCH.get("text", "")}
     if not st["running"]:
@@ -373,6 +375,8 @@ def status():
         warnings.append({"level": "warning", "text": f"On battery: {bat['percent']}%. " + ("All AI work is saved and stopped; it starts again when you plug in. " if PAUSED else "") + "The machine keeps running; it shuts down at 5%."})
     return {
         "time": now, "host": os.uname().nodename, "profile": profile,
+        "next_profile": read("/var/lib/monarch/profile", profile).strip() or profile,
+        "restarting": RESTART or None,
         "uptime": float(read("/proc/uptime", "0 0").split()[0]),
         "load": [float(x) for x in read("/proc/loadavg", "0 0 0").split()[:3]],
         "cpu": {"total": per[0] if per else 0, "cores": per[1:], "temp": temps()},
@@ -773,6 +777,37 @@ def service(name, action):
     return r.returncode == 0
 
 
+RESTART = {}   # {"at": time, "mode": ...} once a restart was asked for
+
+
+def restart(mode, confirm):
+    """Restart the machine. Waits a few seconds so every open dashboard sees
+    "restarting" (and keeps saying so while it is down) instead of "offline"."""
+    if mode not in ("server", "laptop"):
+        raise ValueError("mode must be server or laptop")
+    saved = read("/var/lib/monarch/profile", "laptop").strip() or "laptop"
+    if not confirm:
+        running = [j for j in JOBS.values() if j.get("state") == "running"]
+        return {"needs_confirm": True, "mode": mode, "saved": saved, "jobs": len(running)}
+    if RESTART:
+        return {"ok": True, "already": True, **RESTART}
+    if mode != saved:
+        r = subprocess.run(["systemctl", "start", f"monarch-profile-set@{mode}.service"], capture_output=True, text=True)
+        if r.returncode:
+            raise ValueError("could not set the mode for the next start (monarch server install): " + (r.stderr or "").strip()[:200])
+    RESTART.update({"at": time.time(), "mode": mode, "grace": 6})
+    event("service", f"restart pressed: restarting into {mode} mode", "warning")
+
+    def go():
+        time.sleep(6)   # running jobs are picked up again after the start
+        r = subprocess.run(["systemctl", "reboot"], capture_output=True, text=True)
+        if r.returncode:
+            RESTART.clear()
+            event("service", "restart refused: " + (r.stderr or "").strip()[:200] + " (monarch server install)", "error")
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True, **RESTART}
+
+
 def stop_all():
     for jid in list(JOBS):
         cancel(jid)
@@ -935,6 +970,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, set_favor(self.body().get("who")))
             if path == "/api/chat":
                 return self.send(200, chat(self.body().get("messages", [])))
+            if path == "/api/restart":
+                b = self.body()
+                return self.send(200, restart(b.get("mode", ""), bool(b.get("confirm"))))
             if path == "/api/stop-all":
                 stop_all()
                 return self.send(200, {"ok": True})
