@@ -675,7 +675,7 @@ def _index(repo):
     return db
 
 
-def code_search(repo, question, budget=9000):
+def code_search(repo, question, budget=5000, most=5):
     db = _index(repo)
     words = [w for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", question) if w.lower() not in STOP]
     parts = []
@@ -701,7 +701,7 @@ def code_search(repo, question, budget=9000):
         if used + len(body) > budget:
             continue
         out.append({"path": path, "line": int(start), "text": body}); used += len(body)
-        if len(out) >= 6:
+        if len(out) >= most:
             break
     return out
 
@@ -713,13 +713,15 @@ def code_chat(messages, project):
     hits = code_search(repo, q)
     ctx = "\n\n".join(f"--- {h['path']}:{h['line']}\n{h['text']}" for h in hits) or "(nothing in the project matched)"
     cur, st = G["ai_loaded"]()
-    in_use = bool(cur and cur != "chat" and (NS["running"] or G["ai_busy"](cur)))
-    model = cur if in_use else "chat"   # never swap out a model that is working; else the quick one
+    # whatever is loaded answers: on this CPU the small chat model reads no faster than
+    # the 35B-A3B one, so swapping models would only add a load; nothing loaded: chat
+    model = cur or "chat"
     sys_msg = (f"You answer questions about the project {repo.name}. Use the excerpts below (file:line headers). "
                "Cite file:line for every claim. If the excerpts do not answer it, say which files to look at. Be brief.\n\n" + ctx)
     hist = [m for m in messages[-6:] if m.get("role") in ("user", "assistant")]
     r = G["ai_api"]("POST", "/v1/chat/completions", {"model": model, "messages": [{"role": "system", "content": sys_msg}] + hist,
-                                                     "temperature": 0.2, "max_tokens": 700}, timeout=600)
+                                                     "temperature": 0.2, "max_tokens": 700,
+                                                     "chat_template_kwargs": {"enable_thinking": False}}, timeout=600)
     return {"reply": r["choices"][0]["message"]["content"], "sources": [f"{h['path']}:{h['line']}" for h in hits],
             "model": model, "seconds": round(time.time() - t0, 1)}
 
