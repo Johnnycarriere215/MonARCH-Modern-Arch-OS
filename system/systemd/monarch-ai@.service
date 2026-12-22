@@ -11,7 +11,8 @@ Wants=network-online.target
 [Service]
 User=%i
 EnvironmentFile=/home/%i/.config/monarch/ai.env
-ExecStart=/bin/sh -c 'exec "$LLAMA_SERVER" --models-preset "$PRESET" --models-max 1 --no-models-autoload --host "$HOST" --port "$PORT" --api-key-file /home/%i/.config/monarch/ai.key'
+ExecStartPre=/bin/sh -c 'test -f /home/%i/.config/monarch/ai-remote.keys || install -m600 /dev/null /home/%i/.config/monarch/ai-remote.keys'
+ExecStart=/bin/sh -c 'exec "$LLAMA_SERVER" --models-preset "$PRESET" --models-max 1 --no-models-autoload --host "$HOST" --port "$PORT" --api-key-file /home/%i/.config/monarch/ai.key --api-key-file /home/%i/.config/monarch/ai-remote.keys'
 # load the default model (server mode: the coding model) once the router is up
 ExecStartPost=/bin/sh -c 'test -n "$DEFAULT" || exit 0; for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $(cat /home/%i/.config/monarch/ai.key)" -H "Content-Type: application/json" -d "{\\"model\\":\\"$DEFAULT\\"}" http://127.0.0.1:$PORT/models/load >/dev/null && exit 0; sleep 1; done; exit 0'
 Restart=on-failure

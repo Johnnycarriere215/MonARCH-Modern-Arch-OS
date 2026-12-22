@@ -1,0 +1,15 @@
+[Unit]
+Description=MonARCH: sign in from the dashboard
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/local/lib/monarch/monarch-remote-login
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=60
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/monarch /run
+PrivateTmp=yes

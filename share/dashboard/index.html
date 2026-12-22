@@ -15,7 +15,12 @@
   <span id="host" class="dim">connecting…</span>
   <span id="profile" class="pill"></span>
   <span id="power" class="pill"></span>
+  <button id="signinChip" class="chip" hidden title="Nobody is signed in on the machine: sign in from here">⏻ sign in</button>
   <span class="grow"></span>
+  <div class="termwrap">
+    <button id="termBtn" class="ghost" aria-haspopup="true" aria-expanded="false" title="Terminals open on the machine">▾ terminals <b id="termCount">0</b></button>
+    <div id="termMenu" class="termmenu" hidden></div>
+  </div>
   <label class="theme dim" title="colours: HANCORE themes">theme <select id="theme"></select></label>
   <label class="theme dim" title="the eye in the middle">eye <select id="eyeStyle"><option value="rumb">rumb</option><option value="flame">great eye</option><option value="aperture">aperture</option><option value="radar">radar</option><option value="void">void</option><option value="ascii">ascii</option><option value="circuit">circuit</option></select></label>
   <span id="clock" class="dim"></span>
@@ -64,6 +69,24 @@
 </main>
 
 <section class="models" id="models" aria-label="local AI models"></section>
+
+<section class="work" id="work" aria-label="work on the machine">
+  <div class="wcard">
+    <h3><span>[13]</span> work on it <em id="workNote">from this device</em></h3>
+    <div class="wbtns">
+      <button id="sshBtn" title="A terminal on the machine (tmux: it keeps running if the connection drops)">⌁ ssh</button>
+      <span class="ocgroup"><select id="ocDir" title="the project OpenCode works in"></select><button id="ocBtn" title="OpenCode on the machine, in that project, with its local models">◇ opencode</button></span>
+      <button id="moonBtn" title="The machine's desktop in a window (Moonlight)">▶ moonlight</button>
+      <button id="pairBtn" class="ghost" title="Pair Moonlight with the machine once">pair moonlight</button>
+    </div>
+    <p class="dim small" id="remoteNote"></p>
+  </div>
+  <div class="wcard">
+    <h3><span>[14]</span> ai keys <em>use these models in OpenCode on another machine</em></h3>
+    <div id="keyList" class="keylist"></div>
+    <form id="keyForm" class="row"><input id="keyName" placeholder="name of the device, e.g. my pc" maxlength="40" autocomplete="off"><button>+ new key</button></form>
+  </div>
+</section>
 
 <section class="deck">
   <div class="panel" id="p-jobs">
@@ -121,6 +144,52 @@
     <label>address <input id="apiBase" placeholder="https://your-machine.your-tailnet.ts.net"></label>
     <label>token <input id="apiToken" type="password" autocomplete="off"></label>
     <div class="row"><button value="save" id="saveSettings">save</button><button value="cancel" class="ghost">cancel</button></div>
+  </form>
+</dialog>
+<dialog id="termDlg" class="wide">
+  <form method="dialog" id="termForm">
+    <h3>:: <span id="termTitle">terminal</span> <em id="termSub" class="dim"></em></h3>
+    <pre id="termScreen" class="screen" tabindex="0"></pre>
+    <div class="row"><span class="prompt">❯</span><input id="termInput" placeholder="type here; enter sends it" autocomplete="off" spellcheck="false"><button type="button" id="termSend">send ⏎</button></div>
+    <div class="row keys2">
+      <button type="button" data-key="ctrl+c">ctrl-c</button><button type="button" data-key="ctrl+d">ctrl-d</button><button type="button" data-key="tab">tab</button>
+      <button type="button" data-key="up">↑</button><button type="button" data-key="down">↓</button><button type="button" data-key="esc">esc</button><button type="button" data-key="enter">⏎</button>
+      <span class="grow"></span><button type="button" id="termOpen" class="ghost" hidden>open on my pc</button><button value="close" class="ghost">close</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="signinDlg" class="signin">
+  <form method="dialog" id="signinForm">
+    <svg class="sigil" viewBox="-230 -150 460 300" aria-hidden="true"><path d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/><circle r="72"/><circle class="pp" r="30"/></svg>
+    <h3>:: sign in to <span id="signinHost">the machine</span></h3>
+    <p class="dim" id="signinText">Nobody is signed in on it, so its desktop and remote desktop aren't running. Type your password and it opens up on the machine.</p>
+    <label>password for <b id="signinUser"></b><input id="signinPw" type="password" autocomplete="current-password" required></label>
+    <p id="signinMsg" class="msg" aria-live="polite"></p>
+    <div class="row"><button id="signinGo" value="go">⏻ sign in</button><button value="cancel" class="ghost" formnovalidate>not now</button></div>
+  </form>
+</dialog>
+
+<dialog id="keyDlg" class="wide">
+  <form method="dialog">
+    <h3>:: key for <span id="keyDlgName"></span></h3>
+    <p>It's shown <b>only now</b>; copy it or set it up below. Revoke it here any time.</p>
+    <label>key <span class="row"><input id="keyDlgKey" readonly><button type="button" data-copy="#keyDlgKey">copy</button></span></label>
+    <label>address <span class="row"><input id="keyDlgUrl" readonly><button type="button" data-copy="#keyDlgUrl">copy</button></span></label>
+    <label>OpenCode: add to <code>~/.config/opencode/opencode.json</code> under <code>"provider"</code>
+      <pre id="keyDlgCfg" class="screen small"></pre></label>
+    <p class="dim small">The machine runs one model at a time: load the one you want in the models bar first.</p>
+    <div class="row"><button type="button" id="keyDlgSetup" hidden>set up opencode on this pc</button><button type="button" data-copy="#keyDlgCfg" class="ghost">copy config</button><span class="grow"></span><button value="close" class="ghost">done</button></div>
+    <p id="keyDlgMsg" class="msg"></p>
+  </form>
+</dialog>
+
+<dialog id="cmdDlg" class="wide">
+  <form method="dialog">
+    <h3>:: <span id="cmdTitle">run this</span></h3>
+    <p id="cmdText" class="dim"></p>
+    <pre id="cmdLine" class="screen small"></pre>
+    <div class="row"><button type="button" data-copy="#cmdLine">copy</button><span class="grow"></span><button value="close" class="ghost">close</button></div>
   </form>
 </dialog>
 <script src="themes.js"></script>

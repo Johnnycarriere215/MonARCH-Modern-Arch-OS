@@ -626,6 +626,15 @@ label = "Volume down"
 flags = "el"
 
 [[bind]]
+id = "lid-lock"
+keys = ", switch:on:Lid Switch"
+dispatcher = "exec"
+action = "loginctl lock-session"
+group = "System"
+label = "Close the lid: lock (in server mode it keeps running)"
+flags = "l"
+
+[[bind]]
 id = "volume-mute"
 keys = ", XF86AudioMute"
 dispatcher = "exec"

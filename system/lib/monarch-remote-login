@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Sign in from the MonARCH dashboard (runs as root, one connection at a time).
+
+The dashboard engine connects to /run/monarch/login.sock (group wheel only),
+sends {"password": "..."} and gets {"ok": true} or {"error": "..."}. The
+password goes straight to greetd, the login screen's daemon, which checks it
+with PAM like the login screen does (so the keyring unlocks too) and starts
+the desktop. It is never written anywhere or logged.
+
+Only the account that connects can sign in, as itself, and only when it has
+no desktop session already. At most 5 tries a minute.
+"""
+import glob, grp, json, os, pwd, re, socket, struct, subprocess, sys, time
+
+TRIES = "/run/monarch/login-tries"
+
+
+def reply(conn, **kw):
+    try:
+        conn.sendall(json.dumps(kw).encode() + b"\n")
+    except OSError:
+        pass
+    sys.exit(0)
+
+
+def greetd_sock():
+    socks = []
+    for p in glob.glob("/run/greetd-*.sock"):
+        m = re.search(r"greetd-(\d+)\.sock$", p)
+        if m and os.path.exists(f"/proc/{m.group(1)}"):
+            socks.append((os.path.getmtime(p), p))
+    return max(socks)[1] if socks else None
+
+
+def has_desktop(user):
+    out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        p = line.split()
+        if len(p) >= 3 and p[2] == user:
+            v = subprocess.run(["loginctl", "show-session", p[0], "-p", "Type", "-p", "State", "--value"],
+                               capture_output=True, text=True).stdout.split()
+            if len(v) >= 2 and v[0] in ("wayland", "x11") and v[1] in ("active", "online"):
+                return True
+    return False
+
+
+def session_cmd():
+    try:
+        for line in open("/usr/local/bin/monarch-greeter"):
+            m = re.match(r'\s*export MONARCH_GREETER_CMD="([^"]+)"', line)
+            if m:
+                return m.group(1).split()
+    except OSError:
+        pass
+    return ["start-hyprland"]
+
+
+class Greetd:
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.settimeout(30)
+        self.s.connect(path)
+
+    def ask(self, msg):
+        data = json.dumps(msg).encode()
+        self.s.sendall(struct.pack("=I", len(data)) + data)
+        n = struct.unpack("=I", self._read(4))[0]
+        return json.loads(self._read(n))
+
+    def _read(self, n):
+        b = b""
+        while len(b) < n:
+            c = self.s.recv(n - len(b))
+            if not c:
+                raise OSError("greetd closed the connection")
+            b += c
+        return b
+
+
+def main():
+    conn = socket.socket(fileno=0)
+    uid = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+    try:
+        user = pwd.getpwuid(uid).pw_name
+    except KeyError:
+        reply(conn, error="unknown user")
+    wheel = grp.getgrnam("wheel")
+    if uid < 1000 or (user not in wheel.gr_mem and pwd.getpwuid(uid).pw_gid != wheel.gr_gid):
+        reply(conn, error="not allowed")
+    # rate limit
+    now = time.time()
+    try:
+        tries = [float(t) for t in open(TRIES).read().split() if now - float(t) < 60]
+    except (OSError, ValueError):
+        tries = []
+    if len(tries) >= 5:
+        reply(conn, error="too many tries; wait a minute")
+    with open(TRIES, "w") as fh:
+        fh.write(" ".join(str(t) for t in tries + [now]))
+    data = b""
+    conn.settimeout(10)
+    while len(data) < 4096:
+        c = conn.recv(4096)
+        if not c:
+            break
+        data += c
+    try:
+        password = json.loads(data)["password"]
+        assert isinstance(password, str) and password
+    except Exception:
+        reply(conn, error="bad request")
+    if has_desktop(user):
+        reply(conn, error="already signed in")
+    path = greetd_sock()
+    if not path:
+        reply(conn, error="the login screen is not running")
+    g = Greetd(path)
+    r = g.ask({"type": "create_session", "username": user})
+    if r.get("type") == "error":
+        # a login half-started on the login screen: drop it and try once more
+        g.ask({"type": "cancel_session"})
+        r = g.ask({"type": "create_session", "username": user})
+    answered = False
+    for _ in range(8):
+        if r.get("type") == "success":
+            break
+        if r.get("type") == "error":
+            g.ask({"type": "cancel_session"})
+            reply(conn, error="wrong password" if r.get("error_type") == "auth_error" else "the login screen said no")
+        if r.get("type") == "auth_message":
+            secret = r.get("auth_message_type") in ("secret", "visible")
+            if secret and answered:
+                g.ask({"type": "cancel_session"})
+                reply(conn, error="the login asked for more than a password")
+            r = g.ask({"type": "post_auth_message_response", "response": password if secret else None})
+            answered = answered or secret
+    else:
+        g.ask({"type": "cancel_session"})
+        reply(conn, error="the login did not finish")
+    r = g.ask({"type": "start_session", "cmd": session_cmd(), "env": []})
+    if r.get("type") != "success":
+        g.ask({"type": "cancel_session"})
+        reply(conn, error="could not start the desktop")
+    print(f"monarch-remote-login: {user} signed in from the dashboard", file=sys.stderr)
+    reply(conn, ok=True)
+
+
+if __name__ == "__main__":
+    main()

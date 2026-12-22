@@ -1,0 +1,12 @@
+[Unit]
+Description=MonARCH: sign in from the dashboard (socket)
+
+[Socket]
+ListenStream=/run/monarch/login.sock
+SocketMode=0660
+SocketGroup=wheel
+Accept=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target

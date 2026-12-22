@@ -77,12 +77,18 @@ status() {
 
 install_system() {
   local s="$MONARCH_HOME/system"
-  sudo install -Dm644 "$s"/systemd/*.service "$s"/systemd/*.target -t /etc/systemd/system/
-  sudo install -Dm755 "$s"/lib/monarch-profile-boot "$s"/lib/monarch-server-power "$s"/lib/monarch-profile-set -t /usr/local/lib/monarch/
+  sudo install -Dm644 "$s"/systemd/*.service "$s"/systemd/*.socket "$s"/systemd/*.target -t /etc/systemd/system/
+  sudo install -Dm755 "$s"/lib/monarch-profile-boot "$s"/lib/monarch-server-power "$s"/lib/monarch-profile-set \
+    "$s"/lib/monarch-remote-login -t /usr/local/lib/monarch/
   sudo install -Dm644 "$s"/polkit/50-monarch-server.rules /etc/polkit-1/rules.d/50-monarch-server.rules
   sudo mkdir -p /var/lib/monarch; [[ -f $saved_file ]] || echo laptop | sudo tee "$saved_file" >/dev/null
   sudo systemctl daemon-reload
   sudo systemctl enable monarch-profile.service >/dev/null 2>&1
+  # the dashboard's "sign in" box after a restart (your own account only)
+  sudo systemctl enable --now monarch-remote-login.socket >/dev/null 2>&1
+  # the AI's keys for your other devices (monarch ai key new); must exist
+  local k="${XDG_CONFIG_HOME:-$HOME/.config}/monarch/ai-remote.keys"
+  [[ -f $k ]] || { install -m600 /dev/null "$k"; }
   # your own services (the dashboard engine) start at boot, before anyone signs
   # in, so a restart from the dashboard comes back ready
   sudo loginctl enable-linger "$USER"

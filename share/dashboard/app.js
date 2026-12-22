@@ -828,6 +828,204 @@ $("#chatForm").addEventListener("submit", async (e) => {
 });
 
 // ── the loop ────────────────────────────────────────────────────────────
+// ── work on the machine: ssh, opencode, moonlight, terminals, keys, sign in ──
+// The desktop app adds window.monarchNative (open a terminal or Moonlight on
+// this computer); a plain browser gets the command to copy instead.
+const NATIVE = window.monarchNative || null;
+let CAPS = { terminal: false, moonlight: false, opencode: false };
+if (NATIVE?.caps) NATIVE.caps().then((c) => { CAPS = c || CAPS; workNote(); }).catch(() => {});
+function workNote() { $("#workNote").textContent = CAPS.terminal ? "opens on this computer" : "copy the command (the desktop app opens it for you)"; }
+const target = () => {
+  const l = last?.services?.link || {};
+  return { user: last?.user || "", ip: l.address || "", name: l.name || last?.host || "" };
+};
+const sq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+function showCmd(title, text, line) {
+  $("#cmdTitle").textContent = title; $("#cmdText").textContent = text; $("#cmdLine").textContent = line; $("#cmdDlg").showModal();
+}
+async function openRemote(remoteCmd, title) {
+  const t = target(); if (!t.user || !(t.ip || t.name)) return flash("waiting for the machine's address");
+  const host = `${t.user}@${t.ip || t.name}`;
+  if (CAPS.terminal) {
+    try { await NATIVE.openTerminal(["ssh", "-t", host, remoteCmd]); return; } catch (e) { flash("could not open a terminal: " + e); }
+  }
+  showCmd(title, "Run this in a terminal on a device signed in to your Tailscale:", `ssh -t ${host} ${sq(remoteCmd)}`);
+}
+$("#sshBtn").onclick = () => openRemote("tmux new -A -s pc-ssh", "ssh into the machine");
+async function loadProjects() {
+  try {
+    const ps = await api("/api/projects"); const sel = $("#ocDir"); const keep = sel.value || localStorage.getItem("monarch.ocdir");
+    sel.innerHTML = ps.map((p) => `<option value="${esc(p)}">${esc(p.replace(/^~\/(Documents\/GitHub\/)?/, ""))}</option>`).join("") + `<option value="~">~ (home)</option>`;
+    if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  } catch {}
+}
+$("#ocDir").onchange = () => localStorage.setItem("monarch.ocdir", $("#ocDir").value);
+$("#ocBtn").onclick = () => {
+  const d = $("#ocDir").value || "~";
+  if (/["$`\\]/.test(d)) return flash("that folder name can't be passed safely");
+  const rest = d.replace(/^~\/?/, ""), name = "oc-" + (rest.split("/").pop() || "home").replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 30);
+  if (!last?.ai?.model) flash("no model is loaded yet: pick one in the models bar (OpenCode waits for it)");
+  openRemote(`cd "$HOME/${rest}" && tmux new -A -s ${name} opencode`, "OpenCode on the machine");
+};
+
+// Moonlight: start remote desktop, wait until it can stream, then open it
+function remoteNote(r) {
+  const p = $("#remoteNote"); if (!r) return;
+  p.textContent = !r.signed_in ? "remote desktop needs someone signed in on the machine" :
+    r.ready ? (r.paired ? "remote desktop ready" : "remote desktop ready · pair Moonlight once (pair moonlight)") :
+    r.starting ? "starting remote desktop…" : "remote desktop is off; ▶ moonlight starts it";
+  $("#pairBtn").hidden = !!r.paired;
+}
+async function moonlight() {
+  const b = $("#moonBtn"); if (b.disabled) return;
+  if (last && last.signed_in === false) return openSignin("Remote desktop needs you signed in on the machine.");
+  b.disabled = true; b.classList.add("wait"); b.textContent = "◌ starting…";
+  try {
+    const r = await post("/api/remote/start"); remoteNote(r);
+    if (r.needs_signin) return openSignin("Remote desktop needs you signed in on the machine.");
+    if (!r.ok) return flash("remote desktop did not start; see live events");
+    if (!r.paired) { flash("pair Moonlight first (pair moonlight)"); return pairMoonlight(); }
+    const t = target();
+    if (CAPS.moonlight) { await NATIVE.moonlightStream(t.ip || t.name); flash("remote desktop opening in a new window"); }
+    else showCmd("remote desktop is ready", "Open it with Moonlight on this device:", `moonlight stream ${t.ip || t.name} Desktop`);
+  } catch (e) { flash("remote desktop: " + e.message); }
+  finally { b.disabled = false; b.classList.remove("wait"); b.textContent = "▶ moonlight"; }
+}
+$("#moonBtn").onclick = moonlight;
+async function pairMoonlight() {
+  const t = target(), host = t.ip || t.name, pin = String(Math.floor(1000 + Math.random() * 9000));
+  const done = post("/api/remote/pair", { pin, name: CAPS.platform ? "MonARCH app (" + CAPS.platform + ")" : "Moonlight" });
+  if (CAPS.moonlight) { flash("pairing Moonlight…"); NATIVE.moonlightPair(host, pin).catch((e) => flash("moonlight: " + e)); }
+  else showCmd("pair Moonlight (once)", `Run this on the device with Moonlight within a minute; the dashboard types PIN ${pin} into the machine for you:`, `moonlight pair ${host} --pin ${pin}`);
+  try { await done; $("#cmdDlg").open && $("#cmdDlg").close(); flash("Moonlight is paired ✓"); remoteNote(await api("/api/remote")); }
+  catch (e) { flash("pairing: " + e.message); }
+}
+$("#pairBtn").onclick = pairMoonlight;
+
+// terminals on the machine
+let TERMS = [], TERM = null, termTimer = 0;
+async function refreshTerms() {
+  try { TERMS = await api("/api/terminals"); } catch { return; }
+  $("#termCount").textContent = TERMS.length;
+  if (!$("#termMenu").hidden) termMenu();
+}
+function termMenu() {
+  const m = $("#termMenu");
+  const html = TERMS.length ? TERMS.map((t) => `<button class="ti" data-tid="${esc(t.id)}"><span class="k">${t.kind}</span><span class="r">${esc(t.running || "shell")}</span>` +
+    `<span class="a">${t.kind === "tmux" ? (t.attached ? "attached" : "detached") : t.focused ? "focused" : ""}</span><span class="c">${esc(t.title)} · ${esc(t.cwd)}</span></button>`).join("")
+    : `<div class="none">No terminals open. Kitty windows opened from now on show up here, and so do ssh / opencode sessions started from this page.</div>`;
+  if (m.dataset.html !== html) { m.innerHTML = html; m.dataset.html = html; }
+}
+$("#termBtn").onclick = (e) => { e.stopPropagation(); const m = $("#termMenu"); m.hidden = !m.hidden; $("#termBtn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) { termMenu(); refreshTerms(); } };
+document.addEventListener("click", (e) => { if (!e.target.closest(".termwrap")) $("#termMenu").hidden = true; });
+$("#termMenu").onclick = (e) => { const b = e.target.closest("[data-tid]"); if (b) { $("#termMenu").hidden = true; openTerm(TERMS.find((t) => t.id === b.dataset.tid)); } };
+async function termScreen() {
+  if (!TERM) return;
+  try {
+    const r = await api(`/api/terminals/${TERM.id}/screen`), pre = $("#termScreen");
+    const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+    if (pre.textContent !== r.text) { pre.textContent = r.text; if (atEnd) pre.scrollTop = pre.scrollHeight; }
+  } catch (e) { $("#termSub").textContent = "· closed"; clearInterval(termTimer); }
+}
+function openTerm(t) {
+  if (!t) return; TERM = t;
+  $("#termTitle").textContent = (t.kind === "tmux" ? "tmux " : "kitty ") + t.title;
+  $("#termSub").textContent = "· " + (t.running || "shell") + " · " + t.cwd;
+  $("#termOpen").hidden = t.kind !== "tmux"; $("#termScreen").textContent = "…";
+  $("#termDlg").showModal(); $("#termInput").focus();
+  termScreen(); clearInterval(termTimer); termTimer = setInterval(termScreen, 1000);
+}
+$("#termDlg").addEventListener("close", () => { clearInterval(termTimer); TERM = null; });
+async function termSend(body) { if (!TERM) return; try { await post(`/api/terminals/${TERM.id}/send`, body); setTimeout(termScreen, 150); } catch (e) { flash("terminal: " + e.message); } }
+$("#termSend").onclick = async () => { const i = $("#termInput"), v = i.value; i.value = ""; if (v) await termSend({ text: v }); termSend({ key: "enter" }); i.focus(); };
+$("#termInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); $("#termSend").click(); }
+  else if (e.key === "c" && e.ctrlKey && !$("#termInput").value) { e.preventDefault(); termSend({ key: "ctrl+c" }); }
+  else if (e.key === "Tab") { e.preventDefault(); const i = $("#termInput"), v = i.value; i.value = ""; (v ? termSend({ text: v }) : Promise.resolve()).then(() => termSend({ key: "tab" })); }
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !$("#termInput").value) { e.preventDefault(); termSend({ key: e.key === "ArrowUp" ? "up" : "down" }); }
+});
+document.querySelectorAll("#termDlg [data-key]").forEach((b) => b.onclick = () => termSend({ key: b.dataset.key }));
+$("#termOpen").onclick = () => { if (TERM?.session) openRemote(`tmux attach -t ${sq(TERM.session)}`, "open this terminal"); };
+
+// AI keys for other machines
+let KEYINFO = null;
+async function loadKeys() {
+  try { KEYINFO = await api("/api/ai/keys"); } catch { return; }
+  $("#keyList").innerHTML = KEYINFO.keys.length ? KEYINFO.keys.map((k) => `<div class="kr"><b>${esc(k.name)}</b><span>…${esc(k.tail)} · ${new Date(k.created * 1000).toLocaleDateString()}</span><button class="danger" data-revoke="${esc(k.name)}">revoke</button></div>`).join("")
+    : `<div class="dim small">No keys yet. Each device gets its own; revoke one and only that device stops working. Address: <code>${esc(KEYINFO.base_url)}</code></div>`;
+}
+$("#keyList").onclick = async (e) => {
+  const n = e.target.closest("[data-revoke]")?.dataset.revoke; if (!n) return;
+  if (!(await ask(`Revoke the key for "${n}"? That device stops working with the AI. The AI restarts (about 30 s) and loads its model again.`, "revoke"))) return;
+  try { await post("/api/ai/keys/revoke", { name: n }); flash(`revoked "${n}"; the AI is restarting`); loadKeys(); } catch (err) { flash(err.message); }
+};
+function ocConfig(r) {
+  const models = Object.fromEntries(Object.entries(r.models).map(([id, name]) => [id, { name, modelID: id, capabilities: { tools: true, input: ["text"], output: ["text"] }, limit: { context: 32768, output: 8192 } }]));
+  return { "monarch-remote": { name: "MonARCH AI (" + (last?.host || "machine") + ")", package: "@opencode/ai/providers/openai-compatible",
+    settings: { baseURL: r.base_url, apiKey: r.key, headerTimeout: false, chunkTimeout: false }, models } };
+}
+$("#keyForm").onsubmit = async (e) => {
+  e.preventDefault(); const name = $("#keyName").value.trim(); if (!name) return;
+  if (!(await ask(`Make a key for "${name}"? The AI restarts to take it (about 30 s) and loads its model again.`, "make it"))) return;
+  try {
+    const r = await post("/api/ai/keys", { name }); $("#keyName").value = "";
+    $("#keyDlgName").textContent = r.name; $("#keyDlgKey").value = r.key; $("#keyDlgUrl").value = r.base_url;
+    $("#keyDlgCfg").textContent = JSON.stringify(ocConfig(r), null, 2); $("#keyDlgMsg").textContent = "";
+    $("#keyDlgSetup").hidden = !CAPS.opencode; $("#keyDlgSetup").onclick = async () => {
+      try { await NATIVE.opencodeSetup(r.base_url, r.key, r.models); $("#keyDlgMsg").textContent = "OpenCode on this computer now has the MonARCH models (provider monarch-remote)."; }
+      catch (err) { $("#keyDlgMsg").textContent = "could not write the OpenCode config: " + err; }
+    };
+    $("#keyDlg").showModal(); loadKeys();
+  } catch (err) { flash(err.message); }
+};
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-copy]"); if (!c) return;
+  const src = document.querySelector(c.dataset.copy), v = src.value ?? src.textContent;
+  navigator.clipboard?.writeText(v).then(() => { c.textContent = "copied ✓"; setTimeout(() => (c.textContent = "copy"), 1500); },
+    () => { if (src.select) { src.select(); document.execCommand("copy"); } });
+});
+
+// sign in on the machine (after a restart it waits at the login screen)
+let signinShown = false;
+function openSignin(why) {
+  const d = $("#signinDlg"); if (d.open) return;
+  $("#signinHost").textContent = last?.host || "the machine"; $("#signinUser").textContent = last?.user || "";
+  if (why) $("#signinText").textContent = why + " Type your password and it opens up on the machine.";
+  $("#signinMsg").textContent = ""; $("#signinMsg").className = "msg"; $("#signinPw").value = "";
+  d.showModal(); $("#signinPw").focus();
+}
+$("#signinChip").onclick = () => openSignin();
+$("#signinForm").addEventListener("submit", async (e) => {
+  if (e.submitter?.value !== "go") return;
+  e.preventDefault();
+  const pw = $("#signinPw").value; if (!pw) return;
+  const d = $("#signinDlg"), m = $("#signinMsg"), go = $("#signinGo");
+  d.classList.add("busy"); go.disabled = true; m.className = "msg"; m.textContent = "signing in…";
+  try {
+    const r = await post("/api/login", { password: pw });
+    $("#signinPw").value = "";
+    if (r.ok) { m.textContent = "signed in ✓ the desktop is starting"; setTimeout(() => d.open && d.close(), 1800); signinShown = true; }
+    else { m.className = "msg bad"; m.textContent = r.error || "that didn't work"; $("#signinPw").focus(); }
+  } catch (err) { m.className = "msg bad"; m.textContent = err.message; }
+  finally { d.classList.remove("busy"); go.disabled = false; }
+});
+function signinState(s) {
+  const out = s.signed_in === false;
+  $("#signinChip").hidden = !out;
+  if (out && !signinShown && !document.querySelector("dialog[open]")) { signinShown = true; openSignin(); }
+  if (!out) signinShown = false;
+  $("#moonBtn").title = out ? "sign in on the machine first" : "The machine's desktop in a window (Moonlight)";
+}
+let workN = 0;
+function work(s) {
+  signinState(s);
+  if (workN % 2 === 0) refreshTerms();
+  if (workN % 5 === 0) api("/api/remote").then(remoteNote).catch(() => {});
+  if (workN % 30 === 0) { loadProjects(); loadKeys(); }
+  workN++;
+}
+workNote();
+
 let n = 0;
 async function tick(all) {
   try {
@@ -838,7 +1036,7 @@ async function tick(all) {
     document.body.classList.toggle("restarting", !!rs);
     if (rs) showRestarting(rs); else { $("#live").className = "live"; $("#live").textContent = "● live"; }
     const ai = s.ai; $("#chatModel").textContent = ai.model === "chat" ? (ai.names?.chat || "chat model") : ai.model ? "the coding model is loaded" : "no model loaded";
-    nodes(s); models(s.ai); wires(); eye(s); if (!rs) readout(s); warnings(s);
+    nodes(s); models(s.ai); wires(); eye(s); if (!rs) readout(s); warnings(s); if (!rs) work(s);
     if (all || n % 3 === 0) { refreshJobs(); refreshFiles(); }
     refreshEvents();
   } catch (e) {

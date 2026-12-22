@@ -353,7 +353,8 @@ def status():
         _slow["data"] = {"link": link_state(),
                          "remote": unit_active("app-dev.lizardbyte.app.Sunshine.service", user=True),
                          "streaming": Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "monarch-remote-active").exists(),
-                         "lid_keeps_running": unit_active("monarch-lid-inhibit.service")}
+                         "lid_keeps_running": unit_active("monarch-lid-inhibit.service"),
+                         "signed_in": signed_in()}
         _slow["t"] = now
     ai = ai_state()
     bat = battery()
@@ -374,7 +375,8 @@ def status():
     if bat and bat["on_battery"]:
         warnings.append({"level": "warning", "text": f"On battery: {bat['percent']}%. " + ("All AI work is saved and stopped; it starts again when you plug in. " if PAUSED else "") + "The machine keeps running; it shuts down at 5%."})
     return {
-        "time": now, "host": os.uname().nodename, "profile": profile,
+        "time": now, "host": os.uname().nodename, "user": USER, "profile": profile,
+        "signed_in": _slow["data"].get("signed_in", True),
         "next_profile": read("/var/lib/monarch/profile", profile).strip() or profile,
         "restarting": RESTART or None,
         "uptime": float(read("/proc/uptime", "0 0").split()[0]),
@@ -849,6 +851,362 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "
         ".mp4": "video/mp4", ".woff2": "font/woff2"}
 
 
+# ── AI keys for other machines (OpenCode on your PC) ─────────────────────
+# ai.key stays the machine's own key. Keys for other devices live one per line
+# in ai-remote.keys (llama-server reads both files); ai-remote.json keeps only
+# their names, dates, last characters and a hash, never the keys.
+RKEYS, RMETA = CFG / "ai-remote.keys", CFG / "ai-remote.json"
+import hashlib
+
+
+def _write600(p, text):
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    os.chmod(p, 0o600)
+
+
+def ai_keys():
+    try:
+        meta = json.loads(read(RMETA) or "{}")
+    except Exception:
+        meta = {}
+    return meta
+
+
+def ai_base_url():
+    link = _slow["data"].get("link") or link_state()
+    host = link.get("name") or link.get("address") or os.uname().nodename
+    return f"http://{host}:{ai_env().get('PORT', '8080')}/v1"
+
+
+def ai_remote_models():
+    env = ai_env(); names = {"fast": "Qwen MoE (code, fast)", "code": "Qwen 27B (code, smart, slow)",
+                             "muse": "Muse (slowest)", "chat": "Qwen (chat)"}
+    return {k: f"{names[k]} - {env[k.upper() + '_NAME']}" for k in ("fast", "code", "muse", "chat")
+            if (env.get(k.upper() + "_NAME") or "none") != "none"}
+
+
+def ai_restart_keep_model(why):
+    """llama-server reads its key files at start: restart it, then load the
+    model that was loaded before (it starts with the default one)."""
+    cur, _ = ai_loaded()
+    def go():
+        AI_SWITCH["text"] = f"restarting the AI ({why})"
+        try:
+            subprocess.run(["systemctl", "restart", f"monarch-ai@{USER}.service"], capture_output=True, timeout=60)
+            for _ in range(60):
+                time.sleep(1)
+                if ai_models():
+                    break
+            AI_SWITCH.clear()
+            if cur:
+                time.sleep(3)
+                now, _ = ai_loaded()
+                if now != cur:
+                    ai_use(cur, confirm=True)
+            event("ai", f"AI restarted ({why})")
+        except Exception as e:
+            event("ai", f"AI restart failed: {e}", "error")
+    threading.Thread(target=go, daemon=True).start()
+
+
+def ai_key_new(name):
+    name = (name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9 ._-]{1,40}", name):
+        raise ValueError("name: 1-40 letters, numbers, spaces, . _ -")
+    with lock:
+        meta = ai_keys()
+        if name in meta:
+            raise ValueError("a key with that name exists; revoke it first")
+        key = "mk-" + secrets.token_urlsafe(32)
+        lines = [l for l in read(RKEYS).splitlines() if l.strip()]
+        _write600(RKEYS, "\n".join(lines + [key]) + "\n")
+        meta[name] = {"created": time.time(), "tail": key[-4:], "sha256": hashlib.sha256(key.encode()).hexdigest()}
+        _write600(RMETA, json.dumps(meta, indent=1))
+    event("ai", f"new AI key for {name}")
+    ai_restart_keep_model("new key")
+    return {"ok": True, "name": name, "key": key, "base_url": ai_base_url(), "models": ai_remote_models()}
+
+
+def ai_key_revoke(name):
+    with lock:
+        meta = ai_keys()
+        if name not in meta:
+            raise ValueError("no key with that name")
+        h = meta.pop(name)["sha256"]
+        lines = [l for l in read(RKEYS).splitlines() if l.strip() and hashlib.sha256(l.strip().encode()).hexdigest() != h]
+        _write600(RKEYS, "\n".join(lines) + ("\n" if lines else ""))
+        _write600(RMETA, json.dumps(meta, indent=1))
+    event("ai", f"revoked the AI key for {name}", "warning")
+    ai_restart_keep_model("key revoked")
+    return {"ok": True}
+
+
+# ── projects (for OpenCode over SSH) ─────────────────────────────────────
+def projects():
+    seen, out = set(), []
+    for pat in ("Documents/GitHub/*", "*", "src/*", "Projects/*", "code/*"):
+        for d in HOME.glob(pat):
+            if d.is_dir() and (d / ".git").exists() and d not in seen and not d.name.startswith("."):
+                seen.add(d)
+                out.append((d.stat().st_mtime, "~/" + str(d.relative_to(HOME))))
+    return [p for _, p in sorted(out, reverse=True)]
+
+
+# ── terminals open on this machine: kitty windows and tmux panes ─────────
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+KKEYS = {"enter": ("enter", "Enter"), "ctrl+c": ("ctrl+c", "C-c"), "ctrl+d": ("ctrl+d", "C-d"),
+         "tab": ("tab", "Tab"), "up": ("up", "Up"), "down": ("down", "Down"), "esc": ("escape", "Escape"),
+         "ctrl+l": ("ctrl+l", "C-l"), "backspace": ("backspace", "BSpace")}
+
+
+def kitty(sock, *args, inp=None, timeout=3):
+    return subprocess.run(["kitty", "@", "--to", f"unix:{sock}", *args], input=inp, capture_output=True,
+                          text=True, timeout=timeout)
+
+
+def terminals():
+    out = []
+    for sock in sorted(RUNTIME.glob("kitty-*.sock")):
+        pid = sock.stem.split("-", 1)[1]
+        if not pid.isdigit() or not Path(f"/proc/{pid}").exists():
+            continue
+        try:
+            r = kitty(sock, "ls")
+            for osw in json.loads(r.stdout or "[]"):
+                for tab in osw.get("tabs", []):
+                    for w in tab.get("windows", []):
+                        fg = (w.get("foreground_processes") or [{}])[-1]
+                        cl = fg.get("cmdline") or ["?"]
+                        cmd = " ".join([Path(cl[0]).name] + cl[1:])[:80]
+                        out.append({"id": f"k-{pid}-{w['id']}", "kind": "kitty", "title": w.get("title", ""),
+                                    "running": cmd, "cwd": (fg.get("cwd") or w.get("cwd") or "").replace(str(HOME), "~"),
+                                    "focused": bool(w.get("is_focused"))})
+        except Exception:
+            continue
+    r = subprocess.run(["tmux", "list-panes", "-a", "-F",
+                        "#{pane_id}\t#{session_name}\t#{window_index}\t#{pane_current_command}\t#{pane_current_path}\t#{session_attached}"],
+                       capture_output=True, text=True, timeout=3)
+    for line in r.stdout.splitlines():
+        p = line.split("\t")
+        if len(p) == 6:
+            out.append({"id": "t-" + p[0].lstrip("%"), "kind": "tmux", "session": p[1],
+                        "title": f"{p[1]}:{p[2]}", "running": p[3], "cwd": p[4].replace(str(HOME), "~"),
+                        "attached": p[5] != "0"})
+    return out
+
+
+def _term(tid):
+    m = re.fullmatch(r"k-(\d+)-(\d+)|t-(\d+)", tid or "")
+    if not m:
+        raise ValueError("unknown terminal")
+    if m.group(3):
+        return ("tmux", f"%{m.group(3)}")
+    return ("kitty", RUNTIME / f"kitty-{m.group(1)}.sock", m.group(2))
+
+
+def term_screen(tid):
+    t = _term(tid)
+    if t[0] == "tmux":
+        r = subprocess.run(["tmux", "capture-pane", "-p", "-t", t[1]], capture_output=True, text=True, timeout=3)
+    else:
+        r = kitty(t[1], "get-text", "--match", f"id:{t[2]}", "--extent", "screen")
+    if r.returncode:
+        raise ValueError("that terminal is closed")
+    return {"id": tid, "text": r.stdout.rstrip("\n")}
+
+
+def term_send(tid, text=None, key=None):
+    t = _term(tid)
+    if key is not None and key not in KKEYS:
+        raise ValueError("unknown key")
+    if t[0] == "tmux":
+        if text:
+            subprocess.run(["tmux", "send-keys", "-t", t[1], "-l", text], timeout=3, check=True)
+        if key:
+            subprocess.run(["tmux", "send-keys", "-t", t[1], KKEYS[key][1]], timeout=3, check=True)
+    else:
+        if text:
+            r = kitty(t[1], "send-text", "--match", f"id:{t[2]}", "--stdin", inp=text)
+            if r.returncode:
+                raise ValueError("that terminal is closed")
+        if key:
+            kitty(t[1], "send-key", "--match", f"id:{t[2]}", KKEYS[key][0])
+    return {"ok": True}
+
+
+# ── signed in? and signing in from the dashboard ─────────────────────────
+def signed_in():
+    r = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True, timeout=3)
+    for line in r.stdout.splitlines():
+        p = line.split()
+        if len(p) >= 3 and p[2] == USER:
+            t = sh(["loginctl", "show-session", p[0], "-p", "Type", "-p", "Class", "-p", "State", "--value"]).split()
+            if len(t) >= 3 and t[0] in ("wayland", "x11") and t[1] == "user" and t[2] in ("active", "online"):
+                return True
+    return False
+
+
+LOGIN_SOCK = "/run/monarch/login.sock"
+
+
+def login(password):
+    import socket as _s
+    if not isinstance(password, str) or not password or len(password) > 512:
+        raise ValueError("type your password")
+    if not Path(LOGIN_SOCK).exists():
+        raise ValueError("sign-in from the dashboard is not installed (monarch server install)")
+    c = _s.socket(_s.AF_UNIX, _s.SOCK_STREAM); c.settimeout(40)
+    try:
+        c.connect(LOGIN_SOCK)
+        c.sendall(json.dumps({"password": password}).encode() + b"\n")
+        c.shutdown(_s.SHUT_WR)
+        data = b""
+        while True:
+            b = c.recv(4096)
+            if not b:
+                break
+            data += b
+    finally:
+        c.close()
+    try:
+        r = json.loads(data or b"{}")
+    except Exception:
+        r = {}
+    if r.get("ok"):
+        event("service", "signed in from the dashboard")
+        _slow["t"] = 0
+        threading.Thread(target=lambda: (time.sleep(12), ensure_remote()), daemon=True).start()
+    else:
+        event("service", "sign-in from the dashboard failed: " + str(r.get("error", "no answer"))[:80], "warning")
+    return {"ok": bool(r.get("ok")), "error": r.get("error")}
+
+
+# ── remote desktop (Sunshine) ────────────────────────────────────────────
+SUN_UNIT = "app-dev.lizardbyte.app.Sunshine.service"
+SUN_DIR = HOME / ".config" / "sunshine"
+SUN_CREDS = CFG / "sunshine.creds"
+REMOTE = {}
+
+
+def _port_open(port):
+    import socket as _s
+    try:
+        with _s.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except Exception:
+        return False
+
+
+def remote_state():
+    running = unit_active(SUN_UNIT, user=True)
+    log = read(SUN_DIR / "sunshine.log")
+    encoder = "Found H.264 encoder" in log and "Unable to find display or encoder" not in log
+    try:
+        st = json.loads(read(SUN_DIR / "sunshine_state.json") or "{}")
+        paired = bool((st.get("root") or {}).get("named_devices"))
+    except Exception:
+        paired = False
+    signed = _slow["data"].get("signed_in", True)
+    ready = running and encoder and _port_open(47989)
+    return {"running": running, "encoder": encoder, "ready": ready, "paired": paired, "signed_in": signed,
+            "setup": SUN_CREDS.exists(), "starting": REMOTE.get("text", ""),
+            "host": (_slow["data"].get("link") or {}).get("name", "")}
+
+
+def sun_creds():
+    if not SUN_CREDS.exists():
+        pw = secrets.token_urlsafe(24)
+        r = subprocess.run(["sunshine", "--creds", "monarch", pw], capture_output=True, text=True, timeout=30,
+                           cwd=SUN_DIR)
+        if r.returncode:
+            raise ValueError("could not set up remote desktop: " + (r.stderr or r.stdout).strip()[-200:])
+        _write600(SUN_CREDS, f"monarch\n{pw}\n")
+        return True
+    return False
+
+
+def ensure_remote(wait=True):
+    if not signed_in():
+        return {"ok": False, "needs_signin": True}
+    with lock:
+        if REMOTE.get("text"):
+            return {"ok": True, "starting": True}
+        REMOTE["text"] = "starting remote desktop"
+    try:
+        fresh = sun_creds()
+        st = remote_state()
+        if fresh or not st["running"] or not st["encoder"]:
+            subprocess.run(["systemctl", "--user", "restart", SUN_UNIT], capture_output=True, timeout=30)
+            event("remote", "remote desktop (re)started")
+        for _ in range(30 if wait else 0):
+            if remote_state()["ready"]:
+                break
+            time.sleep(1)
+        st = remote_state()
+        if not st["ready"]:
+            event("remote", "remote desktop did not become ready (see ~/.config/sunshine/sunshine.log)", "error")
+        return {"ok": st["ready"], **st}
+    finally:
+        REMOTE.clear()
+
+
+def remote_pair(pin, name):
+    import ssl, base64
+    if not re.fullmatch(r"\d{4}", str(pin or "")):
+        raise ValueError("the PIN is 4 digits")
+    st = ensure_remote()
+    if not st.get("ok"):
+        raise ValueError("remote desktop is not running" + (" (sign in first)" if st.get("needs_signin") else ""))
+    user, pw = read(SUN_CREDS).split()[:2]
+    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+    auth = "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
+
+    def call(method, body=None):
+        req = urllib.request.Request("https://localhost:47990/api/pin", method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json", "Authorization": auth})
+        with urllib.request.urlopen(req, context=ctx, timeout=5) as r:
+            return json.loads(r.read() or b"{}")
+    # Moonlight asks first; its request shows up as a pending pairing, which
+    # takes the PIN (the newest one, if there are several)
+    for _ in range(40):
+        try:
+            pend = call("GET").get("pairings") or []
+            if pend:
+                pid = pend[-1].get("id")
+                r = call("POST", {"pairing_id": pid, "pin": str(pin), "name": (name or "PC")[:40]})
+                if r.get("status") is True:
+                    event("remote", f"Moonlight paired ({name or 'PC'})")
+                    return {"ok": True}
+                raise ValueError("Sunshine refused the PIN")
+        except ValueError:
+            raise
+        except Exception:
+            pass
+        time.sleep(1.5)
+    raise ValueError("pairing did not finish; start it again")
+
+
+def remote_watch():
+    """Sunshine started before anyone signed in has no screen and stays broken;
+    once signed in, restart it (a few times at most)."""
+    tries = 0
+    while True:
+        time.sleep(20)
+        try:
+            if REMOTE.get("text") or tries >= 3 or not unit_active(SUN_UNIT, user=True):
+                continue
+            log = read(SUN_DIR / "sunshine.log")
+            if "Unable to find display or encoder" in log and signed_in():
+                tries += 1
+                event("remote", "remote desktop started without a screen; starting it again")
+                ensure_remote(wait=False)
+        except Exception:
+            pass
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "monarch-agentd"
 
@@ -908,6 +1266,21 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, js)
             if path == "/api/files":
                 return self.send(200, files())
+            if path == "/api/ai/keys":
+                return self.send(200, {"keys": [{"name": k, "created": v["created"], "tail": v["tail"]} for k, v in ai_keys().items()],
+                                       "base_url": ai_base_url(), "models": ai_remote_models()})
+            if path == "/api/projects":
+                return self.send(200, projects())
+            if path == "/api/terminals":
+                return self.send(200, terminals())
+            m = re.match(r"^/api/terminals/([a-z0-9-]+)/screen$", path)
+            if m:
+                try:
+                    return self.send(200, term_screen(m.group(1)))
+                except ValueError as e:
+                    return self.send(404, {"error": str(e)})
+            if path == "/api/remote":
+                return self.send(200, remote_state())
             if path.startswith("/files/"):
                 name = Path(unquote(path[7:])).name
                 for d in (OUTPUT, FOOTAGE):
@@ -973,6 +1346,21 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/restart":
                 b = self.body()
                 return self.send(200, restart(b.get("mode", ""), bool(b.get("confirm"))))
+            if path == "/api/ai/keys":
+                return self.send(200, ai_key_new(self.body().get("name")))
+            if path == "/api/ai/keys/revoke":
+                return self.send(200, ai_key_revoke(self.body().get("name")))
+            m = re.match(r"^/api/terminals/([a-z0-9-]+)/send$", path)
+            if m:
+                b = self.body()
+                return self.send(200, term_send(m.group(1), b.get("text"), b.get("key")))
+            if path == "/api/remote/start":
+                return self.send(200, ensure_remote())
+            if path == "/api/remote/pair":
+                b = self.body()
+                return self.send(200, remote_pair(b.get("pin"), b.get("name")))
+            if path == "/api/login":
+                return self.send(200, login(self.body().get("password")))
             if path == "/api/stop-all":
                 stop_all()
                 return self.send(200, {"ok": True})
@@ -996,6 +1384,7 @@ def main():
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=journal_follow, daemon=True).start()
     threading.Thread(target=power_guard, daemon=True).start()
+    threading.Thread(target=remote_watch, daemon=True).start()
     status()
     event("agent", f"dashboard engine started on port {port}")
     ThreadingHTTPServer((host, port), H).serve_forever()

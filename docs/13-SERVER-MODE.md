@@ -99,9 +99,14 @@ Tailscale, set up for MonARCH: `monarch link setup` signs this machine in
 the dashboard, the AI address and your devices. Only Link devices can reach
 the dashboard (7700), the AI (8080) and remote desktop.
 
-**Remote desktop:** Sunshine on this machine, Moonlight on yours.
-`monarch link pair` opens Sunshine's page to set its login and pair a device.
-While someone is connected the session runs on a virtual screen, the laptop's
+**Remote desktop:** Sunshine on this machine, Moonlight on yours. The
+dashboard's **▶ moonlight** button starts it, waits until it can actually
+stream and then opens Moonlight (in the desktop app; elsewhere it shows the
+command). **pair moonlight** pairs a device once: the dashboard sets
+Sunshine's admin login for you (a random one, `~/.config/monarch/sunshine.creds`)
+and types the PIN in. Sunshine started before anyone signed in has no screen;
+the engine restarts it once you are signed in. `monarch link pair` still opens
+Sunshine's own page. While someone is connected the session runs on a virtual screen, the laptop's
 own screen stays off and locked, and its keyboard and touchpad are disabled.
 
 ## The dashboard
@@ -132,10 +137,35 @@ Onna by default), switchable in the top bar.
   (you pick; it is saved as the default). It comes back by itself, nobody has
   to sign in: the dashboard engine (your services start at boot), Link, ssh,
   and in server mode the local AI with its default model. Remote desktop waits
-  for a sign-in at the machine. Every open dashboard says **restarting** with a
+  for a sign-in: the dashboard pops up a **sign in** box (in your theme), you
+  type your password and the machine opens its desktop. Every open dashboard says **restarting** with a
   timer until it is back, not "offline". Needs `monarch server install` once
   (a polkit rule lets the wheel group restart and pick the mode without a
   password; nothing else).
+
+- **Sign in from the dashboard:** `monarch-remote-login.socket` (root,
+  installed by `monarch server install`) takes your password from the
+  dashboard engine and hands it to greetd, the login screen, which checks it
+  with PAM like the login screen does. Only your own account, only when it has
+  no desktop yet, five tries a minute; the password is never stored or logged.
+- **Work on it:** **⌁ ssh** opens a terminal on the machine (`tmux` session
+  `pc-ssh`, so it survives a dropped connection); **◇ opencode** opens OpenCode
+  on the machine in the project you pick, with its local models. The desktop
+  app opens them as windows on your computer; a browser shows the command.
+- **▾ terminals** (top bar): every kitty window and tmux pane on the machine,
+  what runs in it, a live view of its screen and a box to type into it (plus
+  Ctrl-C, Tab, arrows). kitty needs `listen_on` (in MonARCH's kitty.conf);
+  windows opened before that are not listed.
+- **AI keys** ([14]): a key per device for using the local models from
+  OpenCode elsewhere, at `http://<machine>:8080/v1`. Each key is shown once;
+  revoke it and only that device stops. Also `monarch ai key new <name>`,
+  `monarch ai key list`, `monarch ai key revoke <name>`. Keys live in
+  `~/.config/monarch/ai-remote.keys`; the machine's own key (`ai.key`) is
+  separate. Adding or revoking restarts the AI (about 30 s) and reloads the
+  model that was loaded.
+- **The lid:** closing it locks the screen right away. In server mode nothing
+  else changes (the AI, jobs, Link and remote desktop keep running); in laptop
+  mode it then sleeps as before.
 
 **Jobs:** transcribe (Whisper small.en → .txt, .srt, .json in
 `~/Server/output`); edit (the transcript goes to the loaded local model or to

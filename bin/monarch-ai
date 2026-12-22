@@ -20,7 +20,9 @@
 #                               (~42 GB, asks first), then setup
 #   monarch ai setup            (re)write the config from ~/models
 #   monarch ai bench [chat|fast|code|muse]  tokens per second, CPU vs Intel graphics
-#   monarch ai key              the API key (for your other devices)
+#   monarch ai key              this machine's own API key
+#   monarch ai key new <name>   a key for another device (OpenCode on your PC);
+#                               shown once. key list / key revoke <name>
 #   monarch ai logs             follow the server log
 #
 # The models (~/.config/monarch/ai-models.ini):
@@ -323,6 +325,32 @@ bench() {
   (( was )) && systemctl start "$unit"
 }
 
+
+# keys for other devices go through the dashboard engine, so the AI restarts
+# and reloads its model the same way as from the dashboard
+keys_cmd() {
+  local tok api=http://127.0.0.1:7700
+  tok=$(cat "$cfg/agent.token" 2>/dev/null) || die "the dashboard engine is not set up (monarch link dashboard)"
+  case $1 in
+    list)   curl -sf -H "Authorization: Bearer $tok" "$api/api/ai/keys" | python3 -c '
+import json,sys,time; d=json.load(sys.stdin); print("address:", d["base_url"])
+for k in d["keys"]: print("  %-24s …%s  made %s" % (k["name"], k["tail"], time.strftime("%Y-%m-%d", time.localtime(k["created"]))))
+if not d["keys"]: print("  no keys yet: monarch ai key new <name>")' || die "the dashboard engine is not running" ;;
+    new|revoke)
+      [[ -n $2 ]] || die "monarch ai key $1 <name>"
+      local path=/api/ai/keys; [[ $1 == revoke ]] && path=/api/ai/keys/revoke
+      python3 -c 'import json,sys; print(json.dumps({"name": sys.argv[1]}))' "$2" |
+        curl -s -H "Authorization: Bearer $tok" -H "Content-Type: application/json" --data-binary @- "$api$path" | python3 -c '
+import json,sys; d=json.load(sys.stdin)
+if d.get("error"): sys.exit("error: " + d["error"])
+if d.get("key"):
+    print("key for", d["name"], "(shown once):\n  " + d["key"])
+    print("address: " + d["base_url"] + "\nmodels: " + ", ".join(d["models"]))
+    print("the AI restarts to take it (about 30 s)")
+else: print("revoked; the AI restarts (about 30 s)")' ;;
+  esac
+}
+
 case "${1:-status}" in
   status|"") status ;;
   use)       use "${2:-}" "${3:-}" ;;
@@ -338,7 +366,11 @@ case "${1:-status}" in
   setup)     setup ;;
   install)   install_all "${2:-}" ;;
   bench)     bench "${2:-code}" ;;
-  key)       cat "$keyf" ;;
+  key)       case ${2:-} in
+               "") cat "$keyf" ;;
+               new|list|revoke) keys_cmd "$2" "${3:-}" ;;
+               *) die "monarch ai key [new <name> | list | revoke <name>]" ;;
+             esac ;;
   logs)      journalctl -u "$unit" -f ;;
   opencode)  exec opencode ;;
   -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;
