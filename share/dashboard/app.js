@@ -159,22 +159,31 @@ function eye(s) {
   const td = $("#ticksDown").children; for (let i = 0; i < TD; i++) td[i].classList.toggle("on", !!work[i]);
   rainOn = s.ai.busy;
 }
-// code rain in the pupil while the AI writes
+// code rain in the pupil while the AI writes: a fixed set of glyphs moved in place
 let rainOn = false; const rain = $("#rain"); const GL = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789ABCDEF<>{}=/*+";
-const drops = Array.from({ length: 10 }, (_, i) => ({ x: -45 + i * 10, y: -60 - Math.random() * 80, v: 2 + Math.random() * 3, t: [] }));
-setInterval(() => {
-  rain.innerHTML = "";
+const drops = Array.from({ length: 10 }, (_, i) => ({ x: -45 + i * 10, y: -60 - Math.random() * 80, v: 2 + Math.random() * 3,
+  t: Array.from({ length: 7 }, (_, k) => { const e = el("text", { x: -45 + i * 10, opacity: (1 - k / 7).toFixed(2) }, rain); e.textContent = GL[(Math.random() * GL.length) | 0]; return e; }) }));
+function rainStep() {
+  rain.style.display = rainOn ? "" : "none";
   if (!rainOn) return;
   for (const d of drops) {
     d.y += d.v * 3; if (d.y > 70) { d.y = -60 - Math.random() * 40; d.v = 2 + Math.random() * 3; }
-    for (let k = 0; k < 7; k++) {
-      const t = el("text", { x: d.x, y: d.y - k * 10, opacity: (1 - k / 7).toFixed(2) }, rain);
-      t.textContent = GL[(Math.random() * GL.length) | 0];
-    }
+    d.t.forEach((e, k) => { e.setAttribute("y", d.y - k * 10); if (Math.random() < 0.15) e.textContent = GL[(Math.random() * GL.length) | 0]; });
   }
-}, 110);
+}
+// one light animation loop, ~12 frames a second, paused while the tab is hidden
+let spin = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  const busy = $("#eye").classList.contains("busy");
+  spin = (spin + (busy ? 9 : 0.6)) % 360;
+  $(".iris-ring").setAttribute("transform", `rotate(${spin / 6})`);
+  $(".pupil-ring").setAttribute("transform", `rotate(${busy ? spin : 0})`);
+  for (const k in W) { const w = W[k]; if (w.pulse.style.display === "none") continue; w.off = ((w.off || 0) + (w.speed || 0)) % 400; w.pulse.setAttribute("stroke-dashoffset", w.off.toFixed(1)); }
+  rainStep();
+}, 83);
 // blink now and then
-setInterval(() => { if (Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
+setInterval(() => { if (!document.hidden && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
 
 // readout under the eye, like a terminal
 function readout(s) {
@@ -202,10 +211,8 @@ function wires() {
     const a = ACT[k] || { level: 0, state: "" }, live = a.level > 0.02;
     w.pulse.setAttribute("class", "pulse " + (a.state === "bad" ? "bad" : a.state === "warn" ? "warn" : ""));
     w.pulse.style.display = live ? "" : "none";
-    const dur = (9 - a.level * 7.5).toFixed(1) + "s";
-    if (w.pulse.style.animationDuration !== dur && Math.abs(parseFloat(w.pulse.style.animationDuration || 0) - parseFloat(dur)) > 1) w.pulse.style.animationDuration = dur;
+    w.speed = (side === "left" ? 1 : -1) * (2 + a.level * 16);   // px per frame, toward the eye or out of it
     w.pulse.style.opacity = (0.4 + a.level * 0.6).toFixed(2);
-    if (side === "left") w.pulse.style.animationDirection = "reverse";
     w.dot.setAttribute("class", "dot" + (live ? " on" : ""));
   }
 }
@@ -364,5 +371,6 @@ async function tick(all) {
   n++;
 }
 setInterval(() => { $("#clock").textContent = new Date().toTimeString().slice(0, 8); }, 1000);
-setInterval(tick, 2000);
+setInterval(() => { if (!document.hidden) tick(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 tick(true);
