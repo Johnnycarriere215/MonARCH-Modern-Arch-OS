@@ -198,7 +198,7 @@ def ai_state():
     env = ai_env()
     st = {"installed": bool(env), "running": unit_active(f"monarch-ai@{USER}.service"),
           "model": "", "label": "", "loading": False, "models": [], "busy": False, "favor": favor(),
-          "names": {"chat": env.get("CHAT_NAME", ""), "code": env.get("CODE_NAME", "")},
+          "names": {"chat": env.get("CHAT_NAME", ""), "fast": env.get("FAST_NAME", ""), "code": env.get("CODE_NAME", "")},
           "tokens_per_s": None, "prompt_tokens_per_s": None, "decoded": 0, "port": env.get("PORT", "8080"),
           "switching": AI_SWITCH.get("text", "")}
     if not st["running"]:
@@ -208,7 +208,7 @@ def ai_state():
     if not mid:
         return st
     st["model"] = mid; st["loading"] = s == "loading"
-    st["label"] = {"chat": "chat · ", "code": "code · "}.get(mid, "") + st["names"].get(mid, mid)
+    st["label"] = {"chat": "chat · ", "fast": "fast · ", "code": "code · "}.get(mid, "") + st["names"].get(mid, mid)
     try:
         for sl in ai_api("GET", f"/slots?model={mid}"):
             if sl.get("is_processing"):
@@ -239,10 +239,10 @@ def ai_wait(mid, want, secs):
 
 
 def ai_use(want, confirm=False):
-    """Load chat or code. If the other is loaded, refuse unless confirmed (the
+    """Load chat, fast or code. If another is loaded, refuse unless confirmed (the
     person must OK stopping it); then unload it, check it is gone, load."""
-    if want not in ("chat", "code"):
-        raise ValueError("model must be chat or code")
+    if want not in ("chat", "fast", "code"):
+        raise ValueError("model must be chat, fast or code")
     if not unit_active(f"monarch-ai@{USER}.service"):
         subprocess.run(["systemctl", "start", f"monarch-ai@{USER}.service"], timeout=30)
         time.sleep(3)
@@ -516,7 +516,7 @@ def llm(prompt, engine):
         return r.stdout
     cur, st = ai_loaded()
     if not cur:
-        raise RuntimeError("no local model is loaded: load one from the dashboard (chat or code), or pick Claude")
+        raise RuntimeError("no local model is loaded: load one from the dashboard (chat, fast or code), or pick Claude")
     if st == "loading":
         ai_wait(cur, "loaded", 900)
     r = ai_api("POST", "/v1/chat/completions", {"model": cur, "temperature": 0.2,

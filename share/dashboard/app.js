@@ -10,7 +10,7 @@ const cfg = {
   base: localStorage.getItem("monarch.base") ?? "",
   token: localStorage.getItem("monarch.token") ?? new URLSearchParams(location.hash.slice(1)).get("token") ?? "",
 };
-if (cfg.token && location.hash.includes("token=")) { localStorage.setItem("monarch.token", cfg.token); history.replaceState(null, "", location.pathname); }
+if (cfg.token && location.hash.includes("token=")) { localStorage.setItem("monarch.token", cfg.token); history.replaceState(null, "", location.pathname + location.search); }
 
 async function api(path, opts = {}) {
   const r = await fetch(cfg.base + path, { ...opts, headers: { Authorization: "Bearer " + cfg.token, ...(opts.headers || {}) } });
@@ -72,7 +72,7 @@ function node(k, state, st, body, act = "", level = 0) {
   ACT[k] = { level: Math.max(0, Math.min(1, level)), state };
 }
 const kv = (rows) => `<div class="kv">${rows.map(([a, b]) => `<span>${esc(a)} <b>${esc(b)}</b></span>`).join("")}</div>`;
-const MODEL_NAME = { chat: "chat model (Qwen)", code: "coding model (Muse)" };
+const MODEL_NAME = { chat: "chat model (Qwen)", fast: "fast coding model (Qwen MoE)", code: "coding model (Muse)" };
 
 function nodes(s) {
   const c = s.cpu.total;
@@ -100,8 +100,8 @@ function nodes(s) {
     const btn = (k) => `<button data-model="${k}" class="${ai.model === k ? "on" : ""}" title="load the ${MODEL_NAME[k]}">${k}</button>`;
     node("ai", ai.switching || ai.loading ? "warn" : ai.model ? "on" : "", st,
       `<div class="big">${ai.model ? (tps ? tps.toFixed(1) : "—") : "off"}<small>${ai.model ? "tok/s" : ""}</small></div>${spark(push("ai", ai.busy ? Math.max(tps, .3) : 0), 10)}` +
-      kv([["model", ai.model ? (ai.model === "chat" ? "Qwen chat" : "Muse code") : "none"], ["favors", ai.favor], ["decoded", ai.busy ? ai.decoded : "—"]]),
-      btn("chat") + btn("code") + `<button data-aidone ${ai.model ? "" : "disabled"} title="unload it and free the memory">done</button>` +
+      kv([["model", ai.model ? ({ chat: "Qwen chat", fast: "Qwen fast code", code: "Muse code" }[ai.model] || ai.model) : "none"], ["favors", ai.favor], ["decoded", ai.busy ? ai.decoded : "—"]]),
+      btn("chat") + btn("fast") + btn("code") + `<button data-aidone ${ai.model ? "" : "disabled"} title="unload it and free the memory">done</button>` +
       `<button data-favor="${ai.favor === "whisper" ? "model" : "whisper"}" title="who gets the CPU and memory first">favor ${ai.favor === "whisper" ? "model" : "whisper"}</button>`,
       ai.busy ? 1 : ai.model ? .35 : 0);
   }
@@ -181,9 +181,124 @@ setInterval(() => {
   $(".pupil-ring").setAttribute("transform", `rotate(${busy ? spin : 0})`);
   for (const k in W) { const w = W[k]; if (w.pulse.style.display === "none") continue; w.off = ((w.off || 0) + (w.speed || 0)) % 400; w.pulse.setAttribute("stroke-dashoffset", w.off.toFixed(1)); }
   rainStep();
+  flameStep();
 }, 83);
 // blink now and then
-setInterval(() => { if (!document.hidden && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
+setInterval(() => { if (!document.hidden && !document.body.classList.contains("eye-flame") && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
+
+// ── the great eye: a lidless eye of fire (eye style "great eye") ─────────
+// Same box and coordinates as the rumb eye (-230..230 × -150..150), so the
+// wires still meet it at its corners. Flames lean toward whatever is busy,
+// the slit pupil follows the busiest thing and opens while the AI writes,
+// showing the armoured figure inside. Drawn at ~12 fps with the loop above.
+const eyeSel = $("#eyeStyle");
+function setEye(v) { document.body.classList.toggle("eye-flame", v === "flame"); localStorage.setItem("monarch.eye", v); eyeSel.value = v; }
+eyeSel.onchange = () => setEye(eyeSel.value);
+setEye(new URLSearchParams(location.search).get("eye") || localStorage.getItem("monarch.eye") || "rumb");
+const FC = $("#flame"), fx = FC.getContext("2d");
+const FW = 172, FH = 64;                       // the eye's half-width / half-height
+// fire is computed on a coarse grid (one cell = 2 units) and scaled up soft
+const GW = 230, GH = 150, OFF = document.createElement("canvas"); OFF.width = GW; OFF.height = GH;
+const ox = OFF.getContext("2d"), IMG = ox.createImageData(GW, GH), PIX = IMG.data;
+const PERM = new Uint8Array(512); { const p = [...Array(256).keys()].sort(() => Math.random() - 0.5); for (let i = 0; i < 512; i++) PERM[i] = p[i & 255]; }
+function vn(x, y) {   // value noise, 0..1
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const X = xi & 255, Y = yi & 255, a = PERM[X + PERM[Y]], b = PERM[X + 1 + PERM[Y]], c = PERM[X + PERM[Y + 1]], d = PERM[X + 1 + PERM[Y + 1]];
+  const top = a + (b - a) * u; return (top + (c + (d - c) * u - top) * v) / 255;
+}
+const fbm = (x, y) => (vn(x, y) * 0.5 + vn(x * 2.1, y * 2.1) * 0.3 + vn(x * 4.3, y * 4.3) * 0.2);
+// fire colours: dark red → red → orange → yellow → white-hot
+const LUT = new Uint8Array(256 * 3); {
+  const st = [[0, 50, 0, 0], [0.28, 160, 18, 0], [0.5, 235, 80, 0], [0.72, 255, 150, 20], [0.88, 255, 210, 90], [1, 255, 250, 225]];
+  for (let i = 0; i < 256; i++) { const t = i / 255; let k = 0; while (k < st.length - 2 && t > st[k + 1][0]) k++;
+    const [t0, r0, g0, b0] = st[k], [t1, r1, g1, b1] = st[k + 1], f = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+    LUT[i * 3] = r0 + (r1 - r0) * f; LUT[i * 3 + 1] = g0 + (g1 - g0) * f; LUT[i * 3 + 2] = b0 + (b1 - b0) * f; } }
+const NB = 48, BUCK = new Float32Array(NB);
+function nearAct(a) {   // how busy the subsystems wired in this direction are
+  let best = 0;
+  for (const k in ACT) { if (nodeAngle[k] === undefined) continue; let d = Math.abs(a - nodeAngle[k]); d = Math.min(d, Math.PI * 2 - d); best = Math.max(best, ACT[k].level * Math.max(0, 1 - d / 0.5)); }
+  return best;
+}
+// the figure in the pupil, roughly: right half, mirrored; a spiked helm,
+// shoulders, a long robe (units: top -104, ground 100)
+const HALF = [[0, -104], [5, -84], [11, -98], [12, -74], [20, -88], [15, -62], [10, -48], [30, -42], [40, -30], [33, -12], [27, 40], [38, 100], [0, 100]];
+const FIG = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
+const EMBERS = Array.from({ length: 34 }, () => ({ x: 0, y: 999, v: 0, life: 0 }));
+let ft = 0, slitW = 10, gx = 0, gy = 0, fsize = "";
+function flameStep() {
+  if (!document.body.classList.contains("eye-flame")) return;
+  const r = FC.getBoundingClientRect(); if (!r.width) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5), key = `${r.width}x${r.height}@${dpr}`;
+  if (key !== fsize) { FC.width = Math.round(r.width * dpr); FC.height = Math.round(r.height * dpr); fsize = key; }
+  const sc = FC.width / 460; ft += 0.083;
+  const demo = /[?&]demo=1/.test(location.search);   // ?demo=1: preview the eye as if the AI were writing
+  const busy = demo || $("#eye").classList.contains("busy"), writing = demo || rainOn, heat = busy ? 1 : 0.7;
+  gx += ((gaze[0] * 0.9) - gx) * 0.12; gy += ((gaze[1] * 0.4) - gy) * 0.12;
+  for (let b = 0; b < NB; b++) BUCK[b] = nearAct((b / NB) * Math.PI * 2 - Math.PI);
+  // the fire field
+  const t = ft;
+  for (let j = 0, p = 0; j < GH; j++) {
+    const y = (j - GH / 2) * 2 + 1;
+    for (let i = 0; i < GW; i++, p += 4) {
+      const x = (i - GW / 2) * 2 + 1, xn = x / FW, yn = y / (FH * (1 - 0.18 * xn * xn)), e = Math.sqrt(xn * xn + yn * yn);
+      let I = 0, A = 0;
+      if (e < 0.985) {   // inside: churning fire streaming out from the pupil, white-hot near it
+        const dx = x - gx, dy = (y - gy) * 2.3, rr = Math.sqrt(dx * dx + dy * dy), a = Math.abs(Math.atan2(dy, dx));
+        const n = fbm(a * 3.4 + vn(rr * 0.03, t * 0.2) * 1.5, rr * 0.05 - t * 1.1), n2 = vn(x * 0.05 + t * 0.4, y * 0.07 - t * 0.6);
+        I = 0.3 + 0.85 * Math.exp(-rr / 62) + (n - 0.5) * 0.8 + (n2 - 0.5) * 0.3;
+        // the cat's pupil: a dark slit that fades into the fire, hottest at its edge
+        const pw = slitW * Math.max(0, 1 - ((y - gy) / (FH * 1.05)) ** 2) + 0.01, pd = Math.abs(x - gx) / pw;
+        if (pd < 2.4) { const k = Math.min(1, Math.max(0, (pd - 0.55) / 1.1)); I = I * k * k + Math.exp(-((pd - 1.15) ** 2) * 2.5) * 0.45 * k; }
+        const rim = Math.min(1, Math.max(0, (e - 0.8) / 0.185)); I = I * (1 - rim * rim) + (0.95 + (n2 - 0.5) * 0.4) * rim * rim;   // blend into the flames
+        A = 1;
+      } else if (e < 2.6) {   // outside: flames licking up off the rim, higher toward busy things
+        const dist = (e - 1) * Math.sqrt(x * x + y * y) / e;
+        const act = BUCK[Math.min(NB - 1, Math.floor(((Math.atan2(y, x) + Math.PI) / (Math.PI * 2)) * NB))];
+        const n = fbm(x * 0.05, y * 0.018 + t * 1.4), n2 = vn(x * 0.1, y * 0.05 + t * 2.4);
+        const reach = (10 + 95 * n * n * n + 14 * n2) * (y < 0 ? 1.35 - 0.5 * Math.abs(x) / 230 : 0.4) * heat * (1 + act * 1.4);
+        I = (1 - dist / reach) * (0.75 + 0.5 * n2);
+        if (I > 0) A = Math.min(1, I * 1.7);
+      }
+      if (A <= 0) { PIX[p + 3] = 0; continue; }
+      const c = Math.max(0, Math.min(255, (I * 205) | 0)) * 3;
+      PIX[p] = LUT[c]; PIX[p + 1] = LUT[c + 1]; PIX[p + 2] = LUT[c + 2]; PIX[p + 3] = A * 255;
+    }
+  }
+  ox.putImageData(IMG, 0, 0);
+  fx.setTransform(sc, 0, 0, sc, FC.width / 2, FC.height / 2);
+  fx.clearRect(-230, -150, 460, 300);
+  let g = fx.createRadialGradient(0, 0, 30, 0, 0, 230);
+  g.addColorStop(0, `rgba(255,90,10,${0.28 * heat})`); g.addColorStop(0.6, `rgba(140,20,0,${0.1 * heat})`); g.addColorStop(1, "rgba(60,0,0,0)");
+  fx.fillStyle = g; fx.fillRect(-230, -150, 460, 300);
+  fx.imageSmoothingEnabled = true; fx.imageSmoothingQuality = "high";
+  fx.drawImage(OFF, -230, -150, 460, 300);
+  fx.globalCompositeOperation = "lighter"; fx.globalAlpha = 0.28;   // bloom
+  fx.drawImage(OFF, -242, -158, 484, 316);
+  fx.globalAlpha = 1;
+  fx.fillStyle = "rgba(255,180,70,.9)";   // sparks
+  for (const E of EMBERS) {
+    if (E.life <= 0) { E.x = (Math.random() - 0.5) * FW * 1.6; E.y = -FH * 0.6 - Math.random() * 30; E.v = 1 + Math.random() * 2 * heat; E.life = 15 + Math.random() * 25; }
+    E.y -= E.v * 2; E.x += Math.sin(ft * 2 + E.y * 0.05) * 0.9; E.life--;
+    if (E.life > 0 && E.y > -150) { fx.globalAlpha = Math.min(1, E.life / 15); fx.fillRect(E.x, E.y, 1.5, 1.5); }
+  }
+  fx.globalAlpha = 1; fx.globalCompositeOperation = "source-over";
+  // the slit (drawn in the fire above) opens while the AI works; inside it, a
+  // rough dark shape of the figure, fading in as it opens
+  const hw = (writing ? 30 : busy ? 18 : 10) + Math.sin(ft * 1.3) * 0.8;
+  slitW += (hw - slitW) * 0.12;
+  const show = Math.min(1, Math.max(0, (slitW - 10) / 18));
+  if (show > 0.02) {
+    fx.save();
+    fx.beginPath(); fx.ellipse(0, 0, FW * 0.97, FH * 0.95, 0, 0, Math.PI * 2); fx.clip();   // stays inside the eye
+    fx.translate(gx, gy + 10); const f = 0.48;
+    fx.beginPath(); FIG.forEach(([x, y], i) => (i ? fx.lineTo(x * f, y * f) : fx.moveTo(x * f, y * f))); fx.closePath();
+    fx.filter = "blur(1px)";   // a shadow in the fire, not a drawing
+    fx.globalAlpha = 0.8 * show; fx.fillStyle = "#0c0000"; fx.fill();
+    fx.restore();
+  }
+  fx.fillStyle = "rgba(255,190,90,.9)"; fx.font = "600 15px ui-monospace, monospace"; fx.textAlign = "center";
+  fx.fillText(`${$("#pupilText").textContent} ${$("#pupilSub").textContent}`, 0, 140);
+}
 
 // readout under the eye, like a terminal
 function readout(s) {

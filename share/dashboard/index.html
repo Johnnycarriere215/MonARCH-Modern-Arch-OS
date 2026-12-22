@@ -17,6 +17,7 @@
   <span id="power" class="pill"></span>
   <span class="grow"></span>
   <label class="theme dim" title="colours: HANCORE themes">theme <select id="theme"></select></label>
+  <label class="theme dim" title="the eye in the middle">eye <select id="eyeStyle"><option value="rumb">rumb</option><option value="flame">great eye</option></select></label>
   <span id="clock" class="dim"></span>
   <span id="live" class="live">● live</span>
   <button id="stopAll" class="danger" title="Stop the AI and every job now">■ stop all</button>
@@ -29,6 +30,8 @@
   <svg id="wires" aria-hidden="true"></svg>
   <div class="col left" id="colLeft"></div>
   <div class="core">
+    <div class="eyebox">
+    <canvas id="flame" aria-hidden="true"></canvas>
     <svg id="eye" viewBox="-230 -150 460 300" aria-label="what the machine is doing">
       <defs>
         <clipPath id="lidClip"><path d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/></clipPath>
@@ -53,6 +56,7 @@
         <circle class="canthus" cx="-200" cy="0" r="3"/><circle class="canthus" cx="200" cy="0" r="3"/>
       </g>
     </svg>
+    </div>
     <div id="readout" class="readout"></div>
   </div>
   <div class="col right" id="colRight"></div>

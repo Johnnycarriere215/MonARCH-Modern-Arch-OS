@@ -30,15 +30,16 @@ the other machine.
 
 ## Local AI — `monarch ai`
 
-llama.cpp (`llama-server` in router mode) with two models, **one in memory
+llama.cpp (`llama-server` in router mode) with three models, **one in memory
 at a time**:
 
 | | Model | For | Speed on the reference laptop (i7-8665U, CPU) |
 |---|---|---|---|
 | `chat` | Qwen3.5 4B Q4_K_M (2.7 GB) | chatting, running the dashboard; not code | ~7.5 tokens/s writing |
+| `fast` | Qwen3.6 35B-A3B UD-Q4_K_M (22.1 GB), 64k context | coding with tools (OpenCode); a mixture of experts, ~3B parameters work per word | FASTSPEED |
 | `code` | Muse Glimmer 1.5 30B Q6_K (22.9 GB), 64k context | coding and everything else | ~1 token/s writing, ~4 reading |
 
-- `monarch ai use chat|code` switches. If the other model is loaded it asks
+- `monarch ai use chat|fast|code` switches. If another model is loaded it asks
   first (and says when it is busy answering), unloads it, checks it is gone,
   then loads the new one. The dashboard asks the same question.
 - `monarch ai done` unloads the loaded model and frees its memory.
@@ -46,12 +47,12 @@ at a time**:
   until you ask (`monarch ai start`).
 - Pure CPU beats the Intel UHD 620 here for both reading and writing
   (`monarch ai bench`), so the graphics chip is not used (`no-op-offload`).
-- API: `http://127.0.0.1:8080/v1` (OpenAI-compatible), model `chat` or `code`,
+- API: `http://127.0.0.1:8080/v1` (OpenAI-compatible), model `chat`, `fast` or `code`,
   with the key from `monarch ai key`. From your devices over Link:
   `http://<Link address>:8080/v1`. Never open to the internet: the firewall
   only lets in `tailscale0`.
-- OpenCode is set up for both (`~/.config/opencode/opencode.json`, provider
-  `monarch`, default `monarch/code`). Another machine's OpenCode:
+- OpenCode is set up for all three (`~/.config/opencode/opencode.json`, provider
+  `monarch`, default `monarch/fast`). Another machine's OpenCode:
 
   ```json
   { "$schema": "https://opencode.ai/config.json",
@@ -62,12 +63,13 @@ at a time**:
                   "headerTimeout": false, "chunkTimeout": false },
       "models": {
         "code": { "modelID": "code", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 65536, "output": 8192 } },
+        "fast": { "modelID": "fast", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 65536, "output": 8192 } },
         "chat": { "modelID": "chat", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 32768, "output": 8192 } } } } },
-    "model": "monarch/code" }
+    "model": "monarch/fast" }
   ```
 
 - A new machine: `monarch ai install` (builds the latest llama.cpp, downloads
-  both models and Whisper with checksums, ~26 GB, asks first).
+  the three models and Whisper with checksums, ~48 GB, asks first).
 
 ### Priorities and battery
 
