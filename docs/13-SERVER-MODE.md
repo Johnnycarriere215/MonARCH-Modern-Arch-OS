@@ -58,7 +58,8 @@ at a time**:
     "providers": { "monarch": {
       "name": "MonARCH server",
       "package": "@opencode/ai/providers/openai-compatible",
-      "settings": { "baseURL": "http://<Link address>:8080/v1", "apiKey": "{env:MONARCH_AI_KEY}" },
+      "settings": { "baseURL": "http://<Link address>:8080/v1", "apiKey": "{env:MONARCH_AI_KEY}",
+                  "headerTimeout": false, "chunkTimeout": false },
       "models": {
         "code": { "modelID": "code", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 65536, "output": 8192 } },
         "chat": { "modelID": "chat", "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }, "limit": { "context": 32768, "output": 8192 } } } } },

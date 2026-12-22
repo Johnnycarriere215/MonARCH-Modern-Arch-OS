@@ -208,8 +208,11 @@ def model(mid, name, ctx):
 d.setdefault("providers", {})["monarch"] = {
     "name": "MonARCH local AI",
     "package": "@opencode/ai/providers/openai-compatible",
+    # the coding model can read for 30+ minutes before it answers on a laptop
+    # CPU: wait for it instead of giving up and retrying
     "settings": {"baseURL": "http://127.0.0.1:8080/v1",
-                 "apiKey": "{file:" + keyf.replace(os.path.expanduser("~"), "~") + "}"},
+                 "apiKey": "{file:" + keyf.replace(os.path.expanduser("~"), "~") + "}",
+                 "headerTimeout": False, "chunkTimeout": False},
     "models": {"code": model("code", "Muse (code) - " + cname, cctx),
                "chat": model("chat", "Qwen (chat) - " + hname, hctx)},
 }
