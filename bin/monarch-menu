@@ -504,7 +504,7 @@ menu_server() {
            "󰭹  Local AI: chat model (Qwen)" "󰘦  Local AI: coding model (Muse)" "󰍛  Local AI: done, free the memory ($ai)" \
            "󰌢  OpenCode on the local model" "󰖟  MonARCH Link (your devices)" "󰍹  Remote desktop: pair a device" "󰋼  Local AI status" | strip) in
     "Server mode"*) setsid monarch-server switch >/dev/null 2>&1 & ;;
-    Dashboard*)     setsid xdg-open "http://127.0.0.1:7700/#token=$(cat "$HOME/.config/monarch/agent.token" 2>/dev/null)" >/dev/null 2>&1 & ;;
+    Dashboard*)     setsid monarch-link dashboard >/dev/null 2>&1 & ;;
     *"chat model"*) present "Local AI" "monarch ai use chat" ;;
     *"coding model"*) present "Local AI" "monarch ai use code" ;;
     *"done, free"*) present "Local AI" "monarch ai done" ;;

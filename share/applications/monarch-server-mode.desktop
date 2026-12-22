@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Server Mode
+GenericName=Laptop / Server switch
+Comment=Switch between laptop mode and server mode (lid closed keeps running)
+Exec=monarch-server switch
+Icon=network-server
+Terminal=false
+Categories=System;
+Keywords=server;headless;laptop;mode;lid;

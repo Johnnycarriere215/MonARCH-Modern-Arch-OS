@@ -8,6 +8,7 @@
 #   monarch link connect <machine>   (on another MonARCH computer) open its
 #                             desktop in Moonlight
 #   monarch link pair         open the remote desktop's pairing page here
+#   monarch link dashboard    open this machine's dashboard (signed in)
 #   monarch link off | on     disconnect / reconnect this machine
 #
 # MonARCH Link is a private network between YOUR devices only, encrypted end
@@ -99,6 +100,9 @@ case "${1:-status}" in
   setup)     setup ;;
   connect)   connect "${2:-}" ;;
   pair)      xdg-open https://localhost:47990 >/dev/null 2>&1 & ;;
+  dashboard) systemctl --user start monarch-agentd.service 2>/dev/null; sleep 0.5
+             tok=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/monarch/agent.token" 2>/dev/null)
+             xdg-open "http://127.0.0.1:7700/#token=$tok" >/dev/null 2>&1 & ;;
   off)       tailscale down && ok "Link disconnected (monarch link on to reconnect)" ;;
   on)        tailscale up && ok "Link connected" ;;
   -h|--help|help) awk 'NR>2 && /^#/{sub(/^# ?/,""); print; next} NR>2{exit}' "$0" ;;

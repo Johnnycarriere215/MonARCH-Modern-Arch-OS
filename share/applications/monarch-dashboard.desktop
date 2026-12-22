@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MonARCH Dashboard
+GenericName=Server Dashboard
+Comment=What this machine is doing: AI, jobs, footage, remote desktop, power
+Exec=monarch-link dashboard
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=server;dashboard;ai;monitor;jobs;transcribe;footage;

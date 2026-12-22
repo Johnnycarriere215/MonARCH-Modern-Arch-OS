@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "sculta": { "command": "sculta-mcp" },
+    "soundcraft": {
+      "command": "nice",
+      "args": ["-n", "10", "soundcraft-cli", "mcp",
+               "--automation-read-root", "@DIR@", "--automation-write-root", "@DIR@/assets/audio",
+               "--automation-write-root", "@DIR@/music"]
+    }
+  }
+}
