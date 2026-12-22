@@ -189,8 +189,8 @@ setInterval(() => { if (!document.hidden && !document.body.classList.contains("e
 // ── the great eye: a lidless eye of fire (eye style "great eye") ─────────
 // Same box and coordinates as the rumb eye (-230..230 × -150..150), so the
 // wires still meet it at its corners. Flames lean toward whatever is busy,
-// the slit pupil follows the busiest thing and opens while the AI writes,
-// showing the armoured figure inside. Drawn at ~12 fps with the loop above.
+// the long slit pupil follows the busiest thing, and the fire burns hotter
+// while the AI works. Drawn at ~12 fps with the loop above.
 const eyeSel = $("#eyeStyle");
 function setEye(v) { document.body.classList.toggle("eye-flame", v === "flame"); localStorage.setItem("monarch.eye", v); eyeSel.value = v; }
 eyeSel.onchange = () => setEye(eyeSel.value);
@@ -219,10 +219,6 @@ function nearAct(a) {   // how busy the subsystems wired in this direction are
   for (const k in ACT) { if (nodeAngle[k] === undefined) continue; let d = Math.abs(a - nodeAngle[k]); d = Math.min(d, Math.PI * 2 - d); best = Math.max(best, ACT[k].level * Math.max(0, 1 - d / 0.5)); }
   return best;
 }
-// the figure in the pupil, roughly: right half, mirrored; a spiked helm,
-// shoulders, a long robe (units: top -104, ground 100)
-const HALF = [[0, -104], [5, -84], [11, -98], [12, -74], [20, -88], [15, -62], [10, -48], [30, -42], [40, -30], [33, -12], [27, 40], [38, 100], [0, 100]];
-const FIG = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
 const EMBERS = Array.from({ length: 34 }, () => ({ x: 0, y: 999, v: 0, life: 0 }));
 let ft = 0, slitW = 10, gx = 0, gy = 0, fsize = "";
 function flameStep() {
@@ -282,20 +278,8 @@ function flameStep() {
     if (E.life > 0 && E.y > -150) { fx.globalAlpha = Math.min(1, E.life / 15); fx.fillRect(E.x, E.y, 1.5, 1.5); }
   }
   fx.globalAlpha = 1; fx.globalCompositeOperation = "source-over";
-  // the slit (drawn in the fire above) opens while the AI works; inside it, a
-  // rough dark shape of the figure, fading in as it opens
-  const hw = (writing ? 30 : busy ? 18 : 10) + Math.sin(ft * 1.3) * 0.8;
-  slitW += (hw - slitW) * 0.12;
-  const show = Math.min(1, Math.max(0, (slitW - 10) / 18));
-  if (show > 0.02) {
-    fx.save();
-    fx.beginPath(); fx.ellipse(0, 0, FW * 0.97, FH * 0.95, 0, 0, Math.PI * 2); fx.clip();   // stays inside the eye
-    fx.translate(gx, gy + 10); const f = 0.48;
-    fx.beginPath(); FIG.forEach(([x, y], i) => (i ? fx.lineTo(x * f, y * f) : fx.moveTo(x * f, y * f))); fx.closePath();
-    fx.filter = "blur(1px)";   // a shadow in the fire, not a drawing
-    fx.globalAlpha = 0.8 * show; fx.fillStyle = "#0c0000"; fx.fill();
-    fx.restore();
-  }
+  // the slit (drawn in the fire above): long and thin, breathing a little
+  slitW = 10 + Math.sin(ft * 1.3) * 0.8;
   fx.fillStyle = "rgba(255,190,90,.9)"; fx.font = "600 15px ui-monospace, monospace"; fx.textAlign = "center";
   fx.fillText(`${$("#pupilText").textContent} ${$("#pupilSub").textContent}`, 0, 140);
 }
