@@ -124,12 +124,14 @@ function saverText() {
   $("#svText").textContent = !s ? "" : [s.nightshift?.running && "the AI is working", s.arcade_building && `building ${s.arcade_building}`, s.jobs.running && `${s.jobs.running} job${s.jobs.running > 1 ? "s" : ""} running`, s.sites_down?.length && `${s.sites_down.join(", ")} down`].filter(Boolean).join(" · ") || `cpu ${Math.round(s.cpu.total)}% · all quiet`;
   $("#saverInfo").style.translate = `${Math.sin(d / 6e4) * 40}px ${Math.cos(d / 9e4) * 14}px`;   // never still, so nothing burns in
 }
-for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) addEventListener(ev, (e) => {
+// wheel and touch stay passive: a listener that could cancel them stops the page scrolling in the desktop app (WebKitGTK)
+const SCROLLS = ["wheel", "touchstart"];
+for (const ev of ["pointerdown", "pointermove", "keydown", ...SCROLLS]) addEventListener(ev, (e) => {
   idleAt = Date.now(); if (!SAVER) return;
   if (ev === "pointermove") { if (!svXY) { svXY = [e.clientX, e.clientY]; return; } if (Math.hypot(e.clientX - svXY[0], e.clientY - svXY[1]) < 8) return; }
-  else { e.stopPropagation(); if (e.cancelable && ev !== "touchstart") e.preventDefault(); if (ev === "pointerdown") svEat = Date.now(); }   // the press that wakes it does nothing else
+  else { e.stopPropagation(); if (e.cancelable && !SCROLLS.includes(ev)) e.preventDefault(); if (ev === "pointerdown") svEat = Date.now(); }   // the press that wakes it does nothing else
   saver(false);
-}, { capture: true, passive: false });
+}, { capture: true, passive: SCROLLS.includes(ev) });
 addEventListener("click", (e) => { if (Date.now() - svEat < 700) { svEat = 0; e.stopPropagation(); e.preventDefault(); } }, true);
 setInterval(() => { if (SAVER) saverText(); else if (SET.saver && !document.hidden && Date.now() - idleAt > SET.saver * 6e4) saver(true); }, 5000);
 $("#saverTry").onclick = () => { $("#prefsDlg").close(); setTimeout(() => saver(true), 300); };
