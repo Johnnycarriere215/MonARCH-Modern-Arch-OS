@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# monarch-vpn — the home WireGuard VPN (wg0) and its web page (WGDashboard).
+#
+#   monarch-vpn status [--json]   is it up, who is connected
+#   monarch-vpn password          set the web page password (you type it; never shown)
+#   monarch-vpn duckdns           set the DuckDNS name + token (token typed hidden)
+#   monarch-vpn export            rewrite ~/VPN/<profile>.conf and QR pictures
+#   monarch-vpn qr <profile>      show a profile's QR code in this terminal
+#
+# Secrets (keys, token, password) are never printed by this script, except the
+# QR command, which draws the profile on your own screen so a phone can scan it.
+set -euo pipefail
+
+WGD=/opt/wgdashboard/src
+DB="$WGD/db/wgdashboard.db"
+INI="$WGD/wg-dashboard.ini"
+OUT="${MONARCH_VPN_DIR:-$HOME/VPN}"
+IF=wg0
+
+need_root() { sudo -n true 2>/dev/null || sudo -v; }
+sq() { sudo sqlite3 -separator $'\t' "$DB" "$@"; }
+ini_get() { sudo awk -F' *= *' -v k="$1" '$1==k{print $2; exit}' "$INI"; }
+
+endpoint() {
+  local e; e=$(ini_get remote_endpoint)
+  printf '%s' "${e:-}"
+}
+
+status_json() {
+  local up=false web=false
+  ip link show "$IF" >/dev/null 2>&1 && up=true
+  systemctl is-active -q wg-dashboard 2>/dev/null && web=true
+  local now; now=$(date +%s)
+  local dump=""; $up && dump=$(sudo -n wg show "$IF" dump 2>/dev/null | tail -n +2 || true)
+  local names; names=$(sudo -n sqlite3 -separator $'\t' "$DB" "select id, name from $IF" 2>/dev/null || true)
+  python3 - "$up" "$web" "$now" "$(endpoint)" <<PY
+import json, sys
+up, web, now, ep = sys.argv[1] == "true", sys.argv[2] == "true", int(sys.argv[3]), sys.argv[4]
+names = {}
+for line in """$names""".splitlines():
+    if "\t" in line:
+        k, v = line.split("\t", 1); names[k] = v
+peers = []
+for line in """$dump""".splitlines():
+    f = line.split("\t")
+    if len(f) < 8: continue
+    hs = int(f[4] or 0)
+    peers.append({"name": names.get(f[0], f[0][:8]), "ip": f[3], "last_seen": hs,
+                  "online": bool(hs) and now - hs < 180, "rx": int(f[5]), "tx": int(f[6])})
+print(json.dumps({"up": up, "web": web, "port": 51820, "web_port": 10086,
+                  "endpoint": ep, "peers": peers}))
+PY
+}
+
+case "${1:-status}" in
+  status)
+    if [ "${2:-}" = "--json" ]; then status_json; exit; fi
+    status_json | python3 -c "$(cat <<'PY2'
+import json, sys, time
+d = json.load(sys.stdin)
+print("VPN:", "up" if d["up"] else "DOWN", "  web page:", "up (port 10086)" if d["web"] else "DOWN")
+print("address phones use:", (d["endpoint"] or "?") + ":51820")
+for p in d["peers"]:
+    ago = "never" if not p["last_seen"] else str(int(time.time()) - p["last_seen"]) + "s ago"
+    print("  %-16s %-14s %-8s last seen %s" % (p["name"], p["ip"], "online" if p["online"] else "offline", ago))
+PY2
+)"
+    ;;
+
+  password)
+    need_root
+    echo "Set the VPN web page password (user: admin). It is not shown while you type."
+    read -rsp "New password: " a; echo
+    read -rsp "Again: " b; echo
+    [ "$a" = "$b" ] || { echo "They don't match; nothing changed."; exit 1; }
+    [ ${#a} -ge 4 ] || { echo "Use at least 4 characters."; exit 1; }
+    h=$(printf %s "$a" | sudo "$WGD/venv/bin/python" -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.read().encode(),bcrypt.gensalt()).decode())')
+    unset a b
+    sudo cp -a "$INI" "$INI.bak-$(date +%Y%m%d-%H%M%S)"
+    sudo "$WGD/venv/bin/python" - "$INI" "$h" <<'PY'
+import configparser, sys
+c = configparser.RawConfigParser(strict=False); c.read(sys.argv[1])
+c.set("Account", "password", sys.argv[2])
+with open(sys.argv[1], "w") as f: c.write(f)
+PY
+    sudo systemctl restart wg-dashboard
+    rm -f "$HOME/.config/monarch/vpn-dashboard.pass"
+    echo "Done. Sign in at http://<this laptop>:10086 as admin with your new password."
+    ;;
+
+  duckdns)
+    need_root
+    echo "DuckDNS: sign in at duckdns.org, add a name, and copy its token."
+    read -rp "Name (the part before .duckdns.org): " sub
+    sub=${sub%.duckdns.org}; [[ "$sub" =~ ^[a-z0-9-]+$ ]] || { echo "That name doesn't look right."; exit 1; }
+    read -rsp "Token (hidden): " tok; echo
+    [[ "$tok" =~ ^[0-9a-f-]{36}$ ]] || { echo "That token doesn't look right; nothing changed."; exit 1; }
+    sudo sh -c 'umask 077; cat > /etc/duckdns.env' <<EOF
+DUCKDNS_SUBDOMAIN=$sub
+DUCKDNS_TOKEN=$tok
+EOF
+    unset tok
+    if sudo /usr/local/bin/duckdns-update.sh; then echo "DuckDNS answered OK."; else echo "DuckDNS said no (check the name/token)."; exit 1; fi
+    host="$sub.duckdns.org"
+    sudo "$WGD/venv/bin/python" - "$INI" "$host" <<'PY'
+import configparser, sys
+c = configparser.RawConfigParser(strict=False); c.read(sys.argv[1])
+c.set("Peers", "remote_endpoint", sys.argv[2])
+with open(sys.argv[1], "w") as f: c.write(f)
+PY
+    sq "update $IF set remote_endpoint='$host'"
+    sudo systemctl restart wg-dashboard
+    "$0" export
+    echo "Profiles now point at $host:51820. Re-import them on the phone and PC."
+    ;;
+
+  export)
+    need_root
+    umask 077; mkdir -p "$OUT"; chmod 700 "$OUT"
+    spub=$(sudo cat /etc/wireguard/server.pub)
+    while IFS=$'\t' read -r name priv psk ip dns ep_ips mtu ka rep; do
+      [ -n "$name" ] || continue
+      f="$OUT/$name.conf"
+      {
+        echo "[Interface]"; echo "PrivateKey = $priv"; echo "Address = $ip"
+        [ -n "$mtu" ] && echo "MTU = $mtu"; [ -n "$dns" ] && echo "DNS = $dns"
+        echo; echo "[Peer]"; echo "PublicKey = $spub"
+        [ -n "$psk" ] && echo "PresharedKey = $psk"
+        echo "AllowedIPs = ${ep_ips:-0.0.0.0/0}"; echo "Endpoint = ${rep:-$(endpoint)}:51820"
+        echo "PersistentKeepalive = ${ka:-25}"
+      } > "$f"
+      command -v qrencode >/dev/null && qrencode -t png -o "$OUT/$name-qr.png" < "$f"
+      echo "wrote $f"
+    done < <(sq "select name, private_key, preshared_key, allowed_ip, DNS, endpoint_allowed_ip, mtu, keepalive, remote_endpoint from $IF")
+    ;;
+
+  qr)
+    f="$OUT/${2:?which profile? e.g. android-phone}.conf"
+    [ -r "$f" ] || "$0" export >/dev/null
+    qrencode -t ansiutf8 < "$f"
+    ;;
+
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac

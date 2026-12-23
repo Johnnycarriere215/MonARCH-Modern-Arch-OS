@@ -1,0 +1,8 @@
+[Unit]
+Description=Write the VPN's public status for the MonARCH engine
+ConditionPathExists=/etc/wireguard/wg0.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/monarch/monarch-vpn-status
+Nice=19

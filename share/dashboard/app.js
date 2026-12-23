@@ -1404,6 +1404,30 @@ document.addEventListener("click", async (e) => {
   try { await post("/api/adblock", { action: a.dataset.ad }); adRefresh(); } catch (err) { flash("ad blocking: " + err.message); }
 });
 
+// vpn
+async function vpnRefresh() {
+  let v; try { v = await api("/api/vpn"); } catch { return; }
+  if (!v.installed) { $("#vpnState").innerHTML = `<p class="dim small">Not set up on the machine.</p>`; $("#vpnList").innerHTML = ""; return; }
+  const host = (() => { try { return new URL(cfg.base).hostname; } catch { return ""; } })();
+  const web = [v.lan && `http://${v.lan}:10086`, host && !/^(127\.|localhost)/.test(host) && `http://${host}:10086`].filter(Boolean);
+  const on = (v.peers || []).filter((p) => p.online).length;
+  $("#vpnState").innerHTML = `<div class="big">${v.up ? on : "off"} <small class="dim">${v.up ? `of ${(v.peers || []).length} connected · port ${v.port}/udp` : "the VPN is not running"}</small></div>
+    <p class="${v.up && !v.stale ? "dim" : "warn-inline"}">${v.up ? (v.stale ? "status is out of date" : `phones connect to ${esc(v.endpoint || "?")}:${v.port}`) : "on the machine run <code>sudo systemctl start wg-quick@wg0</code>"}</p>
+    <p class="dim small">web page ${v.web ? "" : "(down) "}at home, on the VPN or Tailscale: ${web.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><code>${esc(u)}</code></a>`).join(" · ")}</p>`;
+  const peer = (n) => (v.peers || []).find((p) => p.name === n);
+  $("#vpnList").innerHTML = (v.profiles || []).map((n) => { const p = peer(n);
+    return `<div class="kr"><b>${esc(n)}</b><span>${p ? `${esc(p.ip)} · ${p.online ? "online" : p.last_seen ? "seen " + ago(p.last_seen) : "never connected"}` : ""}</span><span class="acts"><button class="ghost" data-vpnqr="${esc(n)}">qr</button><button class="ghost" data-get="/api/vpn/conf/${encodeURIComponent(n)}" data-name="${esc(n)}.conf">⇣</button></span></div>`; }).join("") || `<p class="dim small">No profiles yet.</p>`;
+}
+document.addEventListener("click", async (e) => {
+  const q = e.target.closest?.("[data-vpnqr]"); if (!q) return;
+  const box = $("#vpnQr");
+  if (!box.hidden && box.dataset.n === q.dataset.vpnqr) { box.hidden = true; $("#vpnQrImg").src = ""; return; }
+  try { const b = await fetch(cfg.base + `/api/vpn/qr/${encodeURIComponent(q.dataset.vpnqr)}`, { headers: { Authorization: "Bearer " + cfg.token } });
+    if (!b.ok) throw new Error("no QR for that profile");
+    $("#vpnQrImg").src = URL.createObjectURL(await b.blob()); box.dataset.n = q.dataset.vpnqr; box.hidden = false;
+  } catch (err) { flash("vpn: " + err.message); }
+});
+
 // apps
 async function appsRefresh() {
   let l; try { l = await api("/api/apps"); } catch { return; }
@@ -1428,6 +1452,7 @@ function addonsTick(s) {
   if (addN % 5 === 0) { clipRefresh(); outRefresh(); }
   if (addN % 15 === 0 || (s.playtest_building && addN % 5 === 0)) ptRefresh();
   if (addN % 30 === 0) { bkRefresh(); adRefresh(); }
+  if (addN % 10 === 0) vpnRefresh();
   if (addN % 150 === 0) appsRefresh();
   addN++;
 }

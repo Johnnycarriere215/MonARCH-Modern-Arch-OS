@@ -20,6 +20,60 @@ broken.
   classes for data, `Tween` via `create_tween()`. Do not write Godot 3 code
   (`KinematicBody`, `export var`, `yield`, `connect("x", self, "y")`).
 
+## "Make me a 2D game" / "make me a 3D game"
+
+When asked for a new game, ask at most one question (the idea, if none was
+given), then start it with `monarch game new "<Name>" --2d` or `--3d`
+(a Godot 4 project in ~/Games/<Name> with git, an AGENTS.md describing the
+pipeline, and Sculta + SoundCraft as MCP tools), read its AGENTS.md, and build
+the smallest playable version:
+
+- **2D:** `project.godot` with pixel-art settings (Rendering → Textures →
+  Default Texture Filter = Nearest; window stretch mode `canvas_items`,
+  aspect `keep`, a small base size such as 320×180 or 480×270), a `main.tscn`,
+  a player `CharacterBody2D` with an `AnimatedSprite2D`, a `TileMapLayer`
+  level, a camera, and the menus from "A finished game has" once it is fun.
+- **3D:** a `Node3D` main scene with `WorldEnvironment`, one
+  `DirectionalLight3D`, a `CharacterBody3D` player and a camera rig. Use the
+  Compatibility or Mobile renderer, low-poly meshes and few lights so it runs
+  on an Intel iGPU. Props and characters: solid parts from Sculta (the
+  `sculta` MCP tools, GLB into `models/`), CSG/primitive meshes for grey-box.
+  Pixel-art textures, decals, UI, particles and billboard sprites (`Sprite3D`
+  / `AnimatedSprite3D` with billboard on) come from the sprite workflow below.
+- Check it runs: `monarch game check <Name>` and fix every error it prints;
+  the person plays it with `monarch game run <Name>`.
+
+## Sprites and pixel art (Pixelorama + `monarch-sprite`)
+
+The user edits pixel art in **Pixelorama**. You make the first version of
+every sprite yourself, as real PNG files, never as "placeholder" text:
+
+1. Draw each frame with a short Python script (Pillow: `Image.new("RGBA", (w, h))`,
+   `putpixel`, `ImageDraw`) into `art/<thing>/<anim>_<n>.png`. Keep one
+   limited palette for the whole game (8–16 colours, defined once in
+   `art/palette.json`), one pixel scale (16×16 or 32×32 for characters),
+   a 1-pixel dark outline, and transparent backgrounds.
+2. Pack and hook into Godot in one step:
+   `monarch-sprite sheet art/hero_run.png art/hero/run_*.png --fps 10 --name run --godot`
+   writes the sheet, `hero_run.json` (frame size, columns) and `hero_run.tres`,
+   a SpriteFrames resource: set it as the `sprite_frames` of an
+   `AnimatedSprite2D` (2D) or `AnimatedSprite3D` (3D) and `play("run")`.
+   Several animations of one character: one sheet + .tres per animation, or
+   merge them into one SpriteFrames in code.
+3. Single images (tiles, items, UI): a PNG in `art/`; tilesets as one PNG
+   grid of 16×16 or 32×32 tiles for a `TileSet` atlas.
+4. Bigger or smoother versions: `monarch-sprite export art/x.png --scale 4 -o art/x@4.png`.
+5. When the user has edited a sprite in Pixelorama it is a `.pxo` file;
+   re-export it with `monarch-sprite export art/hero.pxo --sheet -o art/hero_run.png`
+   (`--tag run` for one animation tag, `--frames 1-4` for a range), then
+   regenerate the .tres with `monarch-sprite sheet` only if the frame count or
+   size changed.
+6. Tell the user they can open any sprite with `monarch-sprite open art/hero_run.png`
+   (or Pixelorama from the menu) to touch it up, and save it as `.pxo` next to it.
+
+Pixelorama always runs at the lowest priority with a memory cap and closes
+when done; never start it in a loop or leave it running.
+
 ## Design: build the fun first
 
 1. Name the core loop in one sentence (what the player does every 10 seconds)

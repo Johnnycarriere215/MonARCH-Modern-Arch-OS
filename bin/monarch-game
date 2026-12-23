@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #DESC: Make games with AI: Godot + Sculta (3D models) + SoundCraft (music)
 #
-#   monarch game new <name>     a new Godot 4 project in ~/Games/<name>, set up
-#                               for AI agents (OpenCode, freebuff, Claude Code)
+#   monarch game new <name> [--2d|--3d]
+#                               a new Godot 4 project in ~/Games/<name>, set up
+#                               for AI agents (OpenCode, freebuff, Claude Code);
+#                               --2d: pixel-art 2D (sprites from Pixelorama /
+#                               monarch-sprite), default 3D
 #   monarch game open <name>    open it in the Godot editor
 #   monarch game run <name>     play it
 #   monarch game check <name>   headless: import assets, compile every script
@@ -13,6 +16,7 @@
 # The workflow (written into each project's AGENTS.md, which agents read):
 #   sculta/*.sculta  --sculta-->  assets/models/*.glb  --Godot imports-->  scenes
 #   music/sfx        --soundcraft-cli (headless)-->     assets/audio/*.wav
+#   art/*.png|.pxo   --monarch-sprite (Pixelorama)-->   sheets + SpriteFrames .tres
 #   scripts/*.gd     checked with `monarch game check`
 # Sculta and SoundCraft are also MCP servers in the project's opencode.json,
 # so an agent can call them as tools. Both run only while the agent uses them.
@@ -32,16 +36,25 @@ dir_of() { local n=${1:-}; [[ -n $n ]] || die "which game? monarch game list"; [
            [[ -f $GAMES/$n/project.godot ]] || die "no game called $n in $GAMES"; echo "$GAMES/$n"; }
 
 new() {
-  local name=${1:-}; [[ -n $name ]] || die "name it: monarch game new <name>"
+  local name="" kind=3d a
+  for a in "$@"; do case $a in --2d|2d) kind=2d ;; --3d|3d) kind=3d ;; *) name=${name:-$a} ;; esac; done
+  [[ -n $name ]] || die "name it: monarch game new <name> [--2d|--3d]"
   local slug; slug=$(sed -E 's/[^A-Za-z0-9_-]+/-/g' <<<"$name")
   local d="$GAMES/$slug"; [[ -e $d ]] && die "$d already exists"
   command -v godot >/dev/null || die "Godot is missing: sudo pacman -S godot"
   mkdir -p "$GAMES"; cp -r "$tpl" "$d"
+  if [[ $kind == 2d ]]; then
+    cp -r "$tpl-2d/." "$d/"; rm -f "$d/sculta/crate.sculta"
+    cat "$d/AGENTS-2d.md" >> "$d/AGENTS.md"; rm -f "$d/AGENTS-2d.md"
+    if python3 "$d/tools/starter_sprite.py" "$d/art/hero" >/dev/null 2>&1; then
+      ( cd "$d" && monarch-sprite sheet art/hero_idle.png art/hero/idle_*.png --fps 4 --name idle --godot >/dev/null ) || true
+    fi
+  fi
   find "$d" -type f \( -name '*.godot' -o -name '*.md' -o -name '*.json' -o -name '*.tscn' \) -exec sed -i "s/@NAME@/$name/g; s|@DIR@|$d|g" {} +
   ( cd "$d" && git init -q && git add -A && git commit -qm "New game: $name" 2>/dev/null ) || true
   models "$d" >/dev/null 2>&1 || true
   check "$d" >/dev/null 2>&1 || true
-  ok "new game: $d"
+  ok "new $kind game: $d"
   echo "  open it:   monarch game open $slug"
   echo "  AI agent:  monarch game agent $slug    (or freebuff / claude in that folder)"
 }

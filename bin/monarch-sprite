@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""monarch-sprite — pixel sprites for Godot games, with Pixelorama.
+
+  monarch-sprite new NAME [--size 32x32] [--frames 4] [--into DIR]
+        a blank frame strip to draw on (PNG), opened nowhere
+  monarch-sprite sheet OUT.png FRAME.png... [--cols N] [--fps 8] [--godot]
+        pack frames into one sprite sheet (+ OUT.json; --godot also writes
+        OUT.tres, a SpriteFrames resource for AnimatedSprite2D / 3D)
+  monarch-sprite export IN.pxo|IN.png [-o OUT.png] [--sheet] [--scale N]
+        [--frames A-B] [--tag NAME] [--split-layers]
+        export with Pixelorama, headless (no window)
+  monarch-sprite open [FILE...]    open the Pixelorama editor (a window)
+  monarch-sprite status [--json]   installed? running? recent sprites
+
+Everything Pixelorama runs at the lowest CPU and disk priority inside a
+memory-capped scope, and nothing stays running afterwards: it uses no
+resources until a sprite is made or opened.
+"""
+import json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+PIXELORAMA = shutil.which("pixelorama") or "/opt/pixelorama-bin/Pixelorama.x86_64"
+HOME = Path.home()
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "monarch"
+LOG = STATE / "sprites.json"
+# Low-resource wrapper: own scope, capped memory/CPU, idle disk, lowest nice.
+LIMITS = ["-p", "MemoryMax=1500M", "-p", "CPUQuota=150%", "-p", "CPUWeight=10", "-p", "IOWeight=10"]
+NOISE = re.compile(r"^(ERROR:|   at:|Godot Engine|OpenGL API|Vulkan|Pixelorama v|Time Pixelorama|$)")
+
+
+def low(cmd, scope="monarch-sprite"):
+    pre = []
+    if shutil.which("systemd-run") and os.environ.get("XDG_RUNTIME_DIR"):
+        pre = ["systemd-run", "--user", "--scope", "-q", "--collect",
+               f"--unit={scope}-{os.getpid()}", *LIMITS]
+    io = ["ionice", "-c3"] if shutil.which("ionice") else []
+    return pre + io + ["nice", "-n19"] + cmd
+
+
+def remember(kind, files):
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        log = json.loads(LOG.read_text()) if LOG.exists() else []
+    except Exception:
+        log = []
+    log.append({"t": time.time(), "kind": kind, "files": [str(Path(f).resolve()) for f in files]})
+    LOG.write_text(json.dumps(log[-50:]))
+
+
+def die(msg):
+    print("monarch-sprite:", msg, file=sys.stderr); sys.exit(1)
+
+
+def need_pillow():
+    try:
+        from PIL import Image  # noqa
+        return Image
+    except ImportError:
+        die("needs python-pillow (sudo pacman -S python-pillow)")
+
+
+def opt(args, name, default=None, flag=False):
+    if name in args:
+        i = args.index(name)
+        if flag:
+            args.pop(i); return True
+        if i + 1 >= len(args):
+            die(f"{name} needs a value")
+        v = args[i + 1]; del args[i:i + 2]; return v
+    return False if flag else default
+
+
+def cmd_new(a):
+    Image = need_pillow()
+    size = opt(a, "--size", "32x32"); frames = int(opt(a, "--frames", "1"))
+    into = Path(opt(a, "--into", "."))
+    if not a:
+        die("new NAME")
+    w, h = (int(x) for x in size.lower().split("x"))
+    into.mkdir(parents=True, exist_ok=True)
+    out = into / (a[0] if a[0].endswith(".png") else a[0] + ".png")
+    Image.new("RGBA", (w * frames, h), (0, 0, 0, 0)).save(out)
+    remember("new", [out]); print(out)
+
+
+def cmd_sheet(a):
+    Image = need_pillow()
+    cols = opt(a, "--cols"); fps = float(opt(a, "--fps", "8")); godot = opt(a, "--godot", flag=True)
+    name = opt(a, "--name", "default")
+    if len(a) < 2:
+        die("sheet OUT.png FRAME.png...")
+    out, frames = Path(a[0]), [Path(f) for f in a[1:]]
+    ims = [Image.open(f).convert("RGBA") for f in frames]
+    w = max(i.width for i in ims); h = max(i.height for i in ims)
+    n = len(ims); cols = int(cols) if cols else n; rows = -(-n // cols)
+    sheet = Image.new("RGBA", (w * cols, h * rows), (0, 0, 0, 0))
+    for k, im in enumerate(ims):
+        sheet.paste(im, ((k % cols) * w + (w - im.width) // 2, (k // cols) * h + (h - im.height)), im)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out)
+    meta = {"image": out.name, "frame_width": w, "frame_height": h, "columns": cols, "rows": rows,
+            "frames": n, "fps": fps, "hframes": cols, "vframes": rows}
+    out.with_suffix(".json").write_text(json.dumps(meta, indent=1))
+    made = [out, out.with_suffix(".json")]
+    if godot:
+        made.append(write_spriteframes(out, meta, name))
+    remember("sheet", made)
+    for f in made:
+        print(f)
+
+
+def res_path(p):
+    """res:// path of a file inside a Godot project (walks up to project.godot)."""
+    p = p.resolve()
+    for d in [p.parent, *p.parents]:
+        if (d / "project.godot").exists():
+            return "res://" + str(p.relative_to(d))
+    return p.name   # not inside a project: relative to the .tres next to it
+
+
+def write_spriteframes(img, meta, anim):
+    w, h, cols, n = meta["frame_width"], meta["frame_height"], meta["columns"], meta["frames"]
+    lines = [f'[gd_resource type="SpriteFrames" load_steps={n + 2} format=3]', "",
+             f'[ext_resource type="Texture2D" path="{res_path(img)}" id="1"]', ""]
+    for k in range(n):
+        lines += [f'[sub_resource type="AtlasTexture" id="f{k}"]', 'atlas = ExtResource("1")',
+                  f"region = Rect2({(k % cols) * w}, {(k // cols) * h}, {w}, {h})", ""]
+    fr = ", ".join('{"duration": 1.0, "texture": SubResource("f%d")}' % k for k in range(n))
+    lines += ["[resource]", 'animations = [{', f'"frames": [{fr}],', '"loop": true,',
+              f'"name": &"{anim}",', f'"speed": {meta["fps"]}', "}]", ""]
+    tres = img.with_suffix(".tres"); tres.write_text("\n".join(lines))
+    return tres
+
+
+def cmd_export(a):
+    out = opt(a, "-o") or opt(a, "--output")
+    sheet = opt(a, "--sheet", flag=True); split = opt(a, "--split-layers", flag=True)
+    scale = opt(a, "--scale"); frames = opt(a, "--frames"); tag = opt(a, "--tag")
+    if len(a) != 1:
+        die("export IN.pxo [-o OUT.png] [--sheet] [--scale N] [--frames A-B] [--tag NAME]")
+    src = Path(a[0]).resolve()
+    if not src.exists():
+        die(f"no such file: {src}")
+    out = Path(out).resolve() if out else src.with_name(src.stem + ("-sheet" if sheet else "") + ".png")
+    user = ["-e", "-o", str(out)]
+    if sheet: user.append("-s")
+    if split: user.append("--split-layers")
+    if scale: user += ["--scale", str(scale)]
+    if frames: user += ["-f", str(frames)]
+    if tag: user += ["-t", tag]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    before = {p: p.stat().st_mtime for p in out.parent.glob(out.stem + "*" + out.suffix)}
+    r = subprocess.run(low([PIXELORAMA, "--headless", "--quit", "--no-header", "--", *user, str(src)]),
+                       capture_output=True, text=True, timeout=300)
+    msgs = [l for l in (r.stdout + r.stderr).splitlines() if not NOISE.match(l)]
+    made = sorted(p for p in out.parent.glob(out.stem + "*" + out.suffix) if before.get(p) != p.stat().st_mtime)
+    if not made:
+        die("Pixelorama made nothing" + (": " + " / ".join(msgs[-3:]) if msgs else ""))
+    remember("export", made)
+    for p in made:
+        print(p)
+
+
+def cmd_open(a):
+    files = [str(Path(f).resolve()) for f in a]
+    subprocess.Popen(low([PIXELORAMA, "--", *files], scope="monarch-pixelorama"),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    remember("open", files)
+    print("opening Pixelorama (low priority)" + (": " + " ".join(files) if files else ""))
+
+
+def status():
+    ver = ""
+    pkg = subprocess.run(["pacman", "-Q", "pixelorama-bin"], capture_output=True, text=True).stdout.split()
+    if len(pkg) == 2:
+        ver = pkg[1].split("-")[0]
+    running = subprocess.run(["pgrep", "-f", "Pixelorama.x86_64"], capture_output=True).returncode == 0
+    try:
+        recent = json.loads(LOG.read_text())[-10:][::-1]
+    except Exception:
+        recent = []
+    return {"installed": bool(shutil.which("pixelorama") or Path(PIXELORAMA).exists()), "version": ver,
+            "running": running, "recent": recent, "limits": "nice 19, idle disk, max 1.5 GB RAM, 1.5 cores"}
+
+
+def cmd_status(a):
+    s = status()
+    if "--json" in a:
+        print(json.dumps(s)); return
+    print(f"Pixelorama {s['version'] or '?'}: {'installed' if s['installed'] else 'NOT installed'}, "
+          f"{'open now' if s['running'] else 'not running (uses nothing)'}; limits: {s['limits']}")
+    for r in s["recent"][:5]:
+        print(" ", time.strftime("%m-%d %H:%M", time.localtime(r["t"])), r["kind"], ", ".join(Path(f).name for f in r["files"]))
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help", "help"):
+        print(__doc__.strip()); return
+    cmds = {"new": cmd_new, "sheet": cmd_sheet, "export": cmd_export, "open": cmd_open, "status": cmd_status}
+    if a[0] not in cmds:
+        die(f"unknown command {a[0]} (try --help)")
+    cmds[a[0]](a[1:])
+
+
+if __name__ == "__main__":
+    main()

@@ -1096,6 +1096,59 @@ def app_file(name):
     return p
 
 
+
+# ── home VPN (WireGuard wg0 + its web page; see monarch-vpn) ─────────────
+VPN_DIR = HOME / "VPN"
+
+
+def vpn_state():
+    try:
+        d = json.loads(Path("/run/monarch/vpn.json").read_text())
+    except Exception:
+        return {"installed": Path("/etc/systemd/system/wg-dashboard.service").exists(), "up": False}
+    d["installed"] = True
+    d["stale"] = time.time() - d.get("t", 0) > 120
+    d["profiles"] = sorted(p.stem for p in VPN_DIR.glob("*.conf")) if VPN_DIR.is_dir() else []
+    d["lan"] = _lan_ip()
+    return d
+
+
+def _lan_ip():
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"], capture_output=True, text=True, timeout=3).stdout
+        for line in out.splitlines():
+            f = line.split()
+            if f[1] not in ("tailscale0", "wg0") and not f[1].startswith(("docker", "br-", "virbr")):
+                return f[3].split("/")[0]
+    except Exception:
+        pass
+    return ""
+
+
+def vpn_file(name, kind):
+    name = Path(name).name
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+        raise ValueError("no such profile")
+    p = VPN_DIR / (f"{name}.conf" if kind == "conf" else f"{name}-qr.png")
+    if not p.is_file():
+        raise ValueError("no such profile")
+    return p
+
+
+# ── sprites: Pixelorama + monarch-sprite (game art) ───────────────────────
+_PX = {"t": 0, "v": None}
+
+
+def sprites_state():
+    if time.time() - _PX["t"] > 30 or _PX["v"] is None:
+        try:
+            r = subprocess.run([LOCAL_BIN + "/monarch-sprite", "status", "--json"], capture_output=True, text=True, timeout=10, env=ENV)
+            _PX["v"] = json.loads(r.stdout)
+        except Exception as e:
+            _PX["v"] = {"installed": False, "error": str(e)}
+        _PX["t"] = time.time()
+    return _PX["v"]
+
 # ── status extras and routing ────────────────────────────────────────────
 def status_extra():
     bios = ""
@@ -1106,7 +1159,8 @@ def status_extra():
     cur = TASKS.get(NS["running"] or "")
     return {"notices_last": NOTICES[-1]["id"] if NOTICES else 0, "battery_bios": bios,
             "nightshift": {"running": cur["title"] if cur else "", "next": min([t["run_at"] for t in TASKS.values() if t.get("state") in ("scheduled", "waiting")] or [0])},
-            "playtest_building": GAMES.get(GBUILD["running"] or "", {}).get("name", "")}
+            "playtest_building": GAMES.get(GBUILD["running"] or "", {}).get("name", ""),
+            "pixelorama": {k: sprites_state().get(k) for k in ("installed", "version", "running")}}
 
 
 def get(path, q):
@@ -1138,6 +1192,13 @@ def get(path, q):
         return apps()
     if path == "/api/outbox":
         return outbox_list()
+    if path == "/api/sprites":
+        return sprites_state()
+    if path == "/api/vpn":
+        return vpn_state()
+    m = re.match(r"^/api/vpn/(conf|qr)/([^/]+)$", path)
+    if m:
+        return ("file", vpn_file(m.group(2), m.group(1)))
     m = re.match(r"^/api/outbox/([0-9a-f]{10})/([^/]+)$", path)
     if m:
         from urllib.parse import unquote

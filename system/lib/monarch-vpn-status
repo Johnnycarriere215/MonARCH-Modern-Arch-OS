@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+# Root-owned helper: writes the VPN's public status (names, addresses, last
+# handshake, traffic) to /run/monarch/vpn.json so the engine can show it
+# without root. Never writes keys.
+import json, os, sqlite3, subprocess, time
+OUT = "/run/monarch/vpn.json"
+DB = "/opt/wgdashboard/src/db/wgdashboard.db"
+now = int(time.time())
+up = subprocess.run(["ip", "link", "show", "wg0"], capture_output=True).returncode == 0
+web = subprocess.run(["systemctl", "is-active", "-q", "wg-dashboard"]).returncode == 0
+names, endpoint = {}, ""
+try:
+    c = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    for pid, name, rep in c.execute("select id, name, remote_endpoint from wg0"):
+        names[pid] = name; endpoint = endpoint or rep
+except Exception:
+    pass
+peers = []
+if up:
+    dump = subprocess.run(["wg", "show", "wg0", "dump"], capture_output=True, text=True).stdout.splitlines()[1:]
+    for line in dump:
+        f = line.split("\t")
+        if len(f) < 8:
+            continue
+        hs = int(f[4] or 0)
+        peers.append({"name": names.get(f[0], f[0][:8]), "ip": f[3], "last_seen": hs,
+                      "online": bool(hs) and now - hs < 180, "rx": int(f[5]), "tx": int(f[6])})
+os.makedirs("/run/monarch", exist_ok=True)
+tmp = OUT + ".tmp"
+with open(tmp, "w") as fh:
+    json.dump({"t": now, "up": up, "web": web, "port": 51820, "web_port": 10086,
+               "endpoint": endpoint, "peers": peers}, fh)
+os.chmod(tmp, 0o644); os.replace(tmp, OUT)

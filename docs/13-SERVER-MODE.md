@@ -274,10 +274,45 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
 
 ## Games — `monarch game`
 
-`monarch game new <name>` makes a Godot 4 project in `~/Games` set up for AI
-agents: `AGENTS.md` explains the pipeline, `opencode.json` adds Sculta (3D
+`monarch game new <name> [--2d|--3d]` makes a Godot 4 project in `~/Games`
+set up for AI agents (`--2d`: pixel-art settings and a starter sprite): `AGENTS.md` explains the pipeline, `opencode.json` adds Sculta (3D
 models from short scripts) and SoundCraft (the DAW, headless) as MCP tools.
 `monarch game models|check|run|open|agent <name>`.
+
+**Sprites (Pixelorama).** `monarch-sprite` is the bridge between the pixel
+editor Pixelorama (`pixelorama-bin` from the AUR) and Godot:
+`sheet` packs PNG frames into a sheet plus a SpriteFrames `.tres` for
+`AnimatedSprite2D/3D`; `export` runs Pixelorama headless on a `.pxo` or PNG
+(sheet, scale, tag, frame range); `open` opens the editor. Pixelorama runs only
+while it works, in a scope capped at 1.5 GB RAM and 1.5 cores, at nice 19 with
+idle disk priority, so it uses nothing in between. The menu entry is
+overridden to open it the same way. The game-dev AI rules tell agents to draw
+first versions as real PNGs and wire them up with `monarch-sprite`. The engine
+reports it in `/api/status` (`pixelorama`) and `/api/sprites` (recent work).
+
+## Home VPN — `monarch-vpn`
+
+WireGuard (`wg0`, 10.8.0.0/24, UDP 51820) with WGDashboard as its web page
+(port 10086), for reaching home from networks without Tailscale.
+
+- **Firewall (ufw):** 51820/udp from anywhere; 10086/tcp only from the home
+  LAN and the VPN subnet (Tailscale reaches it too); VPN clients may route out.
+  Forwarding: `/etc/sysctl.d/99-wireguard.conf`; NAT masquerade in `wg0.conf`.
+- **Public name:** `/usr/local/bin/duckdns-update.sh` on a 5-minute timer,
+  reading `/etc/duckdns.env` (mode 600). `monarch-vpn duckdns` asks for the
+  name and the token (hidden) and points every profile at it.
+- **Router:** forward UDP 51820 to the laptop's LAN address, and give the
+  laptop a fixed DHCP reservation. If the router's WAN address differs from
+  your public IP, the ISP uses CGNAT and port forwarding cannot work.
+- **Profiles:** `monarch-vpn export` writes `~/VPN/<name>.conf` and a QR PNG
+  (mode 600); `monarch-vpn qr <name>` draws the QR in the terminal.
+  The dashboard's **vpn** card shows who is connected, the QR codes and
+  profile downloads, so the MonARCH app on the PC and phone has them too.
+- **Web page password:** `monarch-vpn password` (you type it; it is stored as
+  a bcrypt hash only).
+- `monarch-vpn status`; a root timer writes the public status (names,
+  addresses, last handshake; never keys) to `/run/monarch/vpn.json` for the
+  engine (`/api/vpn`).
 
 ## Undo
 

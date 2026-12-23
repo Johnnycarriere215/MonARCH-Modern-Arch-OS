@@ -11,18 +11,29 @@ Read this first. You are working in a Godot 4.8 project on MonARCH.
 - **SoundCraft** — the DAW, headless (`soundcraft-cli`; MCP server
   `soundcraft`). `soundcraft-cli commands` lists every command. It may only
   read this project and write to `assets/audio/` and `music/`.
+- **Sprites** — pixel art for 2D games and for 3D billboards, decals, UI and
+  textures. The person edits art in **Pixelorama**; you draw the first version
+  as real PNGs with a short Pillow script (one palette, transparent
+  background, 1-px dark outline), into `art/<thing>/<anim>_<n>.png`. Then
+  `monarch-sprite sheet art/<thing>_<anim>.png art/<thing>/<anim>_*.png --fps 10 --name <anim> --godot`
+  writes the sheet + a SpriteFrames `.tres` for `AnimatedSprite2D` /
+  `AnimatedSprite3D`. A `.pxo` the person saved in Pixelorama is re-exported
+  with `monarch-sprite export art/<x>.pxo --sheet -o art/<x>.png`
+  (`--tag <anim>`, `--scale 4`). `monarch-sprite --help` for the rest.
 
 ## The pipeline
 1. Models: write `sculta/<name>.sculta`, then `monarch game models .`
    (or `sculta eval --strict --out assets/models/<name>.glb sculta/<name>.sculta
    --render /tmp/<name>.png` and LOOK at the PNG to check your work).
    Strict mode must pass; never use --no-strict to get past an error.
-2. Audio: build music/SFX with soundcraft-cli, bounce to `assets/audio/*.wav`.
-3. Scenes and scripts: `main.tscn`, `scripts/*.gd`. Load models with
+2. Sprites: PNG frames → `monarch-sprite sheet ... --godot` → use the `.tres`.
+   Tell the person they can touch them up with `monarch-sprite open art/<x>.png`.
+3. Audio: build music/SFX with soundcraft-cli, bounce to `assets/audio/*.wav`.
+4. Scenes and scripts: `main.tscn`, `scripts/*.gd`. Load models with
    `load("res://assets/models/<name>.glb")`.
-4. Check: `monarch game check .` (imports assets, compiles every script
+5. Check: `monarch game check .` (imports assets, compiles every script
    headless). Fix every error it prints before you say you are done.
-5. Play: `monarch game run .` (the person runs it; you cannot see the window).
+6. Play: `monarch game run .` (the person runs it; you cannot see the window).
 
 ## Rules
 - Small steps: change, check, commit (`git add -A && git commit -m ...`).
