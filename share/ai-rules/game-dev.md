@@ -141,3 +141,11 @@ when done; never start it in a loop or leave it running.
 - Complete, runnable scripts plus the exact scene setup ("Area2D named Hitbox
   with a CollisionShape2D child, layer 2, mask 3").
 - End with how to test it in-game in 2–3 steps and which values to tune.
+
+## The arcade
+Games in ~/Games are also played in the dashboard, in a browser on a PC or a
+phone. Keep them web-friendly: Compatibility renderer, no threads or native
+extensions, `ResourceLoader.list_directory()` instead of `DirAccess` for
+`res://` folders. They must be fully playable with arrows/WASD, Space, E, Enter
+and Esc (the phone's on-screen buttons send those). High scores only when the
+person asks for them.

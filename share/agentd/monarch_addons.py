@@ -10,6 +10,7 @@
   clipboard        a shared clipboard between the dashboard, apps and laptop
   backups          the PC's restic backups on this machine: list and delete
   ad blocking      AdGuard Home status and switches
+  (monarch_extras.py: arcade, gallery, notes, files, sites, briefing, ...)
   apps             the latest app builds, for download over the tailnet
 
 Everything here uses the engine's own helpers (event, ai_api, sh, ...), given
@@ -36,11 +37,15 @@ def init(engine_globals):
     for d in (STATE, DATA / "nightshift" / "reports", DATA / "nightshift" / "work", DATA / "playtest", DATA / "apps"):
         d.mkdir(parents=True, exist_ok=True)
     _load_notices(); _load_clips(); _load_tasks(); _load_games()
+    global X
+    import monarch_extras as X  # arcade, gallery, notes, files, sites, briefing
+    X.init()
 
 
 def start():
     for f in (nightshift_loop, notice_watch, playtest_loop):
         threading.Thread(target=f, daemon=True).start()
+    X.start()
 
 
 def ev(src, text, level="info"):
@@ -341,6 +346,7 @@ def _run_task(t):
     NS["running"] = None; NS["proc"] = None
     _save_tasks()
     o = rep.get("outcome")
+    X.on_task_done(t, o)
     title = f"Night shift: {t['title']}"
     if o in ("pushed", "merged"):
         notify("nightshift", title, f"done, {rep.get('files_changed', 0)} files changed, pushed to {rep.get('branch_target', 'main')}")
@@ -1226,6 +1232,9 @@ def game_new(b):
     ev("games", f"new {kind.upper()} game: {name} ({GAME_TOOLS[kind]})")
     res = {"name": d.name, "path": "~/" + str(d.relative_to(HOME)), "kind": kind, "tool": GAME_TOOLS[kind], "task": None}
     idea = (b.get("idea") or "").strip()
+    if idea and b.get("scores"):          # only when asked for
+        idea += "\n\n" + X.SCORE_RULES
+    X._SRC["t"] = 0
     if idea and b.get("when") != "none":
         res["task"] = game_task(d, kind, idea, b)
     return res
@@ -1277,7 +1286,8 @@ def status_extra():
     return {"notices_last": NOTICES[-1]["id"] if NOTICES else 0, "battery_bios": bios,
             "nightshift": {"running": cur["title"] if cur else "", "next": min([t["run_at"] for t in TASKS.values() if t.get("state") in ("scheduled", "waiting")] or [0])},
             "playtest_building": GAMES.get(GBUILD["running"] or "", {}).get("name", ""),
-            "pixelorama": {k: sprites_state().get(k) for k in ("installed", "version", "running")}}
+            "pixelorama": {k: sprites_state().get(k) for k in ("installed", "version", "running")},
+            **X.status_extra()}
 
 
 def get(path, q):
@@ -1325,10 +1335,13 @@ def get(path, q):
     m = re.match(r"^/api/apps/([^/]+)$", path)
     if m:
         return ("file", app_file(m.group(1)))
-    return None
+    return X.get(path, q)
 
 
 def post(path, b):
+    r = X.post(path, b)
+    if r is not None:
+        return r
     if path == "/api/clipboard":
         return clip_add(b.get("text"), b.get("from") or "dashboard")
     if path == "/api/clipboard/laptop":

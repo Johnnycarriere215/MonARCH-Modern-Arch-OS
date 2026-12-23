@@ -30,7 +30,8 @@
   <button id="maintBtn" class="ghost" title="Stop the server work to work on the machine, or shut it down for maintenance">⚒ maintenance</button>
   <button id="restartBtn" class="ghost" title="Restart the machine; it comes back on its own">⟳ restart</button>
   <button id="stopAll" class="danger" title="Stop the AI and every job now">■ stop all</button>
-  <button id="settingsBtn" class="ghost" title="Address and token">⚙</button>
+  <button id="palBtn" class="ghost" title="Find anything (Ctrl+K)">⌕</button>
+  <button id="settingsBtn" class="ghost" title="Settings">⚙</button>
 </header>
 
 <div id="warnings"></div>
@@ -50,6 +51,7 @@
       <g id="eyeBody">
         <path class="lid-fill" d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/>
         <g clip-path="url(#lidClip)">
+          <path id="veins" class="veins" d=""/>
           <g id="iris">
             <circle class="iris-bg" r="108"/>
             <g id="fibers"></g>
@@ -61,6 +63,7 @@
             <text id="pupilSub" class="pupil-sub" y="19" text-anchor="middle"></text>
           </g>
         </g>
+        <path id="lidTop" class="lid-shade" d=""/><path id="lidBot" class="lid-shade" d=""/>
         <g id="ripples" clip-path="url(#lidClip)"></g>
         <path class="lid-line" d="M-200 0 Q0 -243 200 0 Q0 200 -200 0Z"/>
         <circle class="canthus" cx="-200" cy="0" r="3"/><circle class="canthus" cx="200" cy="0" r="3"/>
@@ -74,8 +77,12 @@
 
 <section class="models" id="models" aria-label="local AI models"></section>
 
-<section class="work" id="work" aria-label="work on the machine">
-  <div class="wcard">
+<section class="cards" id="cards" aria-label="everything on the machine">
+  <div data-card="29" class="card wcard">
+    <h3><span>[29]</span> briefing <em id="brNote"></em></h3>
+    <div id="brBody" class="brief"></div>
+  </div>
+  <div data-card="13" class="card wcard">
     <h3><span>[13]</span> work on it <em id="workNote">from this device</em></h3>
     <div class="wbtns">
       <button id="sshBtn" title="A terminal on the machine (tmux: it keeps running if the connection drops)">⌁ ssh</button>
@@ -85,20 +92,12 @@
     </div>
     <p class="dim small" id="remoteNote"></p>
   </div>
-  <div class="wcard">
+  <div data-card="14" class="card wcard">
     <h3><span>[14]</span> ai keys <em>use these models like an API key: OpenCode, Codex, any app</em></h3>
     <div id="keyList" class="keylist"></div>
     <form id="keyForm" class="row"><input id="keyName" placeholder="name of the device, e.g. my pc" maxlength="40" autocomplete="off"><button>+ new key</button></form>
   </div>
-</section>
-
-<section class="addons" aria-label="night shift, playtest, clipboard, backups, ad blocking">
-  <div class="wcard ns">
-    <h3><span>[15]</span> night shift <em id="nsNote">coding and 3D models while you sleep</em>
-      <button type="button" id="nsAdd" class="mini">+ task</button></h3>
-    <div id="nsList" class="nslist"></div>
-  </div>
-  <div class="wcard games">
+  <div data-card="22" class="card wcard games">
     <h3><span>[22]</span> games <em id="gmNote">2D uses Pixelorama sprites · 3D uses Sculta models</em></h3>
     <form id="gmForm" class="gmform">
       <div class="row wrap">
@@ -112,19 +111,44 @@
       <div class="row wrap">
         <select id="gmWhen" title="when the AI builds it"><option value="now">AI builds it now</option><option value="tonight">AI builds it tonight (1:00)</option><option value="none">just make the project</option></select>
         <select id="gmModel" title="local model"><option value="fast">fast model</option><option value="code">code model</option><option value="chat">chat model</option></select>
+        <label class="check" title="the AI adds a score and a board you see here"><input type="checkbox" id="gmScores"> high scores</label>
         <button>make game</button>
+        <button type="button" id="gmIdeas" class="ghost" title="the machine's AI suggests a few small games">✧ give me ideas</button>
       </div>
+      <div id="gmIdeaList" class="ideas" hidden></div>
       <p class="dim small" id="gmTool"></p>
     </form>
     <div id="gmList" class="keylist"></div>
     <form id="gmMore" class="row wrap" hidden><select id="gmMoreName"></select><input id="gmMoreIdea" placeholder="what to add or change" autocomplete="off"><button>ask the AI</button></form>
   </div>
-  <div class="wcard">
+  <div data-card="15" class="card wcard ns">
+    <h3><span>[15]</span> night shift <em id="nsNote">coding and 3D models while you sleep</em>
+      <button type="button" id="nsAdd" class="mini">+ task</button></h3>
+    <div id="nsList" class="nslist"></div>
+  </div>
+  <div data-card="23" class="card wcard">
+    <h3><span>[23]</span> notes <em>the same on every device</em></h3>
+    <form id="ntForm" class="ntform"><textarea id="ntText" rows="2" placeholder="write something" aria-label="new note"></textarea>
+      <div class="row"><button name="kind" value="todo">+ to-do</button><button name="kind" value="note" class="ghost">+ note</button></div></form>
+    <div id="ntList" class="ntlist"></div>
+  </div>
+  <div data-card="27" class="card wcard">
+    <h3><span>[27]</span> gallery <em id="glNote">sprites and models from your games</em></h3>
+    <div id="glList" class="gallery"></div>
+  </div>
+  <div data-card="24" class="card wcard">
+    <h3><span>[24]</span> files <em>on the machine</em>
+      <label class="mini btn" title="upload into this folder">⇡ upload<input id="fsUp" type="file" multiple hidden></label></h3>
+    <div id="fsPath" class="fspath"></div>
+    <div id="fsUps"></div>
+    <div id="fsList" class="fslist"></div>
+  </div>
+  <div data-card="16" class="card wcard">
     <h3><span>[16]</span> playtest <em>Godot builds of your games, for the PC</em></h3>
     <div id="ptList" class="keylist"></div>
     <form id="ptForm" class="row"><select id="ptSrc" title="a Godot project on the machine"></select><input id="ptRepo" placeholder="or GitHub owner/name" autocomplete="off"><button>+ game</button></form>
   </div>
-  <div class="wcard">
+  <div data-card="17" class="card wcard">
     <h3><span>[17]</span> clipboard <em>shared between your devices</em>
       <button type="button" id="clipLaptop" class="ghost mini" title="Share what is copied on the machine">⇡ machine's</button>
       <button type="button" id="clipClear" class="ghost mini" title="Forget every clip">clear all</button></h3>
@@ -132,29 +156,41 @@
     <div id="clipList" class="keylist cliplist"></div>
     <div id="outList" class="keylist cliplist" title="Dropped on the remote desktop's “to my PC” box; offered for a day"></div>
   </div>
-  <div class="wcard">
+  <div data-card="18" class="card wcard">
     <h3><span>[18]</span> backups <em id="bkNote">your PC's projects, kept on the machine</em></h3>
     <div id="bkList" class="keylist"></div>
     <div class="row wrap" id="bkActs"></div>
   </div>
-  <div class="wcard">
+  <div data-card="25" class="card wcard">
+    <h3><span>[25]</span> sites <em>checked every few minutes</em></h3>
+    <div id="siList" class="keylist"></div>
+    <form id="siForm" class="row"><input id="siUrl" placeholder="example.com" autocomplete="off" inputmode="url"><button>watch</button></form>
+  </div>
+  <div data-card="26" class="card wcard">
+    <h3><span>[26]</span> devices <em id="dvNote">on your tailnet</em></h3>
+    <svg id="dvMap" class="dvmap" viewBox="0 0 320 190" role="img" aria-label="your devices around the machine"></svg>
+    <div id="dvList" class="keylist"></div>
+  </div>
+  <div data-card="28" class="card wcard">
+    <h3><span>[28]</span> AI report <em>what the models wrote, by day</em></h3>
+    <div id="arBars" class="arbars"></div>
+    <div id="arDay" class="arday"></div>
+  </div>
+  <div data-card="19" class="card wcard">
     <h3><span>[19]</span> ad blocking <em>for every device on your tailnet</em></h3>
     <div id="adState" class="adstate"></div>
   </div>
-  <div class="wcard">
-    <h3><span>[20]</span> apps <em>the MonARCH app for your PC and phone</em></h3>
-    <div id="appList" class="keylist"></div>
-  </div>
-  <div class="wcard">
+  <div data-card="21" class="card wcard">
     <h3><span>[21]</span> vpn <em>your home network from anywhere (WireGuard)</em></h3>
     <div id="vpnState" class="adstate"></div>
     <div id="vpnList" class="keylist"></div>
     <p class="vpnqr" id="vpnQr" hidden><img id="vpnQrImg" alt="VPN profile QR code"><span class="dim small">Scan it in the WireGuard app: + → Scan from QR code. Anyone who sees this code can join your VPN.</span></p>
   </div>
-</section>
-
-<section class="deck">
-  <div class="panel" id="p-jobs">
+  <div data-card="20" class="card wcard">
+    <h3><span>[20]</span> apps <em>the MonARCH app for your PC and phone</em></h3>
+    <div id="appList" class="keylist"></div>
+  </div>
+  <div data-card="09" class="card panel" id="p-jobs">
     <h3><span>[09]</span> jobs <em id="jobCount"></em></h3>
     <form id="jobForm" class="row wrap">
       <select id="jobType"><option value="transcribe">transcribe</option><option value="edit">edit video</option></select>
@@ -165,13 +201,13 @@
     </form>
     <div id="jobs" class="list"></div>
   </div>
-  <div class="panel" id="p-files">
+  <div data-card="10" class="card panel" id="p-files">
     <h3><span>[10]</span> footage dump</h3>
     <label id="drop" class="drop">⇣ drop footage here, or click<input id="fileInput" type="file" multiple hidden></label>
     <div id="uploads"></div>
     <div id="files" class="list"></div>
   </div>
-  <div class="panel" id="p-chat">
+  <div data-card="11" class="card panel" id="p-chat">
     <h3 class="chathead"><span>[11]</span> chat <em id="chatModel"></em>
       <select id="chatMode" title="Rules the chat follows (edit them: ✎ rules)"><option value="">plain</option></select>
       <button type="button" id="rulesBtn" class="ghost mini" title="Edit the AI rules">✎ rules</button>
@@ -179,7 +215,7 @@
     <div id="chatLog" class="list chat"></div>
     <form id="chatForm" class="row"><span class="prompt">❯</span><input id="chatInput" placeholder="ask the chat model" autocomplete="off"><button>send</button></form>
   </div>
-  <div class="panel" id="p-events">
+  <div data-card="12" class="card panel" id="p-events">
     <h3><span>[12]</span> live events <em>following</em></h3>
     <div id="events" class="list mono"></div>
   </div>
@@ -240,13 +276,43 @@
   </form>
 </dialog>
 
+<dialog id="prefsDlg" class="wide prefs">
+  <form method="dialog">
+    <h3>:: settings <em class="dim">saved on this device</em></h3>
+    <div class="prefs-in">
+      <h4>the eye</h4>
+      <label class="check"><input type="checkbox" data-set="follow"> follow my cursor</label>
+      <label class="check"><input type="checkbox" data-set="react"> react to clicks and taps</label>
+      <label class="check"><input type="checkbox" data-set="moods"> moods <span class="dim small">sleepy at night, bloodshot when hot, wide for news, happy when something works, red when something is down</span></label>
+      <label class="line">style <select id="setEye"></select></label>
+      <h4>look and sound</h4>
+      <label class="line">theme <select id="setTheme"></select></label>
+      <label class="check"><input type="checkbox" data-set="sounds"> sounds <button type="button" class="ghost mini" id="sndTry">try them</button></label>
+      <label class="line">screensaver <select data-set="saver"><option value="0">off</option><option value="5">after 5 minutes</option><option value="10">after 10 minutes</option><option value="30">after 30 minutes</option></select> <button type="button" class="ghost mini" id="saverTry">show it now</button></label>
+      <h4>arcade</h4>
+      <label class="line">name on the score boards <input data-set="player" maxlength="24" placeholder="player" autocomplete="off"></label>
+      <h4>cards</h4>
+      <p class="dim small">Untick a card to hide it on this device. ↑ ↓ change the order.</p>
+      <p id="arrangeRow" hidden><button type="button" id="arrangeBtn">▦ move and resize the windows</button></p>
+      <div id="setCards" class="setcards"></div>
+      <button type="button" class="ghost" id="setReset">put the cards back as they were</button>
+      <h4>AI rules</h4>
+      <button type="button" id="prefsRules" class="ghost">✎ edit the AI rules</button>
+      <h4>connection</h4>
+      <p class="dim small">Only needed if this device should talk to another machine, or its token changed.</p>
+      <button type="button" id="prefsConnect" class="ghost">change address or token…</button>
+    </div>
+    <div class="row"><span class="grow"></span><button value="close" autofocus>done</button></div>
+  </form>
+</dialog>
+
 <dialog id="settings">
   <form method="dialog">
     <h3>:: connect</h3>
     <p class="dim">Where this machine's dashboard engine is (leave empty when this page is served by it; from a website, its secure Link address: <code>monarch link web</code>), and its token: <code>cat ~/.config/monarch/agent.token</code></p>
     <label>address <input id="apiBase" placeholder="https://your-machine.your-tailnet.ts.net"></label>
     <label>token <input id="apiToken" type="password" autocomplete="off"></label>
-    <div class="row"><button value="save" id="saveSettings">save</button><button value="cancel" class="ghost">cancel</button><span class="grow"></span><button type="button" id="settingsRules" class="ghost">✎ AI rules</button></div>
+    <div class="row"><button value="save" id="saveSettings">save</button><button value="cancel" class="ghost">cancel</button></div>
   </form>
 </dialog>
 
@@ -342,7 +408,47 @@
     <div class="row"><button type="button" data-copy="#cmdLine">copy</button><span class="grow"></span><button value="close" class="ghost">close</button></div>
   </form>
 </dialog>
+
+<dialog id="palDlg" class="pal">
+  <input id="palIn" placeholder="find a card, a game, an action…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palList">
+  <div id="palList" role="listbox"></div>
+</dialog>
+
+<dialog id="arcDlg" class="arcade">
+  <div class="arcbar"><b id="arcName"></b><span id="arcMsg" class="dim small"></span><span class="grow"></span>
+    <button type="button" id="arcBug" title="write down something that is wrong">✎ bug</button>
+    <button type="button" id="arcFull" class="ghost" title="full screen">⛶</button>
+    <button type="button" id="arcClose" class="ghost" title="stop playing">✕</button></div>
+  <form id="arcBugForm" class="row" hidden><input id="arcBugText" placeholder="what is wrong? it goes on this game's list, not to the AI yet" autocomplete="off" maxlength="2000"><button>add to the list</button></form>
+  <div id="arcStage" class="arcstage"></div>
+</dialog>
+
+<dialog id="gameDlg" class="wide">
+  <form method="dialog">
+    <h3>:: <span id="gdName"></span> <em id="gdNote" class="dim"></em></h3>
+    <div class="gd-in">
+      <h4>bugs <em class="dim">nothing goes to the AI until you send it</em></h4>
+      <div id="gdBugs" class="bugs"></div>
+      <div class="row"><input id="gdBugText" placeholder="add a bug" autocomplete="off" maxlength="2000"><button type="button" id="gdBugAdd">+ add</button></div>
+      <div class="row wrap" id="gdSendRow"><button type="button" id="gdSend"></button>
+        <select id="gdWhen" title="when the AI works on it"><option value="now">now</option><option value="tonight">tonight (1:00)</option></select>
+        <select id="gdModel" title="local model"><option value="fast">fast model</option><option value="code">code model</option><option value="chat">chat model</option></select></div>
+      <h4>high scores</h4>
+      <div id="gdScores"></div>
+      <h4>more</h4>
+      <div class="row wrap" id="gdActs"></div>
+      <p class="dim small" id="gdShare"></p>
+    </div>
+    <div class="row"><span class="grow"></span><button value="close" class="ghost">close</button></div>
+  </form>
+</dialog>
+
+<dialog id="picDlg"><form method="dialog"><h3>:: <span id="picName"></span></h3><div id="picBox" class="picbox"></div><p id="picInfo" class="dim small"></p><div class="row"><span class="grow"></span><button value="close" class="ghost">close</button></div></form></dialog>
+
+<div id="saverInfo" class="saverinfo" hidden><b id="svClock"></b><span id="svText"></span></div>
+<div id="arrangeBar" class="arrangebar" hidden>drag a title to move a window, drag its corner to resize <button type="button" id="arrangeDone">done</button></div>
 <script src="themes.js"></script>
 <script src="app.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

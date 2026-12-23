@@ -20,6 +20,11 @@ async function api(path, opts = {}) {
 }
 const post = (p, b) => api(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b ?? {}) });
 
+// ── settings of this device (the ⚙ menu; new ones go here too) ───────────
+const SET = Object.assign({ follow: true, react: true, moods: true, sounds: false, saver: 10, player: "" },
+  (() => { try { return JSON.parse(localStorage.getItem("monarch.set")) || {}; } catch { return {}; } })());
+function setPref(k, v) { SET[k] = v; localStorage.setItem("monarch.set", JSON.stringify(SET)); }
+
 // ── formatting ──────────────────────────────────────────────────────────
 const gib = (b) => (b / 1073741824).toFixed(1);
 const rate = (b) => b > 1048576 ? [(b / 1048576).toFixed(1), "MB/s"] : [(b / 1024).toFixed(0), "KB/s"];
@@ -162,7 +167,7 @@ function eyePoint(cx, cy) {   // a point on the screen in the eye's own coordina
   const k = 460 / r.width; return [(cx - r.left) * k - 230, (cy - r.top) * k - 150];
 }
 function look() {
-  const p = PTR.on && eyePoint(PTR.x, PTR.y);
+  const p = PTR.on && SET.follow && eyePoint(PTR.x, PTR.y);
   if (p) { const d = Math.hypot(p[0], p[1]) || 1, f = d / (d + 130); gaze = [p[0] / d * f * 78, p[1] / d * f * 34]; } else gaze = busyGaze;
   $("#eye").classList.toggle("follow", !!p);
   $("#iris").style.transform = `translate(${gaze[0].toFixed(1)}px, ${gaze[1].toFixed(1)}px)`;
@@ -182,6 +187,8 @@ addEventListener("pointermove", (e) => {
 function letGo() { PTR.on = false; look(); }
 document.documentElement.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") letGo(); });
 function hitEye(cx, cy) {
+  if (!SET.react) return;
+  MOOD.wake = Date.now() + 20000;   // poked: awake for a while
   const p = eyePoint(cx, cy); if (!p) return;
   const inside = inLid(p[0], p[1]), a = Math.atan2(p[1], p[0]);
   if (!inside) { const d = rayToLid(a, 0); p[0] = Math.cos(a) * d; p[1] = Math.sin(a) * d; }
@@ -213,6 +220,7 @@ function eye(s) {
   const top = list.sort((x, y) => y[1].level - x[1].level)[0];
   busyGaze = top && top[1].level > 0.3 ? [Math.cos(nodeAngle[top[0]]) * 46, Math.sin(nodeAngle[top[0]]) * 16] : [0, 0];
   look();
+  moodTick(s);
   const busy = s.ai.busy || s.jobs.running > 0;
   $("#eye").classList.toggle("busy", busy);
   $("#pupilText").textContent = s.ai.busy ? (s.ai.tokens_per_s || 0).toFixed(1) : Math.round(s.cpu.total) + "%";
@@ -248,13 +256,56 @@ setInterval(() => {
   rainStep();
   if (performance.now() - lastDraw > 60) drawEye();
 }, 83);
+// ── moods: lids, veins and colour say how the machine is ─────────────────
+const MOOD = { name: "", flash: "", until: 0, wake: 0, top: 0, bot: 0, drawn: "" };
+const MOOD_SAY = { asleep: "asleep: the machine is in maintenance or not answering", sleepy: "sleepy: it is late and quiet", hot: "bloodshot: the machine is running hot",
+  alert: "wide open: something new happened", happy: "happy: something just worked", worried: "red: something is down and needs you" };
+//              upper lid, lower lid: 0 open … 1 shut
+const MOOD_LID = { asleep: [1, 0], sleepy: [0.5, 0.1], happy: [0, 0.4], hot: [0.14, 0.08] };
+const VEINS = (() => { const r = seeded(11); let d = "";   // from both corners toward the iris
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { let x = 196 * s, y = 0, a = (i - 3) * 0.2; d += `M${x} 0`;
+    for (let k = 0; k < 5; k++) { x -= s * (10 + r() * 9); y += Math.sin(a) * 11 + (r() - 0.5) * 9; d += ` L${x.toFixed(1)} ${y.toFixed(1)}`; if (k === 2 && r() < 0.6) d += ` l${(-s * 9).toFixed(1)} ${(r() * 14 - 7).toFixed(1)} M${x.toFixed(1)} ${y.toFixed(1)}`; } }
+  return d; })();
+$("#veins").setAttribute("d", VEINS);
+function moodFlash(name, ms) { MOOD.flash = name; MOOD.until = Date.now() + ms; moodTick(LAST); }
+function moodTick(s) {
+  const now = Date.now(), h = new Date().getHours(); let m = "";
+  if (!SET.moods) m = "";
+  else if (now < MOOD.until) m = MOOD.flash;
+  else if (!s || s.maintenance) m = now < MOOD.wake ? "" : "asleep";
+  else if (s.sites_down?.length || s.battery?.on_battery) m = "worried";
+  else if ((s.cpu.temp || 0) >= 85) m = "hot";
+  else if ((h >= 23 || h < 6) && !s.ai.busy && !s.jobs.running && s.cpu.total < 35 && now > MOOD.wake) m = "sleepy";
+  if (m === MOOD.name) return;
+  MOOD.name = m;
+  $("#eye").classList.toggle("worried", m === "worried"); document.querySelector(".eyebox").classList.toggle("wide", m === "alert");
+  document.querySelector(".eyebox").title = MOOD_SAY[m] || ""; $("#veins").style.opacity = m === "hot" ? 0.8 : 0;
+  wake(1500);
+}
+const lidCurve = (up, v) => (up ? -243 + v * 443 : 200 - v * 443);   // control point of a lid's edge
+function lidPath(up, v) { const q = lidCurve(up, v).toFixed(1); return up ? `M-200 0 Q0 -243 200 0 Q0 ${q} -200 0Z` : `M-200 0 Q0 200 200 0 Q0 ${q} -200 0Z`; }
+function moodStep() {
+  const [a, b] = MOOD_LID[MOOD.name] || [0, 0], k = ease(0.22);
+  MOOD.top += (a - MOOD.top) * k; MOOD.bot += (b - MOOD.bot) * k;
+  if (EYE !== "rumb") return;
+  const key = MOOD.top.toFixed(3) + MOOD.bot.toFixed(3); if (key === MOOD.drawn) return; MOOD.drawn = key;
+  $("#lidTop").setAttribute("d", MOOD.top > 0.01 ? lidPath(true, MOOD.top) : ""); $("#lidBot").setAttribute("d", MOOD.bot > 0.01 ? lidPath(false, MOOD.bot) : "");
+}
+const P2 = {};
+function moodCanvas(c, C) {   // the same lids and veins on the canvas eyes
+  if (MOOD.name === "hot") { c.save(); clipLid(c); c.strokeStyle = hexA(C.red, 0.8); c.lineWidth = 1.1; c.stroke(P2.v ||= new Path2D(VEINS)); c.restore(); }
+  for (const [up, v] of [[true, MOOD.top], [false, MOOD.bot]]) { if (v < 0.01) continue;
+    const p = new Path2D(lidPath(up, v)); c.save(); c.globalCompositeOperation = "destination-out"; c.fill(p); c.lineWidth = 3; c.stroke(p); c.restore();
+    c.strokeStyle = C.acc; c.lineWidth = LW; c.stroke(p); }
+}
+
 // one frame of the canvas eyes; TK is how much of a normal 83 ms step has passed
 let lastDraw = 0, TK = 1;
 const ease = (k) => 1 - (1 - k) ** TK;
 function drawEye() {
   const now = performance.now(); TK = Math.min(2, (now - lastDraw) / 83); lastDraw = now;
   HIT.v *= 0.78 ** TK; HIT.age += 0.083 * TK;
-  flameStep(); eyeStep();
+  moodStep(); flameStep(); eyeStep();
 }
 // blink now and then
 setInterval(() => { if (!document.hidden && EYE === "rumb" && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
@@ -302,22 +353,22 @@ function flameStep() {
   if (key !== fsize) { FC.width = Math.round(r.width * dpr); FC.height = Math.round(r.height * dpr); fsize = key; }
   const sc = FC.width / 460; ft += 0.083 * TK;
   const demo = /[?&]demo=1/.test(location.search);   // ?demo=1: preview the eye as if the AI were writing
-  const busy = demo || $("#eye").classList.contains("busy"), writing = demo || rainOn, heat = (busy ? 1 : 0.7) + HIT.v * 0.7;
+  const busy = demo || $("#eye").classList.contains("busy"), writing = demo || rainOn, heat = (busy ? 1 : 0.7) + HIT.v * 0.7 + (MOOD.name === "happy" || MOOD.name === "hot" ? 0.35 : 0) - MOOD.top * 0.35;
   const ek = ease(PTR.on ? 0.45 : 0.12); gx += ((gaze[0] * 0.9) - gx) * ek; gy += ((gaze[1] * 0.4) - gy) * ek;
   for (let b = 0; b < NB; b++) BUCK[b] = nearAct((b / NB) * Math.PI * 2 - Math.PI);
   // the fire field
-  const t = ft;
+  const t = ft, fh = FH * (1 - MOOD.top * 0.9) * (1 - MOOD.bot * 0.35);
   for (let j = 0, p = 0; j < GH; j++) {
     const y = (j - GH / 2) * 2 + 1;
     for (let i = 0; i < GW; i++, p += 4) {
-      const x = (i - GW / 2) * 2 + 1, xn = x / FW, yn = y / (FH * (1 - 0.18 * xn * xn)), e = Math.sqrt(xn * xn + yn * yn);
+      const x = (i - GW / 2) * 2 + 1, xn = x / FW, yn = y / (fh * (1 - 0.18 * xn * xn)), e = Math.sqrt(xn * xn + yn * yn);
       let I = 0, A = 0;
       if (e < 0.985) {   // inside: churning fire streaming out from the pupil, white-hot near it
         const dx = x - gx, dy = (y - gy) * 2.3, rr = Math.sqrt(dx * dx + dy * dy), a = Math.abs(Math.atan2(dy, dx));
         const n = fbm(a * 3.4 + vn(rr * 0.03, t * 0.2) * 1.5, rr * 0.05 - t * 1.1), n2 = vn(x * 0.05 + t * 0.4, y * 0.07 - t * 0.6);
         I = 0.3 + 0.85 * Math.exp(-rr / 62) + (n - 0.5) * 0.8 + (n2 - 0.5) * 0.3;
         // the cat's pupil: a dark slit that fades into the fire, hottest at its edge
-        const pw = slitW * Math.max(0, 1 - ((y - gy) / (FH * 1.05)) ** 2) + 0.01, pd = Math.abs(x - gx) / pw;
+        const pw = slitW * Math.max(0, 1 - ((y - gy) / (fh * 1.05)) ** 2) + 0.01, pd = Math.abs(x - gx) / pw;
         if (pd < 2.4) { const k = Math.min(1, Math.max(0, (pd - 0.55) / 1.1)); I = I * k * k + Math.exp(-((pd - 1.15) ** 2) * 2.5) * 0.45 * k; }
         const rim = Math.min(1, Math.max(0, (e - 0.8) / 0.185)); I = I * (1 - rim * rim) + (0.95 + (n2 - 0.5) * 0.4) * rim * rim;   // blend into the flames
         A = 1;
@@ -665,7 +716,8 @@ function eyeStep() {
   const ek = ease(PTR.on ? 0.45 : 0.12); E.egx += (gaze[0] - E.egx) * ek; E.egy += (gaze[1] - E.egy) * ek;
   fx.setTransform(sc, 0, 0, sc, FC.width / 2, FC.height / 2);
   fx.clearRect(-230, -150, 460, 300);
-  fx.save(); draw(fx, S); fx.restore();
+  if (MOOD.name === "worried") C.acc = C.red;
+  fx.save(); draw(fx, S); moodCanvas(fx, C); fx.restore();
   if (HIT.age < 0.7) {   // the click itself: a ring spreading from where it landed
     const q = HIT.age / 0.7; fx.save(); clipLid(fx); fx.strokeStyle = C.acc;
     for (const d of [0, 0.18]) if (q > d) { fx.globalAlpha = (1 - q) * (d ? 0.4 : 0.9); fx.lineWidth = 2; fx.beginPath(); fx.arc(HIT.x, HIT.y, (q - d) * 170, 0, 7); fx.stroke(); }
@@ -870,7 +922,6 @@ function openSettings(msg) {
   if (msg) $("#settings p").firstChild.textContent = msg + " ";
   if (!$("#settings").open) $("#settings").showModal();
 }
-$("#settingsBtn").onclick = () => openSettings();
 $("#saveSettings").onclick = () => {
   cfg.base = $("#apiBase").value.trim().replace(/\/$/, ""); cfg.token = $("#apiToken").value.trim();
   localStorage.setItem("monarch.base", cfg.base); localStorage.setItem("monarch.token", cfg.token); tick(true);
@@ -1165,7 +1216,7 @@ async function rulesShow() {
   $("#settings").open && $("#settings").close();
   $("#rulesDlg").showModal(); RCUR = null; rulesOpen(($("#chatMode").value || "general-coding"));
 }
-$("#rulesBtn").onclick = rulesShow; $("#settingsRules").onclick = rulesShow;
+$("#rulesBtn").onclick = rulesShow;
 $("#rulesTabs").onclick = (e) => { const b = e.target.closest("[data-rule]"); if (b && b.dataset.rule !== RCUR) rulesOpen(b.dataset.rule); };
 $("#rulesText").addEventListener("input", () => { $("#rulesTabs [aria-selected=true]")?.classList.toggle("dirty", $("#rulesText").value !== RSAVED); });
 $("#rulesText").addEventListener("keydown", (e) => {
@@ -1472,25 +1523,18 @@ document.addEventListener("click", async (e) => {
 // games: 2D (Pixelorama sprites) or 3D (Sculta models)
 const GM_TOOL = { "2d": "2D: the AI draws every sprite as pixel art and wires it into Godot; you touch them up in Pixelorama.", "3d": "3D: the AI builds every model as a Sculta script (low-poly GLB) and puts it in the scenes." };
 const GM_STATE = { scheduled: "AI scheduled", waiting: "AI waiting", running: "AI building…", done: "AI done", failed: "AI failed", needs_review: "needs a look", cancelled: "cancelled" };
-let GML = null;
+let GML = null, ARC = [];
 const gmKind = () => document.querySelector('input[name="gmKind"]:checked')?.value || "2d";
 function gmToolNote() {
   const k = gmKind(), px = GML?.pixelorama, warn = k === "2d" ? (px && !px.installed ? " (Pixelorama is not installed on the machine)" : "") : (GML && !GML.sculta ? " (Sculta is not installed on the machine)" : "");
   $("#gmTool").textContent = GM_TOOL[k] + warn;
 }
 async function gmRefresh() {
-  try { GML = await api("/api/games"); } catch { return; }
+  try { [GML, ARC] = await Promise.all([api("/api/games"), api("/api/arcade").then((r) => r.games)]); } catch { return; }
   const px = GML.pixelorama || {};
   $("#gmNote").textContent = `2D uses Pixelorama sprites${px.installed ? ` (${px.version || "installed"}${px.running ? ", open now" : ""})` : " (not installed)"} · 3D uses Sculta models${GML.sculta ? "" : " (not installed)"}`;
   gmToolNote();
-  $("#gmList").innerHTML = GML.games.map((g) => {
-    const t = g.task, st = t ? (GM_STATE[t.state] || t.state) : "";
-    const art = g.kind === "2d" ? `${g.sprites} sprite${g.sprites === 1 ? "" : "s"}${g.pxo ? ` · ${g.pxo} .pxo` : ""}` : `${g.models} model${g.models === 1 ? "" : "s"}`;
-    return `<div class="kr"><b>${esc(g.name)} <span class="tag k${g.kind}">${g.kind.toUpperCase()}</span></b><span>${esc(g.tool)} · ${art}${st ? ` · <span class="st ${t.state === "running" ? "running" : ""}">${esc(st)}</span>` : ""}</span><span class="acts">`
-      + `<button class="ghost" data-gm="more" data-n="${esc(g.name)}" title="ask the AI to add or change something">+ ask</button>`
-      + (g.kind === "2d" ? `<button class="ghost" data-gm="art" data-n="${esc(g.name)}" title="open its sprites in Pixelorama on the machine">art</button>` : "")
-      + `<button class="ghost" data-gm="play" data-p="${esc(g.path)}" title="build it for the PC in playtest">▶</button></span></div>`;
-  }).join("") || `<p class="dim small">No games yet. Name one, pick 2D or 3D, describe it, and the AI makes it.</p>`;
+  gmList();
   const sel = $("#gmMoreName"), keep = sel.value;
   sel.innerHTML = GML.games.map((g) => `<option value="${esc(g.name)}">${esc(g.name)} (${g.kind.toUpperCase()})</option>`).join("");
   if (keep) sel.value = keep;
@@ -1501,8 +1545,8 @@ $("#gmForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const w = $("#gmWhen").value; let when = w;
   if (w === "tonight") { const d = new Date(); d.setHours(25, 0, 0, 0); when = String(d.getTime() / 1000); }
-  const b = { name: $("#gmName").value.trim(), kind: gmKind(), idea: $("#gmIdea").value.trim(), when, model: $("#gmModel").value };
-  const btn = e.target.querySelector("button:last-of-type"); btn.disabled = true; btn.textContent = "making…";
+  const b = { name: $("#gmName").value.trim(), kind: gmKind(), idea: $("#gmIdea").value.trim(), when, model: $("#gmModel").value, scores: $("#gmScores").checked };
+  const btn = e.target.querySelector("button:not([type])"); btn.disabled = true; btn.textContent = "making…";
   try {
     const r = await post("/api/games", b);
     flash(`${r.name}: ${r.kind.toUpperCase()} game made (${r.tool})` + (r.task ? (w === "now" ? ", the AI is building it" : ", the AI builds it tonight") : ""));
@@ -1520,7 +1564,7 @@ document.addEventListener("click", async (e) => {
   if (g.dataset.gm === "more") { $("#gmMoreName").value = g.dataset.n; $("#gmMoreIdea").focus(); return; }
   try {
     if (g.dataset.gm === "art") { const r = await post(`/api/games/${encodeURIComponent(g.dataset.n)}/open-art`, {}); flash(`Pixelorama opens on the machine: ${r.opened.join(", ") || "no sprites yet"}`); }
-    if (g.dataset.gm === "play") { await post("/api/playtest", { source: g.dataset.p }); flash("added to playtest: building it now"); ptRefresh(); }
+    if (g.dataset.gm === "pc") { await post("/api/playtest", { source: g.dataset.p }); flash("added to playtest: building it now"); ptRefresh(); }
   } catch (err) { flash("games: " + err.message); }
 });
 
@@ -1565,17 +1609,23 @@ function chatProjects() {
   const keep = localStorage.getItem("monarch.chatmode"); if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
 }
 
-let addN = 0, lastNs = 0;
+// Each card asks the machine only while it is on the screen, and at its own
+// pace: [card, function, seconds]. Hidden and scrolled-away cards cost nothing.
+const CARDS = [["15", () => nsRefresh(), 10], ["22", () => gmRefresh(), 10], ["17", () => { clipRefresh(); outRefresh(); }, 10], ["16", () => ptRefresh(), 30],
+  ["18", () => bkRefresh(), 60], ["19", () => adRefresh(), 60], ["21", () => vpnRefresh(), 20], ["20", () => appsRefresh(), 300], ["09", () => refreshJobs(), 6], ["10", () => refreshFiles(), 10], ["12", () => refreshEvents(), 2]];
+const SEEN = new Set(), RAN = {};
+const SEER = new IntersectionObserver((es) => { for (const e of es) { const k = e.target.dataset.card; e.isIntersecting ? SEEN.add(k) : SEEN.delete(k); } if (last) cardsTick(); }, { rootMargin: "200px" });
+document.querySelectorAll(".card").forEach((c) => SEER.observe(c));
+function cardsTick(now) {   // now: a card number (or "all") to read again at once
+  const t = Date.now();
+  for (const [k, f, s] of CARDS) if (now === "all" ? SEEN.has(k) : now === k || (SEEN.has(k) && t - (RAN[k] || 0) >= s * 1000 - 500)) { RAN[k] = t; Promise.resolve().then(f).catch(() => {}); }
+}
+let lastNs = "";
 function addonsTick(s) {
-  const nsChanged = s.nightshift && (s.nightshift.running || "") + s.notices_last !== lastNs;
-  if (addN % 5 === 0 || nsChanged) { nsRefresh(); lastNs = (s.nightshift?.running || "") + s.notices_last; }
-  if (addN % 5 === 0) { clipRefresh(); outRefresh(); }
-  if (addN % 15 === 0 || (s.playtest_building && addN % 5 === 0)) ptRefresh();
-  if (addN % 30 === 0) { bkRefresh(); adRefresh(); }
-  if (addN % 10 === 0) vpnRefresh();
-  if (addN % 5 === 0 || nsChanged) gmRefresh();
-  if (addN % 150 === 0) appsRefresh();
-  addN++;
+  const ns = (s.nightshift?.running || "") + s.notices_last + (s.arcade_building || "") + (s.playtest_building || "");
+  if (ns !== lastNs) { lastNs = ns; for (const k of ["15", "22", "16"]) delete RAN[k]; }
+  cardsTick();
+  try { window.onStatus?.(s); } catch (e) { console.error(e); }   // one card must not make the machine look offline
 }
 
 let n = 0;
@@ -1589,12 +1639,11 @@ async function tick(all) {
     if (rs) showRestarting(rs); else { $("#live").className = "live"; $("#live").textContent = "● live"; }
     const ai = s.ai; $("#chatModel").textContent = ai.model === "chat" ? (ai.names?.chat || "chat model") : ai.model ? "the coding model is loaded" : "no model loaded";
     nodes(s); models(s.ai); wires(); eye(s); if (!rs) readout(s); warnings(s); if (!rs) work(s);
-    if (all || n % 3 === 0) { refreshJobs(); refreshFiles(); }
-    refreshEvents();
+    if (all === true) cardsTick("all");
   } catch (e) {
     const rs = cfg.token && restarting(null);
     if (rs) showRestarting(rs);
-    else { document.body.classList.remove("restarting"); $("#live").className = "live off"; $("#live").textContent = "● offline"; }
+    else { moodTick(null); document.body.classList.remove("restarting"); $("#live").className = "live off"; $("#live").textContent = "● offline"; }
     if (!cfg.token) openSettings("Paste this machine's token.");
   }
   n++;

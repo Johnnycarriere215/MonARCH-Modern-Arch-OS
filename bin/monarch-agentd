@@ -25,10 +25,10 @@ it once per browser.
   GET  /files/<name>            download an output
 """
 import json
-import hmac, os, re, shutil, signal, subprocess, sys, threading, time, uuid, secrets, urllib.request
+import gzip, hmac, os, re, shutil, signal, subprocess, sys, threading, time, uuid, secrets, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, quote, unquote
 
 HOME = Path.home()
 MONARCH = Path(__file__).resolve().parent.parent
@@ -335,7 +335,8 @@ def link_state():
     except Exception:
         return {"connected": False}
     me = d.get("Self") or {}
-    peers = [{"name": p.get("HostName"), "online": p.get("Online", False)} for p in (d.get("Peer") or {}).values()]
+    peers = [{"name": p.get("HostName"), "online": p.get("Online", False), "os": p.get("OS", ""),
+              "ip": (p.get("TailscaleIPs") or [""])[0], "seen": p.get("LastSeen", ""), "direct": bool(p.get("CurAddr"))} for p in (d.get("Peer") or {}).values()]
     return {"connected": d.get("BackendState") == "Running", "address": (me.get("TailscaleIPs") or [""])[0],
             "name": (me.get("DNSName") or "").rstrip("."), "devices": peers}
 
@@ -343,7 +344,19 @@ def link_state():
 _slow = {"t": 0, "data": {}}
 
 
+_stat = {"t": 0, "v": None}
+_stat_lock = threading.Lock()
+
+
 def status():
+    """One measurement serves every device that asks within a second."""
+    with _stat_lock:
+        if not _stat["v"] or time.time() - _stat["t"] > 1:
+            _stat["v"] = _status(); _stat["t"] = time.time()
+        return _stat["v"]
+
+
+def _status():
     now = time.time()
     cpu = cpu_times(); rx, tx = net_bytes()
     pc, pn, pt = _prev["cpu"], _prev["net"], _prev["t"]
@@ -1595,7 +1608,12 @@ class H(BaseHTTPRequestHandler):
 
     def send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else (json.dumps(body) if ctype == "application/json" else body).encode()
+        packed = len(data) > 2000 and "gzip" in self.headers.get("Accept-Encoding", "") and not ctype.startswith(("image/", "font/", "video/"))
+        if packed:
+            data = gzip.compress(data, 5)
         self.send_response(code)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
@@ -1608,10 +1626,11 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", MIME.get(p.suffix.lower(), "application/octet-stream"))
         self.send_header("Content-Length", str(p.stat().st_size))
         if download:
-            self.send_header("Content-Disposition", f'attachment; filename="{p.name}"')
+            # any name is safe here: quotes, line breaks and other alphabets are escaped
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(p.name, safe='')}")
         self.cors(); self.end_headers()
         with p.open("rb") as fh:
-            shutil.copyfileobj(fh, self.wfile)
+            shutil.copyfileobj(fh, self.wfile, 1 << 20)
 
     def authed(self):
         a = self.headers.get("Authorization", "")
@@ -1642,6 +1661,13 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path); path = u.path
+        try:
+            if path.startswith("/play/"):        # games in the arcade: signed addresses, no token
+                return addons.X.play(self, path)
+            if path.startswith("/dl/"):
+                return addons.X.dl(self, path, u.query)
+        except (BrokenPipeError, ConnectionResetError):
+            return
         if path.startswith("/api/") or path.startswith("/files/"):
             if not self.authed():
                 return
@@ -1742,6 +1768,8 @@ class H(BaseHTTPRequestHandler):
                 tmp.rename(dest)
                 event("footage", f"received {name} ({n / 1e6:.1f} MB)")
                 return self.send(200, {"ok": True, "name": name})
+            if path == "/api/fs/upload":
+                return self.send(200, addons.X.fs_upload(self, parse_qs(u.query)))
             if path == "/api/jobs":
                 return self.send(200, add_job(self.body()))
             m = re.match(r"^/api/jobs/([0-9a-f]+)/cancel$", path)

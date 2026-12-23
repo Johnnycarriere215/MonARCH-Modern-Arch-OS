@@ -7,11 +7,8 @@ var player: AnimatedSprite2D
 const SPEED := 90.0
 
 func _ready() -> void:
-	var dir := DirAccess.open("res://art")
-	if dir == null:
-		return
 	var x := -40.0
-	for file in dir.get_files():
+	for file in ResourceLoader.list_directory("res://art"):   # also works in exported games
 		if not file.ends_with(".tres"):
 			continue
 		var frames := load("res://art/" + file) as SpriteFrames

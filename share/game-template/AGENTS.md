@@ -35,6 +35,16 @@ Read this first. You are working in a Godot 4.8 project on MonARCH.
    headless). Fix every error it prints before you say you are done.
 6. Play: `monarch game run .` (the person runs it; you cannot see the window).
 
+## The arcade (the game also runs in a browser)
+The person plays it in the dashboard, on a PC or a phone, so it must work as a
+web export: Compatibility renderer, no threads, no C#/GDExtension, no reading
+files outside `res://` and `user://`. To find resources in a folder use
+`ResourceLoader.list_directory("res://…")`, never `DirAccess` (exported games
+have no plain folders). On phones an on-screen pad sends the arrow keys and
+WASD, A = Space, B = E, and Enter and Esc: make the game fully playable with
+those keys (or mouse, which taps act as), and start from a key or click.
+Add high scores only when the person asks for them.
+
 ## Rules
 - Small steps: change, check, commit (`git add -A && git commit -m ...`).
 - Keep models low-poly unless asked; this machine has integrated graphics.

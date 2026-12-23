@@ -3,11 +3,8 @@ extends Node3D
 ## spinning. Replace with your game; this only proves the pipeline works.
 
 func _ready() -> void:
-	var dir := DirAccess.open("res://assets/models")
-	if dir == null:
-		return
 	var x := 0.0
-	for file in dir.get_files():
+	for file in ResourceLoader.list_directory("res://assets/models"):   # also works in exported games
 		if not file.ends_with(".glb"):
 			continue
 		var scene := load("res://assets/models/" + file) as PackedScene

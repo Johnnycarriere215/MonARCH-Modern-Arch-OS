@@ -276,6 +276,31 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
   disk, heat and the ad blocker being down are numbered notices
   (`/api/notices`); the MonARCH app shows each as a notification.
 
+### Settings, arcade and the newer cards
+- **⚙ settings** (saved per device): what the eye does (follow the cursor, react
+  to clicks, moods), theme, sounds, screensaver, your name on score boards, which
+  cards show and in what order. Changing the address or token is at the bottom.
+  In the desktop app, *move and resize the windows* lets you drag cards around.
+- **Ctrl+K** (or ⌕) finds any card, game or action.
+- **Arcade:** ▶ in the games card plays a Godot game in the browser, on a PC or a
+  phone (with on-screen buttons). The engine builds a web version from a copy of the
+  project, one at a time at low priority, and again after the AI changes it. Games
+  run in a sandboxed frame that cannot see the dashboard or its token, so saved
+  games inside the browser do not last. C# games and native extensions do not work.
+- **Bugs** are written down per game and go to the AI only when you send them.
+  **High scores** appear only in games where you asked for them.
+- **Zip for a friend:** a Windows and a Linux version in one file.
+- **Files** shows Games, Projects, Documents, Downloads, Pictures, Videos, Music and
+  3D from the home folder. Hidden files, keys and names with "password" or "secret"
+  are left out; uploads never replace a file and nothing can be deleted.
+- **Sites** are checked every four minutes; two misses in a row count as down, and
+  the machine's own internet being out does not.
+- Briefing, notes, devices, gallery and AI report need no setup. Cards that are
+  hidden or off the screen ask the machine for nothing.
+
+The code is in `share/agentd/monarch_extras.py` and `share/dashboard/extras.js`;
+state is in `~/.local/state/monarch/`, builds in `~/.local/share/monarch/arcade`.
+
 ## Games — `monarch game`
 
 `monarch game new <name> [--2d|--3d]` makes a Godot 4 project in `~/Games`
