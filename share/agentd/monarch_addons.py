@@ -256,7 +256,8 @@ def task_save(b, tid=None):
     t.update({"kind": kind, "prompt": prompt[:20000], "model": model, "run_at": run_at, "repeat": repeat,
               "title": (b.get("title") or prompt.split("\n")[0])[:80],
               "limit_h": max(0.25, min(float(b.get("limit_h") or 6), 12)),
-              "review": bool(b.get("review")), "test_cmd": (b.get("test_cmd") or "").strip()[:300]})
+              "review": bool(b.get("review")), "test_cmd": (b.get("test_cmd") or "").strip()[:300],
+              "agent": b.get("agent") if b.get("agent") in ("game-dev", "3d-modeling", "web-dev", "music") else (t.get("agent") or "")})
     if kind == "code":
         t["project"] = "~/" + str(_proj(b.get("project")).relative_to(HOME))
     else:
@@ -385,6 +386,7 @@ def _tests(wt, cmd):
 def _opencode(t, wt, rep):
     log = REPORTS / f"{rep['id']}.log"
     cmd = ["opencode", "run", "--auto", "--format", "json", "--model", f"monarch/{t['model']}",
+           *(["--agent", t["agent"]] if t.get("agent") else []),
            "--title", f"Night shift: {t['title']}", HOUSE + "\n\nTask:\n" + t["prompt"]]
     with log.open("w") as fh:
         oc_env = {k: v for k, v in ENV.items() if k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")}
@@ -1149,6 +1151,121 @@ def sprites_state():
         _PX["t"] = time.time()
     return _PX["v"]
 
+
+# ── games: pick 2D (Pixelorama sprites) or 3D (Sculta models) ────────────
+GAMES_DIR = Path(os.environ.get("MONARCH_GAMES_DIR") or HOME / "Games")
+GAME_TOOLS = {"2d": "Pixelorama sprites", "3d": "Sculta models"}
+GAME_PROMPT = {
+    "2d": """Build the smallest playable version of this 2D pixel-art game in this Godot 4
+project: {idea}
+
+Read AGENTS.md first and follow its pipeline. ALL art is pixel art: draw each
+frame as a PNG with a short Pillow script (one palette for the whole game,
+transparent background, 1-px dark outline) into art/, then turn frames into
+SpriteFrames with `monarch-sprite sheet ... --godot` and use them with
+AnimatedSprite2D. Tiles: one PNG grid for a TileSet. Replace the starter
+sprite with the game's own art. The person touches up the art in Pixelorama
+afterwards, so keep every sprite as its own PNG. Do not use Sculta or 3D.
+Then `monarch game check .` must pass. End with how to play and what to tune.""",
+    "3d": """Build the smallest playable version of this 3D game in this Godot 4 project:
+{idea}
+
+Read AGENTS.md first and follow its pipeline. Every model (characters, props,
+level pieces) is a Sculta script in sculta/<name>.sculta (read `sculta spec`
+first), built with `monarch game models .` into assets/models/*.glb and
+loaded in scenes; strict mode must pass. Keep models low-poly and lights few
+(Intel iGPU). Pixel sprites only for UI or particles, via monarch-sprite.
+Then `monarch game check .` must pass. End with how to play and what to tune.""",
+}
+
+
+def _game_kind(d):
+    f = d / ".monarch-game"
+    if f.exists():
+        k = f.read_text().strip()
+        if k in GAME_TOOLS:
+            return k
+    if any((d / "sculta").glob("*.sculta")):
+        return "3d"
+    return "2d" if any((d / "art").glob("*.tres")) else "3d"
+
+
+def games_list():
+    out = []
+    if GAMES_DIR.is_dir():
+        with L:
+            tasks = list(TASKS.values())
+        for d in sorted(GAMES_DIR.iterdir()):
+            if not (d / "project.godot").exists():
+                continue
+            k = _game_kind(d); rel = "~/" + str(d.relative_to(HOME)) if str(d).startswith(str(HOME)) else str(d)
+            ts = sorted([t for t in tasks if t.get("project") == rel], key=lambda t: t.get("run_at", 0))
+            last = ts[-1] if ts else None
+            out.append({"name": d.name, "path": rel, "kind": k, "tool": GAME_TOOLS[k],
+                        "sprites": len(list((d / "art").glob("*.tres"))), "pngs": len(list((d / "art").rglob("*.png"))),
+                        "pxo": len(list((d / "art").rglob("*.pxo"))), "models": len(list((d / "assets/models").glob("*.glb"))),
+                        "mtime": max((p.stat().st_mtime for p in (d, d / ".git") if p.exists()), default=0),
+                        "task": {k2: last.get(k2) for k2 in ("id", "state", "title", "run_at", "last")} if last else None})
+    return {"games": sorted(out, key=lambda g: -g["mtime"]), "dir": str(GAMES_DIR),
+            "pixelorama": {k: sprites_state().get(k) for k in ("installed", "version", "running")},
+            "sculta": bool(shutil.which("sculta", path=ENV["PATH"]))}
+
+
+def game_new(b):
+    name = re.sub(r"\s+", " ", (b.get("name") or "").strip())[:60]
+    kind = b.get("kind")
+    if not name:
+        raise ValueError("name the game")
+    if kind not in GAME_TOOLS:
+        raise ValueError("pick 2D or 3D")
+    c, o = _run([LOCAL_BIN + "/monarch-game", "new", name, "--" + kind], timeout=600,
+                env=dict(ENV, MONARCH_GAMES_DIR=str(GAMES_DIR)))
+    if c:
+        raise ValueError((o.strip().splitlines() or ["could not make the game"])[-1][-300:])
+    d = GAMES_DIR / re.sub(r"[^A-Za-z0-9_-]+", "-", name)
+    ev("games", f"new {kind.upper()} game: {name} ({GAME_TOOLS[kind]})")
+    res = {"name": d.name, "path": "~/" + str(d.relative_to(HOME)), "kind": kind, "tool": GAME_TOOLS[kind], "task": None}
+    idea = (b.get("idea") or "").strip()
+    if idea and b.get("when") != "none":
+        res["task"] = game_task(d, kind, idea, b)
+    return res
+
+
+def game_task(d, kind, idea, b):
+    when = b.get("when") or "now"
+    run_at = time.time() if when == "now" else float(when)
+    return task_save({"kind": "code", "project": str(d), "agent": "game-dev",
+                      "prompt": GAME_PROMPT[kind].format(idea=idea[:6000]),
+                      "title": f"{d.name} ({kind.upper()}): {idea.splitlines()[0][:50]}",
+                      "model": b.get("model") or "fast", "run_at": run_at, "limit_h": b.get("limit_h") or 6,
+                      "test_cmd": LOCAL_BIN + "/monarch-game check ."})
+
+
+def game_more(name, b):
+    d = GAMES_DIR / Path(name).name
+    if not (d / "project.godot").exists():
+        raise ValueError("no such game")
+    idea = (b.get("idea") or "").strip()
+    if not idea:
+        raise ValueError("say what to add or change")
+    kind = _game_kind(d)
+    prompt = GAME_PROMPT[kind].split("\n\n", 1)[1]          # the same art rules
+    return task_save({"kind": "code", "project": str(d), "agent": "game-dev",
+                      "prompt": f"Work on this {kind.upper()} Godot game: {idea[:6000]}\n\n" + prompt,
+                      "title": f"{d.name}: {idea.splitlines()[0][:60]}", "model": b.get("model") or "fast",
+                      "run_at": time.time() if (b.get("when") or "now") == "now" else float(b["when"]),
+                      "limit_h": b.get("limit_h") or 6, "test_cmd": LOCAL_BIN + "/monarch-game check ."})
+
+
+def game_open_art(name):
+    d = GAMES_DIR / Path(name).name
+    if not (d / "art").is_dir():
+        raise ValueError("this game has no art folder")
+    files = sorted((d / "art").glob("*.pxo")) or sorted((d / "art").glob("*.png"))
+    subprocess.Popen([LOCAL_BIN + "/monarch-sprite", "open", *map(str, files[:8])], env=ENV,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"opened": [f.name for f in files[:8]]}
+
 # ── status extras and routing ────────────────────────────────────────────
 def status_extra():
     bios = ""
@@ -1192,6 +1309,8 @@ def get(path, q):
         return apps()
     if path == "/api/outbox":
         return outbox_list()
+    if path == "/api/games":
+        return games_list()
     if path == "/api/sprites":
         return sprites_state()
     if path == "/api/vpn":
@@ -1236,4 +1355,9 @@ def post(path, b):
         return backup_delete(b.get("ids"), b.get("older_days"))
     if path == "/api/adblock":
         return adblock_set(b.get("action"))
+    if path == "/api/games":
+        return game_new(b)
+    m = re.match(r"^/api/games/([A-Za-z0-9_-]+)/(more|open-art)$", path)
+    if m:
+        return game_more(m.group(1), b) if m.group(2) == "more" else game_open_art(m.group(1))
     return None

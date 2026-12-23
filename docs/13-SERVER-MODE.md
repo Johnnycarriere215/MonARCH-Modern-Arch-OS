@@ -279,6 +279,15 @@ set up for AI agents (`--2d`: pixel-art settings and a starter sprite): `AGENTS.
 models from short scripts) and SoundCraft (the DAW, headless) as MCP tools.
 `monarch game models|check|run|open|agent <name>`.
 
+**Dashboard [22] games.** Name a game, pick **2D** or **3D**, describe it and
+choose when the AI builds it (now, tonight, or just make the project). 2D
+games use pixel-art sprites (Pixelorama / `monarch-sprite`); 3D games use
+Sculta models. The build runs as a Night shift task with the `game-dev` agent
+and `monarch game check` as its test. Each game then has **+ ask** (more work
+for the AI), **art** (opens its sprites in Pixelorama on the machine) and **▶**
+(adds it to playtest). API: `GET/POST /api/games`,
+`POST /api/games/<name>/more|open-art`.
+
 **Sprites (Pixelorama).** `monarch-sprite` is the bridge between the pixel
 editor Pixelorama (`pixelorama-bin` from the AUR) and Godot:
 `sheet` packs PNG frames into a sheet plus a SpriteFrames `.tres` for

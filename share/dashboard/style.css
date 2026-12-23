@@ -294,6 +294,13 @@ body.maint .models, body.maint #p-jobs { opacity: .5; }
 .keylist .kr .acts { margin-left: auto; display: flex; gap: 4px; }
 .cliplist { max-height: 150px; overflow-y: auto; margin-top: 8px; }
 .cliplist .kr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.gmform { display: grid; gap: 6px; margin-bottom: 8px; } .gmform textarea { width: 100%; resize: vertical; }
+.seg2 { display: inline-flex; border: 1px solid var(--sel); border-radius: 4px; overflow: hidden; }
+.seg2 label { cursor: pointer; } .seg2 input { position: absolute; opacity: 0; pointer-events: none; }
+.seg2 span { display: inline-block; padding: 4px 10px; } .seg2 input:checked + span { background: var(--acc); color: var(--bg, #111); }
+.seg2 input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: -2px; }
+.tag { font-size: 10px; padding: 0 4px; border-radius: 3px; border: 1px solid currentColor; opacity: .8; margin-left: 4px; }
+#gmMore[hidden] { display: none; } .games .acts button { white-space: nowrap; }
 .vpnqr[hidden] { display: none; } .vpnqr { display: flex; gap: 12px; align-items: center; margin: 8px 0 0; } .vpnqr img { width: 180px; height: 180px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: 4px; }
 .adstate .big { font-size: 22px; color: var(--fg2); } .adstate p { margin: 4px 0 8px; }
 .nsrep { max-height: 62vh; overflow-y: auto; } .nsrep pre { background: var(--bg2); padding: 8px; white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 300px; overflow-y: auto; }

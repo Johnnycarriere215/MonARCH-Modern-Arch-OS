@@ -43,6 +43,7 @@ new() {
   local d="$GAMES/$slug"; [[ -e $d ]] && die "$d already exists"
   command -v godot >/dev/null || die "Godot is missing: sudo pacman -S godot"
   mkdir -p "$GAMES"; cp -r "$tpl" "$d"
+  echo "$kind" > "$d/.monarch-game"   # 2d: art from Pixelorama/monarch-sprite; 3d: models from Sculta
   if [[ $kind == 2d ]]; then
     cp -r "$tpl-2d/." "$d/"; rm -f "$d/sculta/crate.sculta"
     cat "$d/AGENTS-2d.md" >> "$d/AGENTS.md"; rm -f "$d/AGENTS-2d.md"

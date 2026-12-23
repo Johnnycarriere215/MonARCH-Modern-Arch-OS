@@ -97,6 +97,27 @@
       <button type="button" id="nsAdd" class="mini">+ task</button></h3>
     <div id="nsList" class="nslist"></div>
   </div>
+  <div class="wcard games">
+    <h3><span>[22]</span> games <em id="gmNote">2D uses Pixelorama sprites · 3D uses Sculta models</em></h3>
+    <form id="gmForm" class="gmform">
+      <div class="row wrap">
+        <input id="gmName" placeholder="game name" autocomplete="off" maxlength="60" required>
+        <span class="seg2" role="radiogroup" aria-label="2D or 3D">
+          <label><input type="radio" name="gmKind" value="2d" checked><span>2D · pixel art</span></label>
+          <label><input type="radio" name="gmKind" value="3d"><span>3D · models</span></label>
+        </span>
+      </div>
+      <textarea id="gmIdea" rows="2" placeholder="the idea, e.g. a cave-diving platformer where light is your health (leave empty to only make the project)"></textarea>
+      <div class="row wrap">
+        <select id="gmWhen" title="when the AI builds it"><option value="now">AI builds it now</option><option value="tonight">AI builds it tonight (1:00)</option><option value="none">just make the project</option></select>
+        <select id="gmModel" title="local model"><option value="fast">fast model</option><option value="code">code model</option><option value="chat">chat model</option></select>
+        <button>make game</button>
+      </div>
+      <p class="dim small" id="gmTool"></p>
+    </form>
+    <div id="gmList" class="keylist"></div>
+    <form id="gmMore" class="row wrap" hidden><select id="gmMoreName"></select><input id="gmMoreIdea" placeholder="what to add or change" autocomplete="off"><button>ask the AI</button></form>
+  </div>
   <div class="wcard">
     <h3><span>[16]</span> playtest <em>Godot builds of your games, for the PC</em></h3>
     <div id="ptList" class="keylist"></div>

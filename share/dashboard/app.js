@@ -1404,6 +1404,61 @@ document.addEventListener("click", async (e) => {
   try { await post("/api/adblock", { action: a.dataset.ad }); adRefresh(); } catch (err) { flash("ad blocking: " + err.message); }
 });
 
+// games: 2D (Pixelorama sprites) or 3D (Sculta models)
+const GM_TOOL = { "2d": "2D: the AI draws every sprite as pixel art and wires it into Godot; you touch them up in Pixelorama.", "3d": "3D: the AI builds every model as a Sculta script (low-poly GLB) and puts it in the scenes." };
+const GM_STATE = { scheduled: "AI scheduled", waiting: "AI waiting", running: "AI building…", done: "AI done", failed: "AI failed", needs_review: "needs a look", cancelled: "cancelled" };
+let GML = null;
+const gmKind = () => document.querySelector('input[name="gmKind"]:checked')?.value || "2d";
+function gmToolNote() {
+  const k = gmKind(), px = GML?.pixelorama, warn = k === "2d" ? (px && !px.installed ? " (Pixelorama is not installed on the machine)" : "") : (GML && !GML.sculta ? " (Sculta is not installed on the machine)" : "");
+  $("#gmTool").textContent = GM_TOOL[k] + warn;
+}
+async function gmRefresh() {
+  try { GML = await api("/api/games"); } catch { return; }
+  const px = GML.pixelorama || {};
+  $("#gmNote").textContent = `2D uses Pixelorama sprites${px.installed ? ` (${px.version || "installed"}${px.running ? ", open now" : ""})` : " (not installed)"} · 3D uses Sculta models${GML.sculta ? "" : " (not installed)"}`;
+  gmToolNote();
+  $("#gmList").innerHTML = GML.games.map((g) => {
+    const t = g.task, st = t ? (GM_STATE[t.state] || t.state) : "";
+    const art = g.kind === "2d" ? `${g.sprites} sprite${g.sprites === 1 ? "" : "s"}${g.pxo ? ` · ${g.pxo} .pxo` : ""}` : `${g.models} model${g.models === 1 ? "" : "s"}`;
+    return `<div class="kr"><b>${esc(g.name)} <span class="tag k${g.kind}">${g.kind.toUpperCase()}</span></b><span>${esc(g.tool)} · ${art}${st ? ` · <span class="st ${t.state === "running" ? "running" : ""}">${esc(st)}</span>` : ""}</span><span class="acts">`
+      + `<button class="ghost" data-gm="more" data-n="${esc(g.name)}" title="ask the AI to add or change something">+ ask</button>`
+      + (g.kind === "2d" ? `<button class="ghost" data-gm="art" data-n="${esc(g.name)}" title="open its sprites in Pixelorama on the machine">art</button>` : "")
+      + `<button class="ghost" data-gm="play" data-p="${esc(g.path)}" title="build it for the PC in playtest">▶</button></span></div>`;
+  }).join("") || `<p class="dim small">No games yet. Name one, pick 2D or 3D, describe it, and the AI makes it.</p>`;
+  const sel = $("#gmMoreName"), keep = sel.value;
+  sel.innerHTML = GML.games.map((g) => `<option value="${esc(g.name)}">${esc(g.name)} (${g.kind.toUpperCase()})</option>`).join("");
+  if (keep) sel.value = keep;
+  $("#gmMore").hidden = !GML.games.length;
+}
+document.addEventListener("change", (e) => { if (e.target.name === "gmKind") gmToolNote(); });
+$("#gmForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const w = $("#gmWhen").value; let when = w;
+  if (w === "tonight") { const d = new Date(); d.setHours(25, 0, 0, 0); when = String(d.getTime() / 1000); }
+  const b = { name: $("#gmName").value.trim(), kind: gmKind(), idea: $("#gmIdea").value.trim(), when, model: $("#gmModel").value };
+  const btn = e.target.querySelector("button:last-of-type"); btn.disabled = true; btn.textContent = "making…";
+  try {
+    const r = await post("/api/games", b);
+    flash(`${r.name}: ${r.kind.toUpperCase()} game made (${r.tool})` + (r.task ? (w === "now" ? ", the AI is building it" : ", the AI builds it tonight") : ""));
+    $("#gmName").value = ""; $("#gmIdea").value = ""; gmRefresh(); nsRefresh();
+  } catch (err) { flash("games: " + err.message); }
+  btn.disabled = false; btn.textContent = "make game";
+});
+$("#gmMore").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const n = $("#gmMoreName").value, idea = $("#gmMoreIdea").value.trim(); if (!n || !idea) return;
+  try { await post(`/api/games/${encodeURIComponent(n)}/more`, { idea }); flash(`${n}: the AI is on it`); $("#gmMoreIdea").value = ""; gmRefresh(); nsRefresh(); } catch (err) { flash("games: " + err.message); }
+});
+document.addEventListener("click", async (e) => {
+  const g = e.target.closest?.("[data-gm]"); if (!g) return;
+  if (g.dataset.gm === "more") { $("#gmMoreName").value = g.dataset.n; $("#gmMoreIdea").focus(); return; }
+  try {
+    if (g.dataset.gm === "art") { const r = await post(`/api/games/${encodeURIComponent(g.dataset.n)}/open-art`, {}); flash(`Pixelorama opens on the machine: ${r.opened.join(", ") || "no sprites yet"}`); }
+    if (g.dataset.gm === "play") { await post("/api/playtest", { source: g.dataset.p }); flash("added to playtest: building it now"); ptRefresh(); }
+  } catch (err) { flash("games: " + err.message); }
+});
+
 // vpn
 async function vpnRefresh() {
   let v; try { v = await api("/api/vpn"); } catch { return; }
@@ -1453,6 +1508,7 @@ function addonsTick(s) {
   if (addN % 15 === 0 || (s.playtest_building && addN % 5 === 0)) ptRefresh();
   if (addN % 30 === 0) { bkRefresh(); adRefresh(); }
   if (addN % 10 === 0) vpnRefresh();
+  if (addN % 5 === 0 || nsChanged) gmRefresh();
   if (addN % 150 === 0) appsRefresh();
   addN++;
 }
