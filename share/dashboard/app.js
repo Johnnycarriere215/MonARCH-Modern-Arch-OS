@@ -150,7 +150,51 @@ for (let i = 0; i < TU; i++) { const x = -150 + i * 30, y = -121.5 * (1 - (x / 2
 for (let i = 0; i < TD; i++) { const x = -120 + i * 30, y = 100 * (1 - (x / 200) ** 2) + 4; el("line", { x1: x, y1: y + 2, x2: x * 1.06, y2: y + 13 }, $("#ticksDown")); }
 // directions toward each node; replaced by the real ones when wires are drawn
 const nodeAngle = {}; NODES.forEach(([k, , , side], i) => { const j = i % 4; nodeAngle[k] = side === "left" ? Math.PI + (j - 1.5) * -0.45 : (j - 1.5) * 0.45; });
-let gaze = [0, 0];
+let gaze = [0, 0], busyGaze = [0, 0];
+// The eye follows the mouse; left alone for a few seconds it goes back to
+// watching the busiest thing. A click (or a tap on a phone, where there is
+// no cursor to follow) makes it flinch, from the side the click came from.
+const PTR = { on: false, x: 0, y: 0, timer: 0, touch: false };
+const HIT = { v: 0, x: 0, y: 0, a: 0, age: 9 };
+let fastUntil = 0, fastOn = false;
+function eyePoint(cx, cy) {   // a point on the screen in the eye's own coordinates
+  const r = $("#eye").getBoundingClientRect(); if (!r.width) return null;
+  const k = 460 / r.width; return [(cx - r.left) * k - 230, (cy - r.top) * k - 150];
+}
+function look() {
+  const p = PTR.on && eyePoint(PTR.x, PTR.y);
+  if (p) { const d = Math.hypot(p[0], p[1]) || 1, f = d / (d + 130); gaze = [p[0] / d * f * 78, p[1] / d * f * 34]; } else gaze = busyGaze;
+  $("#eye").classList.toggle("follow", !!p);
+  $("#iris").style.transform = `translate(${gaze[0].toFixed(1)}px, ${gaze[1].toFixed(1)}px)`;
+}
+// draw smoothly (~30 a second) only while there is something to follow
+function wake(ms) {
+  fastUntil = performance.now() + ms; if (fastOn) return; fastOn = true;
+  const go = (now) => { if (now > fastUntil || document.hidden) { fastOn = false; return; } if (now - lastDraw > 30) drawEye(); requestAnimationFrame(go); };
+  requestAnimationFrame(go);
+}
+addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch") return;
+  PTR.on = true; PTR.x = e.clientX; PTR.y = e.clientY;
+  clearTimeout(PTR.timer); PTR.timer = setTimeout(letGo, 8000);
+  look(); wake(900);
+}, { passive: true });
+function letGo() { PTR.on = false; look(); }
+document.documentElement.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") letGo(); });
+function hitEye(cx, cy) {
+  const p = eyePoint(cx, cy); if (!p) return;
+  const inside = inLid(p[0], p[1]), a = Math.atan2(p[1], p[0]);
+  if (!inside) { const d = rayToLid(a, 0); p[0] = Math.cos(a) * d; p[1] = Math.sin(a) * d; }
+  Object.assign(HIT, { v: 1, x: p[0], y: p[1], a, age: 0 });
+  for (const T of TRACES) T.packets.push({ d: T.L });
+  for (const S of EMBERS.slice(0, 22)) Object.assign(S, { x: gx + (Math.random() - 0.5) * 130, y: gy - 20, v: 3 + Math.random() * 4, life: 14 + Math.random() * 14 });
+  const svg = $("#eye"); svg.classList.remove("hit"); void svg.getBoundingClientRect(); svg.classList.add("hit");
+  const c = el("circle", { class: "ripple", cx: p[0], cy: p[1], r: 1 }, $("#ripples")); setTimeout(() => c.remove(), 700);
+  if (inside) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 120); }   // poked in the eye
+  wake(1200);
+}
+addEventListener("pointerdown", (e) => { PTR.touch = e.pointerType === "touch"; if (!PTR.touch) hitEye(e.clientX, e.clientY); }, { passive: true, capture: true });
+addEventListener("click", (e) => { if (PTR.touch && e.detail) hitEye(e.clientX, e.clientY); }, { passive: true, capture: true });   // a tap, not a scroll
 let LAST = null;
 function eye(s) {
   LAST = s;
@@ -167,8 +211,8 @@ function eye(s) {
   }
   // look toward the busiest thing
   const top = list.sort((x, y) => y[1].level - x[1].level)[0];
-  gaze = top && top[1].level > 0.3 ? [Math.cos(nodeAngle[top[0]]) * 46, Math.sin(nodeAngle[top[0]]) * 16] : [0, 0];
-  $("#iris").style.transform = `translate(${gaze[0]}px, ${gaze[1]}px)`;
+  busyGaze = top && top[1].level > 0.3 ? [Math.cos(nodeAngle[top[0]]) * 46, Math.sin(nodeAngle[top[0]]) * 16] : [0, 0];
+  look();
   const busy = s.ai.busy || s.jobs.running > 0;
   $("#eye").classList.toggle("busy", busy);
   $("#pupilText").textContent = s.ai.busy ? (s.ai.tokens_per_s || 0).toFixed(1) : Math.round(s.cpu.total) + "%";
@@ -202,8 +246,16 @@ setInterval(() => {
   $(".pupil-ring").setAttribute("transform", `rotate(${busy ? spin : 0})`);
   for (const k in W) { const w = W[k]; if (w.pulse.style.display === "none") continue; w.off = ((w.off || 0) + (w.speed || 0)) % 400; w.pulse.setAttribute("stroke-dashoffset", w.off.toFixed(1)); }
   rainStep();
-  flameStep(); eyeStep();
+  if (performance.now() - lastDraw > 60) drawEye();
 }, 83);
+// one frame of the canvas eyes; TK is how much of a normal 83 ms step has passed
+let lastDraw = 0, TK = 1;
+const ease = (k) => 1 - (1 - k) ** TK;
+function drawEye() {
+  const now = performance.now(); TK = Math.min(2, (now - lastDraw) / 83); lastDraw = now;
+  HIT.v *= 0.78 ** TK; HIT.age += 0.083 * TK;
+  flameStep(); eyeStep();
+}
 // blink now and then
 setInterval(() => { if (!document.hidden && EYE === "rumb" && Math.random() < 0.35) { $("#eyeBody").classList.add("blink"); setTimeout(() => $("#eyeBody").classList.remove("blink"), 110); } }, 3500);
 
@@ -248,10 +300,10 @@ function flameStep() {
   const r = FC.getBoundingClientRect(); if (!r.width) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5), key = `${r.width}x${r.height}@${dpr}`;
   if (key !== fsize) { FC.width = Math.round(r.width * dpr); FC.height = Math.round(r.height * dpr); fsize = key; }
-  const sc = FC.width / 460; ft += 0.083;
+  const sc = FC.width / 460; ft += 0.083 * TK;
   const demo = /[?&]demo=1/.test(location.search);   // ?demo=1: preview the eye as if the AI were writing
-  const busy = demo || $("#eye").classList.contains("busy"), writing = demo || rainOn, heat = busy ? 1 : 0.7;
-  gx += ((gaze[0] * 0.9) - gx) * 0.12; gy += ((gaze[1] * 0.4) - gy) * 0.12;
+  const busy = demo || $("#eye").classList.contains("busy"), writing = demo || rainOn, heat = (busy ? 1 : 0.7) + HIT.v * 0.7;
+  const ek = ease(PTR.on ? 0.45 : 0.12); gx += ((gaze[0] * 0.9) - gx) * ek; gy += ((gaze[1] * 0.4) - gy) * ek;
   for (let b = 0; b < NB; b++) BUCK[b] = nearAct((b / NB) * Math.PI * 2 - Math.PI);
   // the fire field
   const t = ft;
@@ -296,12 +348,12 @@ function flameStep() {
   fx.fillStyle = "rgba(255,180,70,.9)";   // sparks
   for (const E of EMBERS) {
     if (E.life <= 0) { E.x = (Math.random() - 0.5) * FW * 1.6; E.y = -FH * 0.6 - Math.random() * 30; E.v = 1 + Math.random() * 2 * heat; E.life = 15 + Math.random() * 25; }
-    E.y -= E.v * 2; E.x += Math.sin(ft * 2 + E.y * 0.05) * 0.9; E.life--;
+    E.y -= E.v * 2 * TK; E.x += Math.sin(ft * 2 + E.y * 0.05) * 0.9 * TK; E.life -= TK;
     if (E.life > 0 && E.y > -150) { fx.globalAlpha = Math.min(1, E.life / 15); fx.fillRect(E.x, E.y, 1.5, 1.5); }
   }
   fx.globalAlpha = 1; fx.globalCompositeOperation = "source-over";
   // the slit (drawn in the fire above): long and thin, breathing a little
-  slitW = 10 + Math.sin(ft * 1.3) * 0.8;
+  slitW = (10 + Math.sin(ft * 1.3) * 0.8) * (1 - HIT.v * 0.65);   // a click narrows it
   fx.fillStyle = "rgba(255,190,90,.9)"; fx.font = "600 15px ui-monospace, monospace"; fx.textAlign = "center";
   fx.fillText(`${$("#pupilText").textContent} ${$("#pupilSub").textContent}`, 0, 140);
 }
@@ -353,20 +405,23 @@ function eyeAperture(c, S) {
   c.font = "7px ui-monospace, monospace"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = C.mut;
   FSTOPS.forEach((f, i) => { const a = -Math.PI / 2 + (i - 3.5) * 0.17; c.save(); c.translate(Math.cos(a) * (R + 26), Math.sin(a) * (R + 26)); c.rotate(a + Math.PI / 2); c.fillText(f, 0, 0); c.restore(); });
   const load = Math.max(S.cpu / 100, S.busy ? 0.7 : 0);
-  E.ro += ((40 - load * 26) - E.ro) * 0.15;
+  E.ro += ((40 - load * 26) * (1 - HIT.v * 0.85) - E.ro) * ease(HIT.v > 0.2 ? 0.7 : 0.15);   // a click snaps it shut
   const ma = -Math.PI / 2 + ((40 - E.ro) / 26 * 7 - 3.5) * 0.17;   // the index mark, on the stop in use
   c.fillStyle = S.busy ? C.red : C.acc; c.beginPath();
   c.moveTo(Math.cos(ma) * (R + 13), Math.sin(ma) * (R + 13)); c.lineTo(Math.cos(ma - 0.05) * (R + 20), Math.sin(ma - 0.05) * (R + 20)); c.lineTo(Math.cos(ma + 0.05) * (R + 20), Math.sin(ma + 0.05) * (R + 20)); c.fill();
   for (const a of [0.6, 2.55, 3.75, 5.7]) { const x = Math.cos(a) * (R + 6), y = Math.sin(a) * (R + 6);   // screws
     c.fillStyle = C.bg; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); c.strokeStyle = C.mut; c.stroke();
     c.beginPath(); c.moveTo(x - 2 * Math.cos(a + 1), y - 2 * Math.sin(a + 1)); c.lineTo(x + 2 * Math.cos(a + 1), y + 2 * Math.sin(a + 1)); c.stroke(); }
-  // glass behind the blades: its elements, a turning reticle, the sensor
+  // glass behind the blades: its elements, a turning reticle, the sensor.
+  // The lens is held still, so what looks around is the glass inside it
   c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fillStyle = "#000"; c.fill();
+  const lx = E.egx * 0.28 * E.ro / 40, ly = E.egy * 0.5 * E.ro / 40; c.save(); c.translate(lx, ly);
   ring(c, R * 0.62, C.mut, LW2); ring(c, R * 0.45, C.mut, LW2, [2, 3]);
   c.save(); c.rotate(S.t * (S.busy ? 0.8 : 0.2)); c.strokeStyle = C.acc; c.lineWidth = LW2;
   for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.beginPath(); c.moveTo(0, -8); c.lineTo(0, -20); c.stroke(); c.beginPath(); c.arc(0, 0, 24, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3); c.stroke(); }
   c.restore();
   c.strokeStyle = C.mut; c.lineWidth = LW2; c.strokeRect(-5, -5, 10, 10);
+  c.restore();
   // blades, each overlapping the next, with its pivot pin
   const N = 7, rot = (40 - E.ro) * 0.06;
   c.save(); c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.clip();
@@ -380,7 +435,7 @@ function eyeAperture(c, S) {
     c.fillStyle = C.bg; c.beginPath(); c.arc(px, py, 2.2, 0, 7); c.fill(); c.strokeStyle = C.acc; c.lineWidth = LW2; c.stroke();
   }
   c.restore();
-  c.beginPath(); c.arc(0, 0, 2.5, 0, 7); c.fillStyle = S.busy ? C.red : C.acc; c.fill();
+  c.beginPath(); c.arc(lx, ly, 2.5, 0, 7); c.fillStyle = S.busy ? C.red : C.acc; c.fill();
   c.textBaseline = "alphabetic";
   c.restore(); lidLine(c, C);
 }
@@ -394,7 +449,7 @@ function eyeRadar(c, S) {
   ring(c, R, C.acc, LW);
   for (const r of [22, 44, 66]) ring(c, r, C.mut, LW2, [2, 4]);
   c.strokeStyle = C.mut; c.lineWidth = LW2; c.beginPath(); c.moveTo(-R, 0); c.lineTo(R, 0); c.moveTo(0, -R); c.lineTo(0, R); c.stroke();
-  E.sw = ((E.sw || 0) + (S.busy ? 0.24 : 0.1)) % (Math.PI * 2);
+  E.sw = ((E.sw || 0) + (S.busy ? 0.24 : 0.1) * TK) % (Math.PI * 2);
   [[0, 1], [0.07, 0.35], [0.14, 0.18], [0.21, 0.08]].forEach(([d, a]) => {
     c.globalAlpha = a; c.strokeStyle = C.acc; c.lineWidth = d ? LW2 : LW;
     c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(E.sw - d) * R, Math.sin(E.sw - d) * R); c.stroke(); });
@@ -403,8 +458,12 @@ function eyeRadar(c, S) {
   c.save(); c.rotate(-E.sw * 0.5); c.strokeStyle = C.mut; c.lineWidth = LW2;
   for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, -11); c.lineTo(0, i % 3 ? -14 : -17); c.stroke(); }
   c.restore(); ring(c, 11, C.mut);
-  E.pu = ((E.pu || 0) + (S.busy ? 0.09 : 0.04)) % 1;
+  E.pu = ((E.pu || 0) + (S.busy ? 0.09 : 0.04) * TK) % 1;
   c.globalAlpha = 1 - E.pu; ring(c, 11 + E.pu * 55, C.acc); c.globalAlpha = 1;
+  // the scope stays put and tracks the mouse as a contact instead
+  if (PTR.on) { const x = E.egx, y = E.egy * 2, q = 7 + HIT.v * 8; c.strokeStyle = HIT.v > 0.1 ? C.red : C.acc; c.lineWidth = LW;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.beginPath(); c.moveTo(x + sx * q, y + sy * (q - 4)); c.lineTo(x + sx * q, y + sy * q); c.lineTo(x + sx * (q - 4), y + sy * q); c.stroke(); }
+    c.save(); c.globalAlpha = 0.5; c.setLineDash([2, 3]); c.lineWidth = LW2; c.beginPath(); c.moveTo(0, 0); c.lineTo(x, y); c.stroke(); c.restore(); }
   c.font = "6.5px ui-monospace, monospace"; c.fillStyle = C.mut; c.textAlign = "left"; c.textBaseline = "middle";
   [22, 44, 66].forEach((r, i) => c.fillText(String((i + 1) * 25), 3, -r - 4));
   c.font = "8px ui-monospace, monospace";
@@ -422,10 +481,10 @@ function eyeRadar(c, S) {
 
 // void: a black hole drawn like a diagram; its disk turns (faster when busy)
 function eyeVoid(c, S) {
-  const C = S.C, tilt = 0.22, spin = S.busy ? 2.5 : 1;
+  const C = S.C, tilt = 0.22, spin = (S.busy ? 2.5 : 1) + HIT.v * 7;
   scleraVoid(c, S);
-  irisAt(c, S, 0.2);
-  E.vt = (E.vt || 0) + 0.083 * spin;
+  irisAt(c, S, 0.35);
+  E.vt = (E.vt || 0) + 0.083 * spin * TK;
   const disk = (front) => {
     [[48, C.acc, [1, 4]], [64, C.acc, [2, 5]], [82, C.mut, [1, 5]], [102, C.mut, [3, 7]], [124, C.mut, [1, 8]]].forEach(([rx, col, dash], i) => {
       c.save(); c.setLineDash(dash); c.lineDashOffset = -E.vt * 40 * (48 / rx) ** 1.5; c.strokeStyle = col; c.lineWidth = i < 2 ? LW : LW2;
@@ -448,7 +507,8 @@ function eyeAscii(c, S) {
   const C = S.C, cw = 6.6, ch = 10, cols = 60, rows = 27;
   c.font = "10.5px ui-monospace, monospace"; c.textAlign = "center"; c.textBaseline = "middle";
   const ix = E.egx * 0.45, iy = E.egy * 0.45;
-  if (!E.shift || Math.random() < 0.3) E.shift = Array.from({ length: rows }, () => (S.writing && Math.random() < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : 0));
+  const slip = HIT.v > 0.1 ? HIT.v * 0.8 : S.writing ? 0.12 : 0;   // a click shakes the lines loose
+  if (!E.shift || Math.random() < 0.3 * TK || HIT.v > 0.1) E.shift = Array.from({ length: rows }, () => (Math.random() < slip ? (Math.random() < 0.5 ? -1 : 1) * (1 + Math.round(HIT.v * 2)) : 0));
   let cur = "";
   for (let j = 0; j < rows; j++) {
     const y = (j - (rows - 1) / 2) * ch;
@@ -488,16 +548,16 @@ function tracePoint(T, d) { for (let k = 0; k < T.seg.length; k++) { if (d <= T.
 function eyeCircuit(c, S) {
   const C = S.C;
   scleraCircuit(c, S);
-  irisAt(c, S, 0.3);
+  irisAt(c, S, 0.4);
   c.lineJoin = "miter"; c.lineCap = "square";
   for (const T of TRACES) {
     const st = actAt(T.a), on = st.level > 0.15;
     c.strokeStyle = on ? stateCol(st.state, C) : C.mut; c.lineWidth = LW2;
     c.beginPath(); T.pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
     const [ex, ey] = T.pts[3]; c.fillStyle = C.bg; c.fillRect(ex - 2.5, ey - 2.5, 5, 5); c.strokeRect(ex - 2.5, ey - 2.5, 5, 5);
-    if (on && Math.random() < st.level * 0.12) T.packets.push({ d: T.L });
+    if (on && Math.random() < st.level * 0.12 * TK) T.packets.push({ d: T.L });
     c.strokeStyle = stateCol(st.state, C); c.lineWidth = 2;
-    for (const P of T.packets) { P.d -= 6; const p = tracePoint(T, Math.max(0, P.d)), q = tracePoint(T, Math.max(0, P.d + 6));
+    for (const P of T.packets) { P.d -= 6 * TK; const p = tracePoint(T, Math.max(0, P.d)), q = tracePoint(T, Math.max(0, P.d + 6));
       c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); }
     T.packets = T.packets.filter((P) => P.d > 0);
   }
@@ -597,15 +657,20 @@ function eyeStep() {
   const r = FC.getBoundingClientRect(); if (!r.width) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5), key = `${r.width}x${r.height}@${dpr}`;
   if (key !== fsize) { FC.width = Math.round(r.width * dpr); FC.height = Math.round(r.height * dpr); fsize = key; }
-  const sc = FC.width / 460; estT += 0.083;
+  const sc = FC.width / 460; estT += 0.083 * TK;
   const cs = getComputedStyle(document.documentElement), v = (k) => cs.getPropertyValue(k).trim();
   const C = { bg: v("--bg"), bg2: v("--bg2"), sel: v("--sel"), fg: v("--fg"), fg2: v("--fg2"), mut: v("--mut"), acc: v("--acc"), red: v("--red"), warn: v("--warn") };
   const demo = /[?&]demo=1/.test(location.search);
   const S = { t: estT, C, demo, busy: demo || $("#eye").classList.contains("busy"), writing: demo || rainOn, cpu: demo ? 80 : (LAST?.cpu?.total || 0) };
-  E.egx += (gaze[0] - E.egx) * 0.12; E.egy += (gaze[1] - E.egy) * 0.12;
+  const ek = ease(PTR.on ? 0.45 : 0.12); E.egx += (gaze[0] - E.egx) * ek; E.egy += (gaze[1] - E.egy) * ek;
   fx.setTransform(sc, 0, 0, sc, FC.width / 2, FC.height / 2);
   fx.clearRect(-230, -150, 460, 300);
   fx.save(); draw(fx, S); fx.restore();
+  if (HIT.age < 0.7) {   // the click itself: a ring spreading from where it landed
+    const q = HIT.age / 0.7; fx.save(); clipLid(fx); fx.strokeStyle = C.acc;
+    for (const d of [0, 0.18]) if (q > d) { fx.globalAlpha = (1 - q) * (d ? 0.4 : 0.9); fx.lineWidth = 2; fx.beginPath(); fx.arc(HIT.x, HIT.y, (q - d) * 170, 0, 7); fx.stroke(); }
+    fx.restore();
+  }
   fx.fillStyle = C.acc; fx.font = "600 15px ui-monospace, monospace"; fx.textAlign = "center";
   fx.fillText(`${$("#pupilText").textContent} ${$("#pupilSub").textContent}`, 0, 140);
 }

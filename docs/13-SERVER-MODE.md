@@ -119,6 +119,10 @@ rains in the pupil while the AI writes. Panels: jobs, footage upload,
 chat with the chat model, live events. Colours: HANCORE's themes (Mecha no
 Onna by default), switchable in the top bar.
 
+The eye follows the mouse and flinches when you click; after a few seconds
+without the mouse it goes back to watching whatever is busiest. On a phone it
+reacts to taps only.
+
 - On this machine: MonARCH menu › System › Server & AI › Dashboard.
 - From anywhere: the site (the AndBoom repo, password-protected) talks to this
   machine over Link. Make the engine reachable over HTTPS on your tailnet,

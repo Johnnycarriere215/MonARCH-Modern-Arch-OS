@@ -101,6 +101,13 @@ body.restarting .node, body.restarting .panel, body.restarting .models { opacity
 .pupil-text { fill: var(--fg2); font-size: 20px; font-weight: 700; }
 .pupil-sub { fill: var(--mut); font-size: 7.5px; letter-spacing: .14em; text-transform: uppercase; }
 #iris { transition: transform 1.2s ease-out; }
+#eye.follow #iris { transition-duration: .16s; }
+#eye.hit .pupil, #eye.hit .pupil-ring { animation: flinch .6s ease-out; }
+#eye.hit #fibers { animation: flare .6s ease-out; }
+.ripple { fill: none; stroke: var(--acc); stroke-width: 2; pointer-events: none; animation: ripple .7s ease-out forwards; }
+@keyframes flinch { 25% { scale: .68; } 60% { scale: 1.1; } }
+@keyframes flare { 25% { scale: 1.08; opacity: 1; } }
+@keyframes ripple { to { r: 170px; opacity: 0; } }
 #eyeBody { transition: transform .09s; }
 #eyeBody.blink { transform: scaleY(.06); }
 #ticksUp line, #ticksDown line { stroke: var(--sel); stroke-width: 1.2; transition: stroke .5s; }
