@@ -509,7 +509,8 @@ def task_merge(tid):
         if cur != base or _git(repo, "merge", "--ff-only", "-q", br)[0]:
             raise ValueError(f"could not fast-forward {base}; merge {br} by hand")
     _git(repo, "branch", "-D", br)
-    t["state"] = "done"; _save_tasks()
+    t["state"] = "done"; t["last"] = {**(t.get("last") or {}), "outcome": "merged"}; _save_tasks()
+    X.on_task_done(t, "merged")
     ev("nightshift", f"merged {br} into {base}")
     return {"ok": True}
 
@@ -520,7 +521,7 @@ def task_discard(tid):
     _git(repo, "branch", "-D", br)
     if _git(repo, "remote", "get-url", "origin")[0] == 0:
         _git(repo, "push", "origin", "--delete", br)
-    t["state"] = "done"; _save_tasks()
+    t["state"] = "done"; t["last"] = {**(t.get("last") or {}), "outcome": "discarded"}; _save_tasks()
     ev("nightshift", f"threw away {br}")
     return {"ok": True}
 

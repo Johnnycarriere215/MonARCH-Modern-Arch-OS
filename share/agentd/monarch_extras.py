@@ -432,8 +432,10 @@ def bugs_list(gid):
         for x in l:
             if x["state"] != "sent":
                 continue
-            st = A.TASKS.get(x.get("task"), {}).get("state")
-            if st in ("done",):
+            t = A.TASKS.get(x.get("task"), {}); st = t.get("state"); got = (t.get("last") or {}).get("outcome")
+            if st == "done" and got in ("no-changes", "discarded"):
+                x.update(state="open", note="the AI changed nothing" if got == "no-changes" else "you threw the AI's work away"); changed = True
+            elif st == "done":
                 x.update(state="done", note="the AI says it is fixed: play it to check"); changed = True
             elif st in ("failed", "cancelled", None):
                 x.update(state="open", note="the AI task " + (st or "was deleted")); changed = True
@@ -501,10 +503,18 @@ def on_task_done(t, outcome):
     """An AI task changed a game: build it again so ▶ plays the new version."""
     if t.get("kind") != "code" or outcome not in ("merged", "pushed"):
         return
-    _SRC["t"] = 0
-    for gid, s in sources().items():
-        if s["path"] == t.get("project") and (s["kind"] or META.get(gid, {}).get("build")):
-            enqueue("web", gid, True)
+    try:
+        _SRC["t"] = 0
+        for gid, s in sources().items():
+            if s["path"] == t.get("project") and (s["kind"] or META.get(gid, {}).get("build")):
+                # with a remote the AI's work went there, not into your folder: building that would show the old game
+                c, o = A._run(["git", "-C", str(s["dir"]), "rev-list", "--count", "HEAD..@{upstream}"], timeout=30)
+                if c == 0 and o.strip() not in ("", "0"):
+                    A.notify("arcade", f"{s['name']}: the AI's change is on GitHub", "pull it into the folder on the machine, then press build it again", "warning")
+                else:
+                    enqueue("web", gid, True)
+    except Exception as e:                     # never in the way of the task itself
+        A.ev("arcade", f"could not queue a new build: {e}", "error")
 
 
 # ── a zip for a friend: Windows and Linux ────────────────────────────────
