@@ -289,7 +289,7 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
   games inside the browser do not last. C# games and native extensions do not work.
 - **Bugs** are written down per game and go to the AI only when you send them.
   **High scores** appear only in games where you asked for them.
-- **Zip for a friend:** a Windows and a Linux version in one file.
+- **Zip for a friend:** a Linux and a Windows version in one file.
 - **Files** shows Games, Projects, Documents, Downloads, Pictures, Videos, Music and
   3D from the home folder. Hidden files, keys and names with "password" or "secret"
   are left out; uploads never replace a file and nothing can be deleted.

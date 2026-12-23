@@ -242,7 +242,7 @@ function gameDraw() {
   setHtml($("#gdActs"), (g.url ? `<button type="button" data-gd="play">▶ play</button>` : "") + `<button type="button" class="ghost" data-gd="build" ${g.building ? "disabled" : ""}>${g.building ? "building…" : "build it again"}</button>`
     + `<button type="button" class="ghost" data-gd="share" ${z.building ? "disabled" : ""}>${z.building ? "making the zip…" : z.t ? "make the zip again" : "make a zip for a friend"}</button>`
     + (z.t && !z.building ? `<button type="button" data-get="/api/share/${g.id}/${encodeURIComponent(g.name.replace(/[^\w-]+/g, "-"))}.zip" data-name="${esc(g.name.replace(/[^\w-]+/g, "-"))}.zip">⇣ zip (${size(z.size)})</button>` : ""));
-  $("#gdShare").textContent = z.error ? "The zip failed: " + z.error : g.error ? "The last build failed: " + g.error : z.t ? `The zip has a Windows and a Linux version${z.stale ? "; the game changed since it was made" : ""}.` : "";
+  $("#gdShare").textContent = z.error ? "The zip failed: " + z.error : g.error ? "The last build failed: " + g.error : z.t ? `The zip has a Linux and a Windows version${z.stale ? "; the game changed since it was made" : ""}.` : "";
 }
 $("#gameDlg").addEventListener("change", (e) => { const k = e.target.dataset.bpick; if (k) { e.target.checked ? GD.pick.add(k) : GD.pick.delete(k); $("#gdBugs")._h = null; gameDraw(); } });
 $("#gameDlg").addEventListener("click", quiet(async (e) => {

@@ -4,7 +4,7 @@
                 a bug list per game (sent to the AI only when you say so) and
                 a high-score board for the games that send scores
   gallery       every sprite, sheet and 3D model of your games
-  share         a zip of a game for a friend (Windows and Linux)
+  share         a zip of a game for a friend (Linux and Windows)
   ideas         the local AI suggests small games to make
   notes         shared notes and to-dos
   files         browse, download and upload a few folders of the home folder
@@ -517,7 +517,7 @@ def on_task_done(t, outcome):
         A.ev("arcade", f"could not queue a new build: {e}", "error")
 
 
-# ── a zip for a friend: Windows and Linux ────────────────────────────────
+# ── a zip for a friend: Linux and Windows ────────────────────────────────
 def share_build(gid, tell=False):
     s = _src(gid); m = META.setdefault(gid, {}); sig = _sig(s["dir"], True)
     out = SHARE / f".{gid}"; shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
@@ -531,15 +531,16 @@ def share_build(gid, tell=False):
             A.PRESET.format(n=1, name="MonARCH Linux", platform="Linux", path="",
                             opts=f'custom_template/release="{lin}"\nbinary_format/embed_pck=true\nbinary_format/architecture="x86_64"')]))
         exe, elf = out / f"{name}-windows.exe", out / f"{name}-linux.x86_64"
-        _export(src, "MonARCH Windows", exe); _export(src, "MonARCH Linux", elf)
+        _export(src, "MonARCH Linux", elf); _export(src, "MonARCH Windows", exe)
         tmp = SHARE / f".{gid}.part"
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-            z.write(exe, exe.name)
             i = zipfile.ZipInfo.from_file(elf, elf.name); i.external_attr = 0o755 << 16; i.compress_type = zipfile.ZIP_DEFLATED
             with elf.open("rb") as fh, z.open(i, "w") as dst:
                 shutil.copyfileobj(fh, dst, 1 << 20)
-            z.writestr("READ ME.txt", f"{s['name']}\r\n\r\nWindows: unzip, then double-click {exe.name}. Windows may warn about an unknown\r\n"
-                                      f"publisher: More info -> Run anyway.\r\nLinux: unzip, then run ./{elf.name}\r\n\r\nMade with Godot (godotengine.org/license).\r\n")
+            z.write(exe, exe.name)
+            z.writestr("READ ME.txt", f"{s['name']}\r\n\r\nLinux (Arch and others): unzip, then run ./{elf.name}\r\n"
+                                      f"Windows: unzip, then double-click {exe.name}. Windows may warn about an unknown\r\n"
+                                      f"publisher: More info -> Run anyway.\r\n\r\nMade with Godot (godotengine.org/license).\r\n")
         tmp.replace(SHARE / f"{gid}.zip")
         with L:
             m.update(share_sig=sig, share_error="", share_name=f"{name}.zip")
