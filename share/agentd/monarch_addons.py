@@ -429,6 +429,24 @@ def _opencode(t, wt, rep):
     rep["log_tail"] = log.read_text(errors="replace")[-3000:]
 
 
+def _failed_before(repo, ref, cmd, out, wt):
+    """True when the untouched project fails this test with the same errors."""
+    old = WORKD / (wt.name + "-before")
+    _git(repo, "worktree", "remove", "--force", str(old)); shutil.rmtree(old, ignore_errors=True)
+    if _git(repo, "worktree", "add", "--detach", str(old), ref)[0]:
+        return False
+    try:
+        c, o = _run(["bash", "-lc", cmd], cwd=old, timeout=1800)
+    finally:
+        _git(repo, "worktree", "remove", "--force", str(old)); shutil.rmtree(old, ignore_errors=True)
+
+    def errors(s, d):
+        s = re.sub(r"0x[0-9a-f]+|(?<=:)\d+", "#", s.replace(str(d), "."))   # addresses, line numbers
+        return {x.strip() for x in s.splitlines() if re.search(r"error|fail|✗|not ok", x, re.I)}
+    new = errors(out, wt)
+    return c not in (0, 124, 127) and bool(new) and new <= errors(o, old)
+
+
 def _run_code(t, rep):
     repo = _proj(t["project"])
     remote = _git(repo, "remote", "get-url", "origin")[0] == 0
@@ -449,14 +467,21 @@ def _run_code(t, rep):
         _opencode(t, wt, rep)
         if t.get("state") == "cancelled":
             rep["outcome"] = "cancelled"; return
-        tc = _tests(wt, t.get("test_cmd"))
+        # Staged before the tests, so files the tests touch are never part of the work.
+        # Godot also rewrites *.import files by itself: alone, they are not a change.
+        _git(wt, "add", "-A")
+        names = _git(wt, "diff", "--cached", "--name-only")[1].splitlines()
+        if names and all(n.strip('"').endswith((".import", ".uid")) for n in names):
+            _git(wt, "reset", "-q", "--hard"); names = []
+        tc = _tests(wt, t.get("test_cmd")) if names else ""
         if tc:
             c, o = _run(["bash", "-lc", tc], cwd=wt, timeout=1800)
             rep["tests"] = {"cmd": tc, "ok": c == 0, "output": o[-6000:]}
-        _git(wt, "add", "-A")
-        if _git(wt, "diff", "--cached", "--quiet")[0] == 0:
+            if c and _failed_before(repo, start_ref, tc, o, wt):
+                rep["tests"].update(ok=True, note="these tests failed the same way before the AI started")
+        if not names:
             if rep.get("ai_exit") or rep.get("ai_error"):
-                rep["outcome"] = "failed"; rep["error"] = "the AI stopped: " + (rep.get("ai_error") or f"exit {rep.get('ai_exit')}")
+                rep["outcome"] = "failed"; rep["error"] = f"the AI used up its {t['limit_h']:g} h before changing anything" if rep.get("timed_out") else "the AI stopped: " + (rep.get("ai_error") or f"exit {rep.get('ai_exit')}")
             else:
                 rep["outcome"] = "no-changes"
             return

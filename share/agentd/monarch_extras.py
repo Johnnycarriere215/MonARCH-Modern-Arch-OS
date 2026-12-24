@@ -15,7 +15,7 @@
 Heavy work (builds, previews, the AI) runs one at a time on background
 threads at low priority; web requests only read what is already there.
 """
-import base64, hashlib, hmac, io, json, os, re, shutil, socket, threading, time, uuid, zipfile, gzip
+import base64, hashlib, hmac, io, json, os, re, select, shutil, socket, subprocess, threading, time, uuid, zipfile, gzip
 import urllib.error, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -234,7 +234,7 @@ html/custom_html_shell=""
 html/head_include="<script src=\\"../../../engine/arcade.js\\"></script>"
 html/canvas_resize_policy=2
 html/focus_canvas_on_start=true
-html/experimental_virtual_keyboard=false
+html/experimental_virtual_keyboard=true
 progressive_web_app/enabled=false'''
 
 
@@ -258,12 +258,13 @@ def arcade_build(gid, tell=False):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         old = m.get("build")
+        host = next((f"res://{f.relative_to(src)}" for f in sorted(src.rglob("arcade_host.gd")) if ".godot" not in f.parts), "")
         scores = any(b"monarchScore" in f.read_bytes() for f in src.rglob("*.gd") if ".godot" not in f.parts)
         with L:
             m.update(build=build, sig=sig, t=time.time(), secs=round(time.time() - t0), size=(final / "index.pck").stat().st_size,
-                     scores=scores, error="")
+                     scores=scores, error="", hosts={k: v for k, v in {**(m.get("hosts") or {}), build: host}.items() if v and k in (build, old)})
         for d in (ARC / "web" / gid).iterdir():      # keep the one before for people still playing it
-            if d.name not in (build, old):
+            if d.is_dir() and d.name not in (build, old):
                 shutil.rmtree(d, ignore_errors=True)
         if tell:
             A.notify("arcade", f"{s['name']} is ready to play", "▶ in the games card")
@@ -333,6 +334,76 @@ def arcade_list():
     return {"games": out}
 
 
+# ── multiplayer: a game that brings arcade_host.gd gets a match server ───
+# A browser game can only join a match. So when a page of a build connects, that
+# build's own res://…/arcade_host.gd is started (headless, on 127.0.0.1) and the
+# page's WebSocket is passed on to it. The script gets "-- --port N" and quits by
+# itself when everyone has left. Everyone playing the same build meets there.
+HOSTS, HOSTL = {}, threading.Lock()        # (gid, build) -> (process, port)
+MAX_HOSTS = 3
+
+
+def _match_host(gid, build):
+    with HOSTL:
+        for k in [k for k, (p, _) in HOSTS.items() if p.poll() is not None]:
+            del HOSTS[k]
+        if (gid, build) in HOSTS:
+            return HOSTS[gid, build]
+        d = ARC / "web" / gid / build
+        script = (META.get(gid, {}).get("hosts") or {}).get(build)
+        if not script or not (d / "index.pck").is_file():
+            raise ValueError("this game has no match server")
+        if len(HOSTS) >= MAX_HOSTS:
+            raise ValueError("too many matches are running")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+        with (ARC / "web" / gid / "host.log").open("w") as log:
+            p = subprocess.Popen(["godot", "--headless", "--main-pack", str(d / "index.pck"), "--script", script, "--", "--port", str(port)],
+                                 cwd=d, env=A.ENV, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        threading.Thread(target=p.wait, daemon=True).start()
+        HOSTS[gid, build] = (p, port)
+        A.ev("arcade", f"{gid}: match server started")
+        return p, port
+
+
+def _match_tunnel(h, gid, build):
+    h.close_connection = True
+    try:
+        proc, port = _match_host(gid, build)
+    except (ValueError, OSError) as e:
+        return h.send(404, {"error": str(e)})
+    up = None
+    for _ in range(100):                       # it needs a second or two to start
+        try:
+            up = socket.create_connection(("127.0.0.1", port), timeout=5); break
+        except OSError:
+            if proc.poll() is not None:
+                break
+            time.sleep(0.2)
+    if not up:
+        A.ev("arcade", f"{gid}: the match server did not start (see arcade/web/{gid}/host.log)", "error")
+        return h.send(502, {"error": "the match server did not start"})
+    down = h.connection
+    with up:
+        for s in (up, down):
+            s.settimeout(30); s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        keep = ("host", "upgrade", "connection", "origin")
+        head = ["GET / HTTP/1.1"] + [f"{k}: {v}" for k, v in h.headers.items() if k.lower() in keep or k.lower().startswith("sec-websocket-")]
+        try:
+            up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+            while True:
+                ready = select.select([up, down], [], [], 120)[0]
+                if not ready:                  # a live match talks many times a second
+                    return
+                for s in ready:
+                    data = s.recv(1 << 16)
+                    if not data:
+                        return
+                    (down if s is up else up).sendall(data)
+        except OSError:
+            return
+
+
 PLAY_MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".pck": "application/octet-stream",
              ".png": "image/png", ".gz": "application/gzip"}
 
@@ -341,6 +412,11 @@ def play(h, path):
     """/play/… : a game's files for the player frame. No token here (a game must
     never see it): the address itself is signed, for one build of one game.
     The page is sandboxed, so a game cannot reach the dashboard or its storage."""
+    m = re.fullmatch(r"/play/([a-z0-9-]+)/(\d+-[0-9a-f]{12})/([0-9a-f]{32})/net", path)
+    if m:
+        if not hmac.compare_digest(m.group(3), _play_sig(m.group(1), m.group(2))) or h.headers.get("Upgrade", "").lower() != "websocket":
+            return h.send(404, {"error": "not a match address"})
+        return _match_tunnel(h, m.group(1), m.group(2))
     p = None; cache = "private, max-age=31536000, immutable"
     m = re.fullmatch(r"/play/engine/([0-9a-f]{12})/(godot[a-z.]*\.(?:js|wasm))", path)
     if path == "/play/engine/arcade.js":

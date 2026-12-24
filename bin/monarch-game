@@ -78,9 +78,13 @@ check() {
   echo "importing assets…"
   godot --headless --path "$d" --import >/dev/null 2>&1
   local out; out=$(godot --headless --path "$d" --quit 2>&1)
-  if grep -qiE 'SCRIPT ERROR|Parse Error|ERROR:' <<<"$out"; then
-    grep -iE 'SCRIPT ERROR|Parse Error|ERROR:|at: ' <<<"$out" | head -30; return 1
+  # Broken scripts, scenes and files fail the check. Other errors come from where it
+  # runs (a port in use, a missing key or sound card), so they are only shown.
+  local bad='SCRIPT ERROR|Parse Error|Compile Error|Failed (to )?load|Cannot (open|load) (file|resource)|res://[^ ]*.*(not found|does not exist)'
+  if grep -qiE "$bad" <<<"$out"; then
+    grep -iE "$bad|ERROR:|at: " <<<"$out" | head -30; return 1
   fi
+  grep -E '^ERROR:' <<<"$out" | head -5 | sed 's/^ERROR:/note (not the game'"'"'s code):/'
   ok "the project loads cleanly"
 }
 

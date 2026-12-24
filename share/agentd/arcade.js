@@ -1,11 +1,14 @@
 // Runs inside a game's page in the dashboard's arcade (see monarch_extras.py).
 // The page is sandboxed: all it can do is send these messages to the player.
 //   window.monarchScore(points)   the game sends a score at the end of a run
+//   window.monarchServer          address of this build's match, for multiplayer games
 //   on-screen buttons on phones, sent to the game as ordinary keys
 "use strict";
 (() => {
   const tell = (m) => { try { parent.postMessage({ monarch: true, ...m }, "*"); } catch {} };
   window.monarchScore = (n) => { n = Number(n); if (Number.isFinite(n)) tell({ type: "score", score: n }); };
+  // a multiplayer game's match server (it runs only for games with arcade_host.gd)
+  window.monarchServer = new URL("net", location.href).href.replace(/^http/, "ws");
   addEventListener("error", (e) => tell({ type: "error", text: String(e.message || "error").slice(0, 300) }));
   addEventListener("message", (e) => {
     if (e.source !== parent || !e.data) return;

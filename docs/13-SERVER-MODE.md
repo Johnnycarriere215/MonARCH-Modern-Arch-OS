@@ -301,6 +301,8 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
 The code is in `share/agentd/monarch_extras.py` and `share/dashboard/extras.js`;
 state is in `~/.local/state/monarch/`, builds in `~/.local/share/monarch/arcade`.
 
+**Multiplayer in the arcade:** a game with a script called `arcade_host.gd` gets its own match server. It starts when the first player joins and closes when everyone has left. The page finds it at `window.monarchServer` (a WebSocket address), and the script is started with `-- --port N` on 127.0.0.1.
+
 ## Games — `monarch game`
 
 `monarch game new <name> [--2d|--3d]` makes a Godot 4 project in `~/Games`
