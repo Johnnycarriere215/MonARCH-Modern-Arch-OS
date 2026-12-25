@@ -213,7 +213,8 @@ $("#arcBugForm").onsubmit = quiet(async (e) => {
 addEventListener("message", (e) => {
   if (!PLAY || e.source !== PLAY.frame.contentWindow || !e.data?.monarch) return;
   const say = (m) => PLAY.frame.contentWindow.postMessage(m, "*");
-  if (e.data.type === "ready") { PLAY.ready = true; arcSay(touchy ? "" : "Esc works inside the game; ✕ stops it"); say({ type: "pad", on: touchy }); PLAY.frame.focus(); say({ type: "focus" }); }
+  if (e.data.type === "ready") { PLAY.ready = true; arcSay(touchy ? "" : "Esc works inside the game; ✕ stops it"); say({ type: "pad", on: touchy, look: +SET.look || 1 }); PLAY.frame.focus(); say({ type: "focus" }); }
+  if (e.data.type === "look" && e.data.speed >= .3 && e.data.speed <= 3) setPref("look", +e.data.speed);
   if (e.data.type === "error") arcSay("the game reported: " + String(e.data.text).slice(0, 200));
   if (e.data.type === "score" && Number.isFinite(e.data.score) && Date.now() - PLAY.scored > 1500) {
     PLAY.scored = Date.now(); const id = PLAY.id;

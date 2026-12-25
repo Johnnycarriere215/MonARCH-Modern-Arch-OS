@@ -222,12 +222,19 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
 - **Night shift** (+ task): work for the local AI while you sleep, each task
   with its own start time (once, every day or weekdays) and time limit.
   *Code* tasks run OpenCode headless in a separate git worktree of the project
-  (your own checkout is not touched), run the tests (the command you give, or
+  (your own checkout is not touched while it works), run the tests (the command you give, or
   `npm test` / `cargo test` / `pytest` / Godot's headless check when it finds
-  one), then commit and push straight to the default branch. With **review
-  first**, when the tests fail, or when it runs out of time, the work goes to
-  the branch `nightshift/<id>` instead, with **merge** and **throw away** in
-  its report. It never force-pushes. *3D* tasks have the model write a
+  one), then commit and push straight to the default branch, and bring your own
+  folder up to date when nothing in it is unsaved. It recovers by itself:
+  when the AI stops, runs out of time, writes only notes or breaks the tests, a
+  fresh AI goes on from what is there and is told what went wrong (four tries a
+  turn, three turns; other due tasks go in between). It waits when the AI
+  service, the network or the power is away, continues after a restart of the
+  engine or the machine, and redoes its work on top of newer commits. Only when
+  all twelve tries fail, or with **review first**, the work goes to the branch
+  `nightshift/<id>`, with **merge** and **throw away** in its report; the next
+  tasks run either way. Broken code never reaches the default branch, which is
+  never force-pushed. *3D* tasks have the model write a
   Sculta script (using Sculta's own reference and recipes), check it with
   `sculta eval --strict`, retry with the errors up to six times, and save GLB,
   STL, STEP and a preview in `~/3D/sculta/<name>/`. One task runs at a time;
@@ -300,6 +307,14 @@ Claude, which returns the ranges to keep; ffmpeg renders `.edit.mp4`).
 
 The code is in `share/agentd/monarch_extras.py` and `share/dashboard/extras.js`;
 state is in `~/.local/state/monarch/`, builds in `~/.local/share/monarch/arcade`.
+
+**Touch controls in the arcade:** on a phone every game gets a stick, A (Space),
+B (E), Esc and Enter. The build reads the game's input map and scripts, so
+**keys** holds a button for each other key the game uses, with its name. When
+a game captures the mouse (3D cameras), dragging on the picture looks around, a
+tap clicks, and **fire** and **aim** are the left and right buttons (dragging
+from them keeps aiming). Games that do not capture the mouse get touches as
+usual. Nothing has to be added to a game (`share/agentd/arcade.js`).
 
 **Multiplayer in the arcade:** a game with a script called `arcade_host.gd` gets its own match server. It starts when the first player joins and closes when everyone has left. The page finds it at `window.monarchServer` (a WebSocket address), and the script is started with `-- --port N` on 127.0.0.1.
 

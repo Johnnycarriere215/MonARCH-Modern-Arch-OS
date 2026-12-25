@@ -147,5 +147,9 @@ Games in ~/Games are also played in the dashboard, in a browser on a PC or a
 phone. Keep them web-friendly: Compatibility renderer, no threads or native
 extensions, `ResourceLoader.list_directory()` instead of `DirAccess` for
 `res://` folders. They must be fully playable with arrows/WASD, Space, E, Enter
-and Esc (the phone's on-screen buttons send those). High scores only when the
+and Esc (the phone's on-screen buttons send those). For a mouse-look camera use
+`Input.MOUSE_MODE_CAPTURED` with `InputEventMouseMotion.relative` in
+`_unhandled_input`: the phone turns dragging into exactly that, and left and
+right clicks into fire and aim buttons. Name every other key in the input map;
+the phone shows a button for each. High scores only when the
 person asks for them.

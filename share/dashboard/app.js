@@ -1339,7 +1339,8 @@ function nsRender(r) {
   if (!NSL.length) { $("#nsList").innerHTML = `<p class="dim small">Nothing scheduled. + task: say what to do and when; it runs on the machine with the local AI and leaves a report here.</p>`; return; }
   $("#nsList").innerHTML = NSL.map((t) => {
     const st = t.state, last = t.last;
-    const info = st === "running" ? `running ${up(t.elapsed || 0)} · ${t.model}` :
+    const info = st === "running" ? `running ${up(t.elapsed || 0)} · ${t.model}${t.try > 1 || t.turn > 1 ? ` · try ${(t.turn - 1) * 4 + (t.try || 1)}` : ""}` :
+      st === "waiting" && t.turn ? `goes on by itself${t.note ? ": " + t.note.slice(0, 90) : ""}` :
       ["scheduled", "waiting"].includes(st) ? `${when(t.run_at)}${t.repeat !== "once" ? " · " + (t.repeat === "daily" ? "every day" : "weekdays") : ""} · ${t.model}` :
       last ? `${last.outcome} ${ago(last.ended)}` : "";
     const where = t.kind === "3d" ? "3D model" : (t.project || "").replace(/^~\/(Documents\/GitHub\/)?/, "");
@@ -1394,6 +1395,7 @@ async function nsReport(rid, tid) {
   if (r.tests) h += `<h4>tests: ${r.tests.ok ? "passed" : "FAILED"} <em class="dim">${esc(r.tests.cmd)}</em></h4><pre>${esc(r.tests.output)}</pre>`;
   if (r.diffstat) h += `<h4>changes</h4><pre>${esc(r.diffstat)}</pre>`;
   if (r.diff) h += `<details><summary>full diff</summary><pre>${diffHtml(r.diff)}</pre></details>`;
+  if (r.tries?.length > 1 || r.tries?.[0]?.problem) h += `<h4>tries</h4><pre>${r.tries.map((x, i) => `${i + 1}. ${up(x.secs)} · ${esc(x.problem || "finished")}`).join("\n")}</pre>`;
   if (r.attempts) h += `<h4>Sculta</h4>` + r.attempts.map((a, i) => `<pre>${i + 1}. ${a.ok ? "built" : "rejected"}\n${esc(a.output)}</pre>`).join("");
   if (!r.diff && r.log_tail) h += `<details><summary>AI log</summary><pre>${esc(r.log_tail)}</pre></details>`;
   $("#nsRepBody").innerHTML = h || `<p class="dim">Nothing to show.</p>`;

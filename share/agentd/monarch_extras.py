@@ -238,6 +238,62 @@ html/experimental_virtual_keyboard=true
 progressive_web_app/enabled=false'''
 
 
+GKEYS = {4194305: "ESCAPE", 4194306: "TAB", 4194308: "BACKSPACE", 4194309: "ENTER", 4194311: "INSERT", 4194312: "DELETE", 4194317: "HOME",
+         4194318: "END", 4194319: "LEFT", 4194320: "UP", 4194321: "RIGHT", 4194322: "DOWN", 4194323: "PAGEUP", 4194324: "PAGEDOWN",
+         4194325: "SHIFT", 4194326: "CTRL", 4194328: "ALT", **{4194332 + i: f"F{i + 1}" for i in range(12)},
+         39: "APOSTROPHE", 44: "COMMA", 45: "MINUS", 46: "PERIOD", 47: "SLASH", 59: "SEMICOLON", 61: "EQUAL", 91: "BRACKETLEFT",
+         92: "BACKSLASH", 93: "BRACKETRIGHT", 96: "QUOTELEFT", 32: "SPACE"}
+GBUTTONS = {1: "left", 2: "right", 4: "WHEEL_UP", 5: "WHEEL_DOWN"}
+
+
+def game_controls(src):
+    """The keys and mouse buttons a game listens to (its input map and its scripts),
+    so the phone's touch controls can offer exactly those."""
+    keys, mouse = {}, set()
+
+    def button(n):
+        b = GBUTTONS.get(n)
+        if b in ("left", "right"):
+            mouse.add(b)
+        elif b:
+            keys.setdefault(b, "")
+    cfg = (src / "project.godot").read_text(errors="replace")
+    m = re.search(r"^\[input\]\n(.*?)(?=^\[|\Z)", cfg, re.S | re.M)
+    for name, body in re.findall(r"^([^\s=]+)=\{(.*?)^\}", m.group(1) if m else "", re.S | re.M):
+        name = name.strip('"')
+        for ev in re.findall(r"Object\(InputEventKey,(.*?)\)", body, re.S):
+            n = 0
+            for f in ("physical_keycode", "keycode"):
+                x = re.search(rf'"{f}":(\d+)', ev); n = n or int(x.group(1) if x else 0)
+            k = GKEYS.get(n) or (chr(n) if 48 <= n <= 57 or 65 <= n <= 90 else "")
+            if k and (not keys.get(k)):
+                keys[k] = "" if name.startswith("ui_") else name.replace("_", " ")[:16]
+        for n in re.findall(r'Object\(InputEventMouseButton,.*?"button_index":(\d+)', body, re.S):
+            button(int(n))
+    for f in sorted(src.rglob("*.gd")):
+        rel = f.relative_to(src).parts
+        if rel[0] in (".godot", "addons", "tests", "test") or any(p.startswith(".") for p in rel):
+            continue
+        for line in f.read_text(errors="replace").splitlines():
+            line = line.split("#")[0]
+            if "MOUSE_MODE_CAPTURED" in line or "MOUSE_MODE_CONFINED_HIDDEN" in line:
+                mouse.add("look")
+            for b, n in (("LEFT", 1), ("RIGHT", 2), ("WHEEL_UP", 4), ("WHEEL_DOWN", 5)):
+                if "MOUSE_BUTTON_" + b in line:
+                    button(n)
+            ks = [k for k in re.findall(r"\bKEY_([A-Z0-9]+)\b", line) if k in GKEYS.values() or re.fullmatch(r"[A-Z0-9]", k)]
+            if len(ks) == 2 and all(k.isdigit() for k in ks) and ">" in line and "<" in line:    # KEY_1 to KEY_7
+                ks = [str(i) for i in range(int(min(ks)), int(max(ks)) + 1)]
+            c = re.match(r"\s*const\s+(\w+?)(?:_TOGGLE)?(?:_KEY)?\s*(?::\s*\w+\s*)?:?=\s*KEY_", line)
+            for k in ks:
+                if not keys.get(k):
+                    keys[k] = c.group(1).lower().replace("_", " ")[:16] if c else ""
+    if re.search(r"InputEventMouseButton\b", "".join(f.read_text(errors="replace") for f in src.rglob("*.gd") if ".godot" not in f.parts)):
+        mouse.add("left")
+    order = sorted(keys, key=lambda k: (not keys[k], not k.isdigit(), k))
+    return {"keys": [[k, keys[k]] for k in order], "mouse": sorted(mouse)}
+
+
 def arcade_build(gid, tell=False):
     s = _src(gid); t0 = time.time()
     m = META.setdefault(gid, {})
@@ -252,6 +308,12 @@ def arcade_build(gid, tell=False):
             if not (tmp / "index.pck").exists():
                 raise RuntimeError("the export made no game data")
             _split_engine(tmp)
+            try:
+                uses = json.dumps(game_controls(src)).replace("<", "\\u003c")
+                p = tmp / "index.html"; h = p.read_text()
+                p.write_text(h.replace("<script src=\"../../../engine/arcade.js\">", f"<script>window.monarchKeys={uses}</script><script src=\"../../../engine/arcade.js\">", 1))
+            except Exception as e:                # then the pad offers its usual keys
+                A.ev("arcade", f"{s['name']}: could not read its controls: {e}", "warning")
             build = f"{int(t0)}-{sig}"
             final = ARC / "web" / gid / build
             shutil.rmtree(final, ignore_errors=True); tmp.replace(final)

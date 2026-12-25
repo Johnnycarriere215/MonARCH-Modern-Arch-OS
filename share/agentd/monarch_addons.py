@@ -213,20 +213,45 @@ REPORTS = DATA / "nightshift" / "reports"
 WORKD = DATA / "nightshift" / "work"
 NS = {"running": None, "proc": None}
 MODELS = ("fast", "code", "chat", "muse")
+TRIES, TURNS = 4, 3     # tries in one turn; turns a task gets (other due tasks go in between)
 HOUSE = """You are working unattended (Night shift): nobody will answer questions, so
 make sensible choices and say what you chose. You are in a git worktree of the
 project. Do the whole task, keep the change focused, run the project's tests or
 build if it has them and fix what fails. Do not commit, push or switch branches:
-the runner does that. Finish with a short summary of what you changed and how
-you checked it."""
+the runner does that. Reading is slow on this machine and long output fills your
+memory: find the place with grep -n first, then read only the lines around it
+(150 at most), never a whole long file. Make the change itself; a plan or notes
+are not enough. Finish with a short summary of what you changed and how you
+checked it."""
 
 
 def _load_tasks():
     TASKS.clear(); TASKS.update(_jload(TFILE, {}))
-    for t in TASKS.values():      # a restart interrupted a run
+    for t in TASKS.values():      # a restart interrupted a run: go on with what it had
         if t.get("state") == "running":
-            t["state"] = "failed"; t["note"] = "the server restarted during the run"
+            _kill_left(t)
+            t["restarts"] = t.get("restarts", 0) + 1
+            if t["restarts"] > 5:
+                t["state"] = "failed"; t["note"] = "the server restarted six times during this task"
+            else:
+                t.update(state="waiting", resume=True, due=time.time(), note="continues after a restart")
     _save_tasks()
+
+
+def _kill_left(t):
+    """The AI of a run that the engine lost must not keep writing next to the new one."""
+    pid = t.pop("pid", None)
+    try:
+        if pid and str(t["id"]).encode() in Path(f"/proc/{pid}/environ").read_bytes():
+            os.killpg(pid, signal.SIGKILL)
+    except Exception:
+        pass
+
+
+def _fresh(t):
+    """Forget what earlier tries left, so the task starts from the newest code."""
+    for k in ("resume", "turn", "restarts", "due", "base", "try", "note", "was"):
+        t.pop(k, None)
 
 
 def _save_tasks():
@@ -267,8 +292,10 @@ def task_save(b, tid=None):
         t["project"] = "~/" + str(_proj(b.get("project")).relative_to(HOME))
     else:
         t["project"] = ""
-    if t["state"] in ("done", "failed", "cancelled", "needs_review", "pushed", "built"):
+    if t["state"] in ("done", "failed", "cancelled", "needs_review", "pushed", "built", "waiting"):
         t["state"] = "scheduled"
+    if t["state"] != "running":
+        _fresh(t)
     with L:
         TASKS[t["id"]] = t
     _save_tasks()
@@ -307,8 +334,8 @@ def nightshift_loop():
                 continue
             now = time.time()
             with L:
-                due = sorted([t for t in TASKS.values() if t.get("state") in ("scheduled", "waiting") and t.get("run_at", 0) <= now],
-                             key=lambda t: t["run_at"])
+                due = sorted([t for t in TASKS.values() if t.get("state") in ("scheduled", "waiting") and (t.get("due") or t.get("run_at", 0)) <= now],
+                             key=lambda t: t.get("due") or t["run_at"])
             if due:
                 t = due[0]
                 for o in due[1:]:
@@ -320,15 +347,41 @@ def nightshift_loop():
 
 
 def _run_task(t):
-    t["state"] = "running"; t["started"] = time.time(); t.pop("note", None); _save_tasks()
-    ev("nightshift", f"started: {t['title']} ({t['model']})")
+    try:
+        _run_turn(t)
+    except Exception as e:                 # one bad task must never stop the ones after it
+        t["state"] = "failed"; t["note"] = str(e)[:200]
+        ev("nightshift", f"{t['title']}: {e}", "error")
+    finally:
+        NS["running"] = None; NS["proc"] = None
+        t.pop("pid", None); t.pop("try", None)
+        try:
+            _save_tasks()
+        except Exception as e:
+            ev("nightshift", f"could not save the tasks: {e}", "error")
+
+
+def _run_turn(t):
+    t["state"] = "running"; t["started"] = time.time(); t.pop("note", None)
+    t["turn"] = t.get("turn", 0) + 1; _save_tasks()
+    ev("nightshift", f"started: {t['title']} ({t['model']})" + (f", turn {t['turn']}" if t["turn"] > 1 else ""))
     rep = {"id": f"{t['id']}-{int(time.time())}", "task": t["id"], "title": t["title"], "kind": t["kind"],
-           "started": time.time(), "model": t["model"]}
+           "started": time.time(), "model": t["model"], "turn": t["turn"]}
+    retry = True
     try:
         (_run_code if t["kind"] == "code" else _run_3d)(t, rep)
+    except ValueError as e:                # the project is gone: trying again cannot help
+        rep["outcome"] = "failed"; rep["error"] = str(e); retry = False
     except Exception as e:
         rep["outcome"] = "failed"; rep["error"] = str(e)
-    rep["ended"] = time.time()
+    if t.get("state") == "cancelled":
+        rep["outcome"] = "cancelled"
+    elif retry and rep.get("outcome") in ("failed", "unfinished", None):
+        if t["turn"] < TURNS:
+            rep["outcome"] = "continues"
+        elif rep.get("outcome") == "unfinished":
+            _keep_branch(t, rep)
+    rep["ended"] = time.time(); rep.pop("names", None)
     _jsave(REPORTS / f"{rep['id']}.json", rep)
     for old in sorted(REPORTS.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-300]:
         old.unlink(missing_ok=True)
@@ -337,15 +390,18 @@ def _run_task(t):
             old.unlink(missing_ok=True)
     t["reports"] = ([rep["id"]] + t.get("reports", []))[:20]
     t["last"] = {"outcome": rep.get("outcome"), "report": rep["id"], "ended": rep["ended"]}
-    if t.get("state") == "cancelled":
-        rep["outcome"] = "cancelled"
-    elif t["repeat"] != "once":
-        t["state"] = "scheduled"; t["run_at"] = _next_run(t)
-    else:
-        t["state"] = {"pushed": "done", "merged": "done", "built": "done", "no-changes": "done"}.get(rep.get("outcome"), rep.get("outcome") or "failed")
-    NS["running"] = None; NS["proc"] = None
-    _save_tasks()
     o = rep.get("outcome")
+    if o == "continues":                   # to the back of the queue, so the others get their turn
+        t["state"] = "waiting"; t["due"] = time.time() + (0 if rep.get("tries") else 300)
+        t["was"] = rep.get("why") or rep.get("error") or ""; t["note"] = t["was"][:200]
+        ev("nightshift", f"{t['title']}: not finished ({t['note'] or 'no reason given'}); it goes on by itself")
+        return
+    _drop_work(t); _fresh(t)
+    if o != "cancelled" and t["repeat"] != "once":
+        t["state"] = "scheduled"; t["run_at"] = _next_run(t)
+    elif o != "cancelled":
+        t["state"] = {"pushed": "done", "merged": "done", "built": "done", "no-changes": "done"}.get(o, o or "failed")
+    _save_tasks()
     X.on_task_done(t, o)
     title = f"Night shift: {t['title']}"
     if o in ("pushed", "merged"):
@@ -389,22 +445,56 @@ def _tests(wt, cmd):
     return ""
 
 
-def _opencode(t, wt, rep):
+def _ai_ready(t):
+    """Wait until the AI can work (it may be restarting, updating or saved because of
+    the battery). Returns the seconds waited; the task's own time does not run."""
+    t0 = time.time(); told = False; poke = t0 + 60
+    while t.get("state") != "cancelled":
+        if not busy_reason():
+            try:
+                G["ai_api"]("GET", "/models", timeout=10); break
+            except Exception:
+                if time.time() > poke:       # it is not coming back by itself: start it
+                    poke = time.time() + 300
+                    _run(["systemctl", "--no-ask-password", "start", f"monarch-ai@{G.get('USER') or os.environ.get('USER', '')}.service"], timeout=90)
+        if not told and time.time() - t0 > 900:
+            told = True; notify("nightshift", f"Night shift: {t['title']}", "waiting: " + (busy_reason() or "the AI service does not answer") + "; it goes on by itself", "warning")
+        time.sleep(5)
+    return time.time() - t0
+
+
+def _opencode(t, wt, rep, secs, extra=""):
     log = REPORTS / f"{rep['id']}.log"
-    cmd = ["opencode", "run", "--auto", "--format", "json", "--model", f"monarch/{t['model']}",
+    for k in ("timed_out", "ai_error", "interrupted"):
+        rep.pop(k, None)
+    # a private server: ending this process group ends all of the AI's work
+    cmd = ["opencode", "run", "--standalone", "--auto", "--format", "json", "--model", f"monarch/{t['model']}",
            *(["--agent", t["agent"]] if t.get("agent") else []),
-           "--title", f"Night shift: {t['title']}", HOUSE + "\n\nTask:\n" + t["prompt"]]
+           "--title", f"Night shift: {t['title']}", HOUSE + "\n\nTask:\n" + t["prompt"] + extra]
     with log.open("w") as fh:
         oc_env = {k: v for k, v in ENV.items() if k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")}
+        oc_env["MONARCH_NIGHTSHIFT"] = t["id"]
         p = subprocess.Popen(cmd, cwd=wt, stdout=fh, stderr=subprocess.STDOUT, env=oc_env, start_new_session=True)
-        NS["proc"] = p
+        NS["proc"] = p; t["pid"] = p.pid; _save_tasks()
+        end = time.time() + secs
+        while p.poll() is None:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                why = busy_reason()
+                if why != "system update":            # that one lets running work finish
+                    rep["interrupted"] = why or rep.get("interrupted")
+                if rep["interrupted"] or time.time() > end or t.get("state") == "cancelled":
+                    rep["timed_out"] = not rep["interrupted"] and time.time() > end
+                    for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+                        try:
+                            os.killpg(p.pid, sig); p.wait(timeout=wait)
+                        except (subprocess.TimeoutExpired, ProcessLookupError):
+                            pass
         try:
-            p.wait(timeout=t["limit_h"] * 3600)
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGTERM); time.sleep(5)
-            if p.poll() is None:
-                os.killpg(p.pid, signal.SIGKILL)
-            rep["timed_out"] = True
+            os.killpg(p.pid, signal.SIGKILL)      # anything it left running
+        except ProcessLookupError:
+            pass
     rep["ai_exit"] = p.returncode
     text = []
     for line in log.read_text(errors="replace").splitlines():   # the AI's own words from the JSON events
@@ -447,6 +537,47 @@ def _failed_before(repo, ref, cmd, out, wt):
     return c not in (0, 124, 127) and bool(new) and new <= errors(o, old)
 
 
+def _drop_work(t):
+    """Remove a task's worktree, and its branch unless you still have to look at it."""
+    if t.get("kind") != "code" or not t.get("project"):
+        return
+    try:
+        repo = _proj(t["project"])
+    except ValueError:
+        return
+    wt = WORKD / t["id"]
+    if wt.exists():
+        _git(repo, "worktree", "remove", "--force", str(wt)); shutil.rmtree(wt, ignore_errors=True)
+    _git(repo, "worktree", "prune")
+    if (t.get("last") or {}).get("outcome") != "needs_review" and t.get("state") != "needs_review":
+        _git(repo, "branch", "-D", f"nightshift/{t['id']}")
+
+
+def _check(t, rep, repo, wt, base_sha):
+    """Stage what the AI made and test it. Returns what is still wrong, or ''."""
+    # the AI may have committed, or switched branches, by itself: that is work too
+    _git(wt, "symbolic-ref", "HEAD", f"refs/heads/nightshift/{t['id']}")
+    _git(wt, "reset", "-q", "--soft", base_sha)
+    # Staged before the tests, so files the tests touch are never part of the work.
+    # Godot also rewrites *.import files by itself: alone, they are not a change.
+    _git(wt, "add", "-A")
+    names = [n.strip('"') for n in _git(wt, "diff", "--cached", "--name-only")[1].splitlines()]
+    if names and all(n.endswith((".import", ".uid")) for n in names):
+        _git(wt, "reset", "-q", "--hard"); names = []
+    rep["names"] = names; rep.pop("tests", None)
+    tc = _tests(wt, t.get("test_cmd")) if names else ""
+    if tc:
+        c, o = _run(["bash", "-lc", tc], cwd=wt, timeout=1800)
+        rep["tests"] = {"cmd": tc, "ok": c == 0, "output": o[-6000:]}
+        if c and _failed_before(repo, base_sha, tc, o, wt):
+            rep["tests"].update(ok=True, note="these tests failed the same way before the AI started")
+        # what the tests left behind is not the AI's work (all of that is staged)
+        _git(wt, "checkout", "-q", "--", "."); _git(wt, "clean", "-fdq")
+        if not rep["tests"]["ok"]:
+            return "tests failed"
+    return ""
+
+
 def _run_code(t, rep):
     repo = _proj(t["project"])
     remote = _git(repo, "remote", "get-url", "origin")[0] == 0
@@ -456,66 +587,171 @@ def _run_code(t, rep):
     rep["branch_target"] = base
     start_ref = f"origin/{base}" if remote else base
     wt = WORKD / t["id"]; br = f"nightshift/{t['id']}"
-    if wt.exists():
-        _git(repo, "worktree", "remove", "--force", str(wt)); shutil.rmtree(wt, ignore_errors=True)
-    _git(repo, "worktree", "prune")
-    c, o = _git(repo, "worktree", "add", "-B", br, str(wt), start_ref)
-    if c:
-        raise RuntimeError("could not make a worktree: " + o[-400:])
-    rep["branch"] = br
-    try:
-        _opencode(t, wt, rep)
-        if t.get("state") == "cancelled":
-            rep["outcome"] = "cancelled"; return
-        # Staged before the tests, so files the tests touch are never part of the work.
-        # Godot also rewrites *.import files by itself: alone, they are not a change.
-        _git(wt, "add", "-A")
-        names = _git(wt, "diff", "--cached", "--name-only")[1].splitlines()
-        if names and all(n.strip('"').endswith((".import", ".uid")) for n in names):
-            _git(wt, "reset", "-q", "--hard"); names = []
-        tc = _tests(wt, t.get("test_cmd")) if names else ""
-        if tc:
-            c, o = _run(["bash", "-lc", tc], cwd=wt, timeout=1800)
-            rep["tests"] = {"cmd": tc, "ok": c == 0, "output": o[-6000:]}
-            if c and _failed_before(repo, start_ref, tc, o, wt):
-                rep["tests"].update(ok=True, note="these tests failed the same way before the AI started")
-        if not names:
-            if rep.get("ai_exit") or rep.get("ai_error"):
-                rep["outcome"] = "failed"; rep["error"] = f"the AI used up its {t['limit_h']:g} h before changing anything" if rep.get("timed_out") else "the AI stopped: " + (rep.get("ai_error") or f"exit {rep.get('ai_exit')}")
-            else:
-                rep["outcome"] = "no-changes"
-            return
-        rep["diffstat"] = _git(wt, "diff", "--cached", "--stat")[1][-4000:]
-        rep["files_changed"] = len(_git(wt, "diff", "--cached", "--name-only")[1].split())
-        rep["diff"] = _git(wt, "diff", "--cached")[1][:200_000]
-        msg = f"Night shift: {t['title']}\n\n{t['prompt'][:1500]}\n\nMade unattended by MonARCH Night shift ({t['model']} model)."
-        c, o = _git(wt, "commit", "-q", "-m", msg)
+    keep = bool(t.get("resume") and t.get("base") and _git(wt, "rev-parse", "--verify", "--quiet", t["base"] + "^{commit}")[0] == 0
+                and _git(wt, "rev-parse", "--abbrev-ref", "HEAD")[1].strip() == br)
+    if not keep:
+        if wt.exists():
+            _git(repo, "worktree", "remove", "--force", str(wt)); shutil.rmtree(wt, ignore_errors=True)
+        _git(repo, "worktree", "prune")
+        c, o = _git(repo, "worktree", "add", "-B", br, str(wt), start_ref)
         if c:
-            raise RuntimeError("commit failed: " + o[-400:])
-        rep["commit"] = _git(wt, "rev-parse", "--short", "HEAD")[1].strip()
-        ok_tests = rep.get("tests", {}).get("ok", True)
-        if not t["review"] and ok_tests and not rep.get("timed_out"):
-            if remote:
-                c, o = _git(wt, "push", "origin", f"HEAD:{base}", timeout=300)   # fast-forward only, never forced
-                if c == 0:
-                    rep["outcome"] = "pushed"; return
-                rep["why"] = f"could not push to {base} (it moved, or the push was refused)"; rep["push_output"] = o[-1500:]
-            else:
-                cur = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")[1].strip()
-                clean = _git(repo, "status", "--porcelain")[1].strip() == ""
-                if cur == base and clean and _git(repo, "merge", "--ff-only", "-q", br)[0] == 0:
-                    rep["outcome"] = "merged"; return
-                rep["why"] = f"{base} is checked out with changes, so it was left on its own branch"
+            raise RuntimeError("could not make a worktree: " + o[-400:])
+        t["base"] = _git(wt, "rev-parse", "HEAD")[1].strip()
+    t["resume"] = True; _save_tasks()
+    rep["branch"] = br; rep["tries"] = []
+    asks_text = bool(re.search(r"readme|\.md\b|docs?\b|document|notes?\b|changelog|write[- ]?up", t["prompt"].split("Follow the project's own style")[0], re.I))
+    end = time.time() + t["limit_h"] * 3600
+    problem = (t.pop("was", "") or "it was cut off") if keep else ""; done = False; n = 0; idle = 0
+    while n < TRIES and time.time() < end - 60:
+        end += _ai_ready(t)
+        if t.get("state") == "cancelled":
+            return
+        n += 1; t["try"] = n; t0 = time.time()
+        extra = ""
+        if problem:
+            stat = _git(wt, "diff", "--cached", "--stat")[1][-1500:].strip()
+            extra = ("\n\nThis is a new try, you do not remember the last one. " + (f"What it changed is still in this folder (see `git diff --cached`):\n{stat}\n" if stat else "It had changed nothing yet.\n")
+                     + f"What went wrong: {problem}.\n" + (f"The test output:\n{rep['tests']['output'][-2500:]}\n" if problem == "tests failed" and rep.get("tests") else "")
+                     + "Go on from there and finish the task.")
+        # no single try may eat all the time: a fresh start gets unstuck where going on does not
+        _opencode(t, wt, rep, min(end - time.time(), max(3600, t["limit_h"] * 3600 / 2)), extra)
+        if t.get("state") == "cancelled":
+            return
+        broken = _check(t, rep, repo, wt, t["base"]); names = rep["names"]
+        if rep.get("interrupted"):
+            n -= 1; problem = "it was interrupted (" + rep["interrupted"] + ")"; done = False; continue
+        if rep.get("timed_out"):
+            problem = "it ran out of time"
+        elif rep.get("ai_exit") or rep.get("ai_error"):
+            problem = "the AI stopped: " + (rep.get("ai_error") or f"exit {rep.get('ai_exit')}")
+        elif broken:
+            problem = broken
+        elif not names:
+            idle += 1
+            if idle > 1:
+                rep["outcome"] = "no-changes"; return
+            problem = "it ended without changing any file. If nothing needs changing, say why"
+        elif not asks_text and all(x.endswith((".md", ".txt")) for x in names):
+            problem = "it only wrote notes. Make the change in the game or program itself"
         else:
-            rep["why"] = ("tests failed" if not ok_tests else "it ran out of time" if rep.get("timed_out") else "you asked to review it first")
+            problem = ""
+        rep["tries"].append({"secs": round(time.time() - t0), "problem": problem, "files": len(names)})
+        done = not problem
+        if done:
+            break
+        ev("nightshift", f"{t['title']}: try {n}: {problem[:200]}")
+        if time.time() - t0 < 60:
+            time.sleep(min(300, 30 * n))      # it fell over at once: give the cause time to pass
+    _describe(t, rep, wt)
+    if not done:
+        rep["why"] = problem or "it ran out of time"
+        if t["turn"] >= TURNS and not rep.get("names"):
+            rep["outcome"] = "failed"; rep["error"] = rep.pop("why"); return
+        rep["outcome"] = "unfinished"; return
+    msg = f"Night shift: {t['title']}\n\n{t['prompt'][:1500]}\n\nMade unattended by MonARCH Night shift ({t['model']} model)."
+    c, o = _git(wt, "commit", "-q", "-m", msg)
+    if c:
+        raise RuntimeError("commit failed: " + o[-400:])
+    rep["commit"] = _git(wt, "rev-parse", "--short", "HEAD")[1].strip()
+    if t["review"]:
+        rep["why"] = "you asked to review it first"; _keep_branch(t, rep, True); return
+    why = _land(t, rep, repo, wt, base, remote)
+    if t.get("state") == "cancelled":
+        return
+    if not why:
+        rep["outcome"] = "pushed" if remote else "merged"; return
+    rep["why"] = why
+    if why.startswith("the newest") and t["turn"] < TURNS:      # somebody changed the same lines: do it again on top of theirs
+        t["resume"] = False; rep["outcome"] = "unfinished"; return
+    _keep_branch(t, rep, True)
+
+
+def _describe(t, rep, wt):
+    rep["diffstat"] = _git(wt, "diff", "--cached", "--stat")[1][-4000:]
+    rep["files_changed"] = len(rep.pop("names", []) or _git(wt, "diff", "--cached", "--name-only")[1].splitlines())
+    rep["diff"] = _git(wt, "diff", "--cached")[1][:200_000]
+    if rep["files_changed"]:
+        rep["names"] = True
+    else:
+        rep.pop("names", None)
+
+
+def _keep_branch(t, rep, committed=False):
+    """The last resort: leave the work on its own branch for you to look at."""
+    repo = _proj(t["project"]); wt = WORKD / t["id"]; br = f"nightshift/{t['id']}"
+    if not committed:
+        c, o = _git(wt, "commit", "-q", "-m", f"Night shift (not finished): {t['title']}\n\n{rep.get('why', '')}")
+        if c:
+            rep["outcome"] = "failed"; rep["error"] = rep.get("why") or o[-300:]; return
+        rep["commit"] = _git(wt, "rev-parse", "--short", "HEAD")[1].strip()
+    if _git(repo, "remote", "get-url", "origin")[0] == 0:
+        c, o = _push(rep, wt, f"+HEAD:refs/heads/{br}")      # replaces only this task's own old branch
+        rep["branch_pushed"] = c == 0
+        if c:
+            rep["push_output"] = o[-1500:]
+    rep["outcome"] = "needs_review"
+
+
+def _push(rep, wt, ref):
+    c, o = _git(wt, "push", "origin", ref, timeout=300)
+    if c and "GH007" in o:            # GitHub keeps your address private and refuses it: sign with its no-reply one
+        c2, who = _run(["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'], timeout=60)
+        if c2 == 0 and "noreply" in who:
+            _git(wt, "-c", f"user.email={who.strip()}", "commit", "--amend", "-q", "--no-verify", "--no-edit", "--reset-author")
+            rep["commit"] = _git(wt, "rev-parse", "--short", "HEAD")[1].strip()
+            c, o = _git(wt, "push", "origin", ref, timeout=300)
+    return c, o
+
+
+def _land(t, rep, repo, wt, base, remote):
+    """Put finished work on the default branch, never forced. Returns why not, or ''."""
+    for i in range(12):
+        if t.get("state") == "cancelled":
+            return "stopped"
         if remote:
-            c, o = _git(wt, "push", "-u", "origin", f"HEAD:{br}", timeout=300)
-            rep["branch_pushed"] = c == 0
-        rep["outcome"] = "needs_review"
-    finally:
-        _git(repo, "worktree", "remove", "--force", str(wt)); shutil.rmtree(wt, ignore_errors=True)
-        if rep.get("outcome") != "needs_review":     # the branch is only kept for you to look at
-            _git(repo, "branch", "-D", br)
+            c, o = _push(rep, wt, f"HEAD:refs/heads/{base}")
+            if c == 0:
+                # bring your own copy up to date when nothing in it is unsaved, so ▶ plays the new version
+                _git(repo, "fetch", "--quiet", "origin")
+                if _git(repo, "rev-parse", "--abbrev-ref", "HEAD")[1].strip() == base and not _git(repo, "status", "--porcelain")[1].strip():
+                    _git(repo, "merge", "--ff-only", "-q", f"origin/{base}")
+                return ""
+            rep["push_output"] = o[-1500:]
+            if not re.search(r"non-fast-forward|fetch first|cannot lock ref|stale info", o):
+                if re.search(r"could not resolve|unable to access|timed? ?out|connection|network|early eof|hung up|50\d", o, re.I) and not re.search(r"denied|40[13]", o, re.I):
+                    ev("nightshift", f"{t['title']}: no way to reach the git server; trying again")
+                    for _ in range(min(600, 15 * 2 ** i) // 5):
+                        if t.get("state") == "cancelled":
+                            return "stopped"
+                        time.sleep(5)
+                    continue
+                return f"the push to {base} was refused"
+            _git(repo, "fetch", "--quiet", "origin", timeout=300); onto = f"origin/{base}"
+        else:
+            br = f"nightshift/{t['id']}"
+            if _git(repo, "rev-parse", "--abbrev-ref", "HEAD")[1].strip() == base:
+                c, o = _git(repo, "merge", "--ff-only", "-q", br)     # git itself refuses to touch your unsaved files
+            else:
+                c, o = _git(repo, "fetch", "-q", ".", f"{br}:{base}")
+            if c == 0:
+                return ""
+            if re.search(r"overwritten|unstaged|uncommitted", o):
+                return f"you have unsaved changes to the same files in {base}"
+            onto = base
+        # the branch moved on meanwhile: put the work on top of it and test it again
+        _git(wt, "checkout", "-q", "--", ".")       # files the tests touched
+        if _git(wt, "rebase", "-q", onto)[0]:
+            _git(wt, "rebase", "--abort")
+            return f"the newest {base} changed the same lines"
+        t["base"] = _git(wt, "rev-parse", onto)[1].strip()
+        rep["commit"] = _git(wt, "rev-parse", "--short", "HEAD")[1].strip()
+        tc = _tests(wt, t.get("test_cmd"))
+        if tc:
+            c, o = _run(["bash", "-lc", tc], cwd=wt, timeout=1800); _git(wt, "checkout", "-q", "--", "."); _git(wt, "clean", "-fdq")
+            if c and not _failed_before(repo, onto, tc, o, wt):
+                rep["tests"] = {"cmd": tc, "ok": False, "output": o[-6000:]}
+                return f"the newest {base} and this work do not pass the tests together"
+    return "the git server could not be reached for a long time" if remote else f"{base} kept changing"
 
 
 def task_merge(tid):
@@ -560,23 +796,22 @@ def task_action(tid, action, b):
     if action == "delete":
         if NS["running"] == tid:
             raise ValueError("it is running: cancel it first")
+        _drop_work(t)
         with L:
             TASKS.pop(tid, None)
         _save_tasks(); return {"ok": True}
     if action == "run-now":
         if NS["running"] == tid:
             raise ValueError("already running")
-        t["run_at"] = time.time() - 1; t["state"] = "scheduled"; _save_tasks()
+        if t["state"] not in ("waiting", "scheduled"):
+            _fresh(t)
+        t.pop("due", None); t["run_at"] = time.time() - 1; t["state"] = "scheduled"; _save_tasks()
         return {"ok": True, "blocked": busy_reason()}
     if action == "cancel":
-        if NS["running"] == tid and NS["proc"]:
+        if NS["running"] == tid:         # the run sees this within seconds and stops the AI
             t["state"] = "cancelled"
-            try:
-                os.killpg(NS["proc"].pid, signal.SIGTERM)
-            except Exception:
-                pass
         elif t["state"] in ("scheduled", "waiting"):
-            t["state"] = "cancelled"
+            t["state"] = "cancelled"; _drop_work(t); _fresh(t)
         _save_tasks(); return {"ok": True}
     if action == "merge":
         return task_merge(tid)
@@ -636,6 +871,9 @@ def _run_3d(t, rep):
         if t.get("state") == "cancelled" or time.time() > deadline:
             rep["outcome"] = "cancelled" if t.get("state") == "cancelled" else "failed"
             rep.setdefault("error", "it ran out of time"); shutil.rmtree(out, ignore_errors=True); return
+        deadline += _ai_ready(t)
+        if t.get("state") == "cancelled":
+            continue
         r = G["ai_api"]("POST", "/v1/chat/completions", {"model": t["model"], "messages": msgs, "temperature": 0.2},
                         timeout=max(60, int(deadline - time.time())))
         reply = r["choices"][0]["message"]["content"]

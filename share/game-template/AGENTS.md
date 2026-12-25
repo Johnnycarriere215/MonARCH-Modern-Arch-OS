@@ -42,7 +42,11 @@ files outside `res://` and `user://`. To find resources in a folder use
 `ResourceLoader.list_directory("res://…")`, never `DirAccess` (exported games
 have no plain folders). On phones an on-screen pad sends the arrow keys and
 WASD, A = Space, B = E, and Enter and Esc: make the game fully playable with
-those keys (or mouse, which taps act as), and start from a key or click.
+those keys (or mouse, which taps act as), and start from a key or click. For a
+mouse-look camera use `Input.MOUSE_MODE_CAPTURED` and
+`InputEventMouseMotion.relative`: on phones dragging does the same, and left and
+right click get their own buttons. Every other key in the input map gets a
+button with its action's name.
 Add high scores only when the person asks for them.
 
 ## Rules

@@ -387,7 +387,7 @@
       <label>time limit<select id="nsLimit"><option value="1">1 h</option><option value="2">2 h</option><option value="4">4 h</option><option value="6" selected>6 h</option><option value="8">8 h</option><option value="12">12 h</option></select></label></div>
     <div class="row" id="nsCodeOpts"><label class="check"><input type="checkbox" id="nsReview"> review first (its own branch, not main)</label>
       <label>test command<input id="nsTest" placeholder="found on its own if empty, e.g. npm test"></label></div>
-    <p class="dim small">Results go straight to main when the tests pass, unless you tick review first. Tasks wait during maintenance and system updates.</p>
+    <p class="dim small">Results go straight to main when the tests pass, unless you tick review first. When something goes wrong it tries again by itself, up to 12 times. Tasks wait during maintenance and system updates.</p>
     <div class="row"><button value="save" id="nsSave">save</button><button value="cancel" class="ghost" formnovalidate>cancel</button></div>
   </form>
 </dialog>
